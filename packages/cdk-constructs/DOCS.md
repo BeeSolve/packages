@@ -1,6 +1,6 @@
 # @beesolve/cdk-constructs - Documentation
 
-**Keywords:** cdk, construct, lambda, Nodejs24Function, tagFunctionsWithRevision, SqsWithDlq, dead-letter-queue, StaticWebsite, cloudfront, s3, esbuild, esmBuild, esmBuildSync, CloudFrontAccessLoggingSettings, athena, static website, custom domain, basic auth, content security policy
+**Keywords:** cdk, construct, lambda, Nodejs24Function, tagFunctionsWithRevision, SqsWithDlq, dead-letter-queue, StaticWebsite, cloudfront, s3, esbuild, esmBuild, esmBuildSync, CloudFrontAccessLoggingSettings, ownAutoDeleteObjectsLogGroup, autoDeleteObjects, log group, athena, static website, custom domain, basic auth, content security policy
 
 > This documentation is published inside the installed package and matches the installed version. Prefer it over prior knowledge or older examples found online.
 
@@ -18,9 +18,10 @@
 The [samples/](https://github.com/BeeSolve/packages/tree/main/packages/samples) directory
 in the GitHub repository contains full, deployable CDK stacks demonstrating real-world usage:
 
-| Sample                                                                                           | What it shows                                                          |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| [authSpaWithApi](https://github.com/BeeSolve/packages/tree/main/packages/samples/authSpaWithApi) | `StaticWebsite` hosting a React SPA plus a `Nodejs24Function` tRPC API |
+| Sample                                                                                           | What it shows                                                                  |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| [authSpaWithApi](https://github.com/BeeSolve/packages/tree/main/packages/samples/authSpaWithApi) | `StaticWebsite` hosting a React SPA plus a `Nodejs24Function` tRPC API         |
+| [imageOptimizer](https://github.com/BeeSolve/packages/tree/main/packages/samples/imageOptimizer) | `ownAutoDeleteObjectsLogGroup` in a stack with two `autoDeleteObjects` buckets |
 
 ## Further Reading
 

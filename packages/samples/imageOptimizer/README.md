@@ -8,6 +8,8 @@ Deploys `@beesolve/image-optimizer` with a private source bucket, the four sampl
 mise exec -- bun run deploy:imageOptimizer
 ```
 
+The stack owns the log groups of the CDK custom resource Lambdas (`BucketDeployment` and, through `ownAutoDeleteObjectsLogGroup` from `@beesolve/cdk-constructs`, the `autoDeleteObjects` provider), so deleting it leaves no log group behind.
+
 Stack outputs: the distribution URL, the source and intermediate bucket names and the function name.
 
 ## Integration tests

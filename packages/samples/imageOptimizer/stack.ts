@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { ownAutoDeleteObjectsLogGroup } from "@beesolve/cdk-constructs";
 import { createImageOptimizerDistribution, ImageOptimizer } from "@beesolve/image-optimizer/cdk";
 import { LambdaKeepActive } from "@beesolve/lambda-keep-active";
 import {
@@ -92,46 +93,4 @@ export class ImageOptimizerStack extends Stack {
     });
     new CfnOutput(this, "FunctionName", { value: optimizer.handler.functionName });
   }
-}
-
-function ownAutoDeleteObjectsLogGroup(stack: Stack): void {
-  const provider = stack.node.tryFindChild("Custom::S3AutoDeleteObjectsCustomResourceProvider");
-  const handler = provider?.node.tryFindChild("Handler");
-  const role = provider?.node.tryFindChild("Role");
-  if (!(handler instanceof CfnResource) || !(role instanceof CfnResource)) {
-    throw new Error("The autoDeleteObjects provider handler or role was not found");
-  }
-  const logGroup = new LogGroup(stack, "AutoDeleteObjectsLogs", {
-    logGroupName: `/aws/lambda/${handler.ref}`,
-    retention: RetentionDays.ONE_WEEK,
-    removalPolicy: RemovalPolicy.DESTROY,
-  });
-  for (const construct of stack.node.findAll()) {
-    if (construct.node.id === "AutoDeleteObjectsCustomResource") {
-      construct.node.addDependency(logGroup);
-    }
-  }
-  // Lambda delivers logs asynchronously, so the provider's last lines from the stack deletion
-  // arrive after the log group is gone. Without logs:CreateLogGroup they cannot recreate it.
-  role.addPropertyDeletionOverride("ManagedPolicyArns");
-  role.addPropertyOverride("Policies", [
-    {
-      PolicyName: "WriteOwnedLogGroup",
-      PolicyDocument: {
-        Version: "2012-10-17",
-        Statement: [
-          {
-            Effect: "Allow",
-            Action: ["logs:CreateLogStream", "logs:PutLogEvents"],
-            Resource: stack.formatArn({
-              service: "logs",
-              resource: "log-group",
-              resourceName: "/aws/lambda/*:*",
-              arnFormat: ArnFormat.COLON_RESOURCE_NAME,
-            }),
-          },
-        ],
-      },
-    },
-  ]);
 }

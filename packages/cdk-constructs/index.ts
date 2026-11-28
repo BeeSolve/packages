@@ -1,3 +1,4 @@
+export * from "./src/autoDeleteObjectsLogGroup";
 export * from "./src/cloudFrontAccessLoggingSettings";
 export * from "./src/esbuildBuild";
 export * from "./src/nodejsFunction";

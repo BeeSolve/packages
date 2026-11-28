@@ -73,6 +73,7 @@ The first returns WebP, the second keeps JPEG because `Accept` does not list `im
 - **404 for an existing object.** The object must be under the assets prefix (`assets/` by default), and the key is case-sensitive, also the extension.
 - **400 for `crop`, `blur` or `fit=crop`.** These imgix parameters are not supported yet and are rejected instead of returning a different image.
 - **Region without the Bun runtime.** Synth fails for regions where the runtime is not published.
+- **Log group left after deleting the stack.** The intermediate bucket uses `autoDeleteObjects`, whose provider Lambda creates a log group that CloudFormation does not delete. Call `ownAutoDeleteObjectsLogGroup(this)` from `@beesolve/cdk-constructs` in the stack.
 - **Existing distribution.** Pass your own `Distribution` instead of one from `createImageOptimizerDistribution`. The construct only adds its behaviors, your default behavior keeps serving whatever it served before, and behaviors you added earlier win for overlapping path patterns.
 
 ## See Also

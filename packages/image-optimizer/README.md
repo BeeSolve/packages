@@ -47,7 +47,7 @@ The distribution always comes from the caller. `createImageOptimizerDistribution
 - One behavior per image extension, in lowercase and uppercase (`jpg`, `jpeg`, `png`, `webp`), routed to the image function through a viewer-request CloudFront Function that canonicalizes the query string and normalizes `Accept`.
 - A `/{assetsPathPrefix}/*` behavior that serves everything else under the prefix (PDF, GIF, SVG, ...) straight from the bucket.
 - A Bun Lambda behind a Function URL (`AWS_IAM`, response streaming) protected by origin access control. It has read access to the source bucket only.
-- A private bucket for intermediate copies with an expiration lifecycle rule.
+- A private bucket for intermediate copies with an expiration lifecycle rule. It uses `autoDeleteObjects`, so CDK adds its stack-wide provider Lambda. Lambda creates that provider's log group itself and it outlives the stack. Call `ownAutoDeleteObjectsLogGroup(stack)` from `@beesolve/cdk-constructs` to have the stack own and delete it.
 
 ## Construct Props
 

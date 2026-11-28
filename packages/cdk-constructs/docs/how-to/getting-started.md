@@ -17,6 +17,7 @@
 | `SqsWithDlq`                      | SQS queue + dead-letter queue pair with SSL and encryption defaults |
 | `StaticWebsite`                   | CloudFront + S3 static site with security headers and optional auth |
 | `CloudFrontAccessLoggingSettings` | S3 access-log bucket with optional Glue + Athena querying           |
+| `ownAutoDeleteObjectsLogGroup`    | Stack-owned log group for the `autoDeleteObjects` provider Lambda   |
 | `esmBuild` / `esmBuildSync`       | Low-level esbuild wrapper producing Node.js 24 ESM output           |
 
 ## Steps

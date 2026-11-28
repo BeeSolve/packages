@@ -127,6 +127,23 @@ new StaticWebsite(this, "Website", {
 
 ---
 
+## ownAutoDeleteObjectsLogGroup
+
+`autoDeleteObjects: true` on a bucket adds a stack-wide Lambda provider. Lambda creates that provider's log group itself, it never expires, and it is left behind when the stack is deleted. `ownAutoDeleteObjectsLogGroup` makes the stack own it:
+
+- a log group `/aws/lambda/<provider function>` with a retention (default one week), deleted with the stack
+- every auto-delete custom resource in the stack depends on it, so it is deleted after the provider's last run
+- the provider role keeps `logs:CreateLogStream` and `logs:PutLogEvents` but loses `logs:CreateLogGroup`, so log lines Lambda delivers after the deletion cannot recreate the group
+
+```typescript
+ownAutoDeleteObjectsLogGroup(stack);
+ownAutoDeleteObjectsLogGroup(stack, { retention: RetentionDays.ONE_MONTH });
+```
+
+Call it once per stack, anywhere in the stack code. It works through an Aspect, so buckets created after the call are covered. Stacks without `autoDeleteObjects` buckets are not changed. The provider's S3 access comes from bucket policies and is not affected.
+
+---
+
 ## esmBuild / esmBuildSync
 
 Low-level esbuild wrapper producing ESM output targeting Node.js 24, with CommonJS polyfills, minification, tree-shaking, and external source maps.
