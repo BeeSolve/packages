@@ -1,5 +1,11 @@
 # @beesolve/lambda-keep-active
 
+## 2.2.1
+
+### Patch Changes
+
+- fc1962a: Upgrade dependencies. The dashboards now use `kit-on-lambda` 2.0.1 with `@sveltejs/kit` 3.4.1 (all dashboards deploy on the Node.js runtime, so the Bun runtime changes do not apply).
+
 ## 2.2.0
 
 ### Minor Changes
