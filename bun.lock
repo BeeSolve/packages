@@ -43,7 +43,7 @@
     },
     "packages/analytics-dashboard": {
       "name": "@beesolve/analytics-dashboard",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/lib-dynamodb": "catalog:",
@@ -152,7 +152,7 @@
     },
     "packages/cdk-constructs": {
       "name": "@beesolve/cdk-constructs",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@beesolve/helpers": "workspace:^",
         "esbuild": "catalog:",
@@ -221,7 +221,7 @@
     },
     "packages/dmarc-dashboard": {
       "name": "@beesolve/dmarc-dashboard",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/lib-dynamodb": "catalog:",
@@ -262,7 +262,7 @@
     },
     "packages/dmarc-parser": {
       "name": "@beesolve/dmarc-parser",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "fast-xml-parser": "^5.12.1",
         "mailparser": "^3.15.0",
@@ -395,7 +395,7 @@
     },
     "packages/image-optimizer": {
       "name": "@beesolve/image-optimizer",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@beesolve/lambda-bun-runtime": "catalog:",
         "@beesolve/lambda-keep-active": "workspace:^",
@@ -439,7 +439,7 @@
     },
     "packages/lambda-fetch-api": {
       "name": "@beesolve/lambda-fetch-api",
-      "version": "2.1.4",
+      "version": "2.1.5",
       "dependencies": {
         "@beesolve/helpers": "workspace:^",
         "@types/aws-lambda": "catalog:",
@@ -458,7 +458,7 @@
     },
     "packages/lambda-function-url-protection": {
       "name": "@beesolve/lambda-function-url-protection",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@types/aws-lambda": "catalog:",
       },
@@ -477,7 +477,7 @@
     },
     "packages/lambda-keep-active": {
       "name": "@beesolve/lambda-keep-active",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "dependencies": {
         "@aws-sdk/client-lambda": "^3.1178.0",
         "@aws-sdk/client-resource-groups-tagging-api": "^3.1178.0",
@@ -494,7 +494,7 @@
     },
     "packages/lint-config": {
       "name": "@beesolve/lint-config",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "bin": {
         "beesolve-lint-setup": "./scripts/setup.ts",
       },
@@ -632,7 +632,7 @@
     },
     "packages/service-email-dashboard": {
       "name": "@beesolve/email-service-dashboard",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/client-s3": "catalog:",
@@ -672,7 +672,7 @@
     },
     "packages/sqs-handler": {
       "name": "@beesolve/sqs-handler",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "dependencies": {
         "@aws-sdk/client-sqs": "catalog:",
         "@beesolve/cdk-constructs": "workspace:^",
