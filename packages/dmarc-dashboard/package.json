@@ -47,21 +47,21 @@
     "@beesolve/lambda-function-url-protection": "workspace:^",
     "@beesolve/lambda-keep-active": "workspace:^",
     "@drop-in/graffiti": "^4.30.0",
-    "kit-on-lambda": "^1.1.2",
+    "kit-on-lambda": "^2.0.1",
     "valibot": "catalog:"
   },
   "devDependencies": {
-    "@sveltejs/kit": "^3.1.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/aws-lambda": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "aws-cdk-lib": "catalog:",
     "constructs": "catalog:",
-    "svelte": "^5.57.3",
-    "svelte-check": "^4.7.7",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.8",
     "typescript": "~6.0.3",
-    "vite": "^8.3.5"
+    "vite": "^8.4.0"
   },
   "peerDependencies": {
     "aws-cdk-lib": "catalog:",
