@@ -385,7 +385,9 @@ After each task, the user reviews changes and signals "continue" to proceed.
 - [x] Automated checks (`verify.ts`, 24 checks, all pass on the deployed sample) and screenshots (`screenshots.ts`, `Bun.WebView` with Chrome).
 - [x] Fix found by the animated tests: animated WebP answered 422, now passed through (`format=animated-webp`), with unit tests.
 - [x] Workflow `.github/workflows/image-optimizer-integration.yml`: deploy, check, screenshot artifact, `visual-review` job on the environment `image-optimizer-visual-review`, destroy.
-- [ ] One-time setup by the maintainer: OIDC role and `AWS_INTEG_ROLE_ARN` secret, environment with required reviewers. Not done, needs account and repository admin rights.
+- [x] One-time setup by the maintainer: OIDC role and `AWS_INTEG_ROLE_ARN` secret, environment with required reviewers.
+
+**Implementation notes (after the first CI runs):** The workflow runs the root `bun run build`, because a fresh checkout has no `dist` for the workspace dependencies (`lambda-fetch-api`, `lambda-keep-active`) and the sample needs the keep-active Lambda asset. The sample stack owns the log groups of the CDK custom resource Lambdas so a run leaves nothing behind: the `BucketDeployment`s write to a stack-owned log group, and the `autoDeleteObjects` provider gets a stack-owned log group plus a role without `logs:CreateLogGroup`. Without that change Lambda's asynchronous log delivery recreated the provider's log group after the stack deletion. Verified with run 46143533348: no stack, bucket or log group left.
 
 ## Future Work (out of scope)
 

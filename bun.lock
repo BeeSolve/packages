@@ -442,10 +442,10 @@
       "version": "2.1.4",
       "dependencies": {
         "@beesolve/helpers": "workspace:^",
+        "@types/aws-lambda": "catalog:",
       },
       "devDependencies": {
         "@standard-schema/spec": "catalog:",
-        "@types/aws-lambda": "catalog:",
         "@types/node": "catalog:",
         "valibot": "catalog:",
       },
@@ -459,8 +459,10 @@
     "packages/lambda-function-url-protection": {
       "name": "@beesolve/lambda-function-url-protection",
       "version": "1.0.0",
-      "devDependencies": {
+      "dependencies": {
         "@types/aws-lambda": "catalog:",
+      },
+      "devDependencies": {
         "aws-cdk-lib": "catalog:",
         "constructs": "catalog:",
       },
@@ -676,10 +678,10 @@
         "@beesolve/cdk-constructs": "workspace:^",
         "@beesolve/cdk-email-alarms": "workspace:^",
         "@beesolve/helpers": "workspace:^",
+        "@types/aws-lambda": "catalog:",
         "valibot": "catalog:",
       },
       "devDependencies": {
-        "@types/aws-lambda": "catalog:",
         "aws-cdk-lib": "catalog:",
         "constructs": "catalog:",
       },

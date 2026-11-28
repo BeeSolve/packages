@@ -32,8 +32,10 @@
     "type-check": "tsc --noEmit",
     "test": "bun test"
   },
+  "dependencies": {
+    "@types/aws-lambda": "catalog:"
+  },
   "devDependencies": {
-    "@types/aws-lambda": "catalog:",
     "aws-cdk-lib": "catalog:",
     "constructs": "catalog:"
   },
