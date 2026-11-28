@@ -1,5 +1,11 @@
 # @beesolve/lambda-function-url-protection
 
+## 1.0.1
+
+### Patch Changes
+
+- d3835a5: `@types/aws-lambda` is now a dependency instead of a dev dependency. The published type declarations import from `aws-lambda`, so consumers without `@types/aws-lambda` installed got type errors such as TS2883 ("cannot be named without a reference to ...").
+
 ## 1.0.0
 
 ### Major Changes
