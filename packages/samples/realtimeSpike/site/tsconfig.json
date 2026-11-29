@@ -1,0 +1,10 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "paths": {
+      "$shared/*": ["../../shared/*"]
+    }
+  },
+  "include": ["src", "*.ts", ".svelte-kit/ambient.d.ts", ".svelte-kit/non-ambient.d.ts"],
+  "exclude": ["src/service-worker"]
+}
