@@ -80,3 +80,33 @@ export async function authorize(props: {
     setCookiesParams,
   };
 }
+
+export type VerifyResult =
+  | { type: "invalid"; error: string }
+  | { type: "expired"; expiredAt: string }
+  | { type: "valid"; validSession: ValidSession };
+
+export async function verify(props: {
+  sessions: Sessions;
+  cookieHeader: string | null | undefined;
+}): Promise<VerifyResult> {
+  const sid = parseSid(props.cookieHeader);
+  if (sid == null) return { type: "invalid", error: "Invalid cookie." };
+
+  const session = await props.sessions.getOne(sid).catch(() => null);
+  if (session == null) return { type: "invalid", error: "Session not found." };
+
+  if (Date.now() > Date.parse(session.expiresAt)) {
+    return { type: "expired", expiredAt: session.expiresAt };
+  }
+
+  return {
+    type: "valid",
+    validSession: toValidSession({
+      userId: session.userId,
+      sessionId: session.id,
+      expiresAt: session.expiresAt,
+      impersonatedId: session.impersonatedId,
+    }),
+  };
+}

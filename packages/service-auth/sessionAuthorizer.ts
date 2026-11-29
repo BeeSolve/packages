@@ -1,12 +1,18 @@
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import * as v from "valibot";
 
-import { type AuthorizeResult, authorize, type ValidSession } from "./src/authorize.ts";
+import {
+  type AuthorizeResult,
+  authorize,
+  type ValidSession,
+  type VerifyResult,
+  verify,
+} from "./src/authorize.ts";
 import { addSetCookies } from "./src/cookie.ts";
 import { toDynamoClient } from "./src/dynamo.ts";
 import { Sessions } from "./src/session.ts";
 
-export type { AuthorizeResult, ValidSession };
+export type { AuthorizeResult, ValidSession, VerifyResult };
 
 const envSchema = v.object({
   BEESOLVE_AUTH_SESSIONS_TABLE_NAME: v.string(),
@@ -34,6 +40,15 @@ export class SessionAuthorizer {
       refreshInterval: env.BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL,
     });
   }
+
+  /**
+   * Read-only session verification. Never rotates the session and never produces
+   * Set-Cookie params, so it is safe for contexts that cannot deliver cookies
+   * (WebSocket handshakes, IoT authorizers).
+   */
+  readonly verify = async (props: { readonly cookieHeader: string | null | undefined }) => {
+    return verify({ sessions: this.sessions, cookieHeader: props.cookieHeader });
+  };
 
   /**
    * Verifies and rotates the session from the provided headers.
