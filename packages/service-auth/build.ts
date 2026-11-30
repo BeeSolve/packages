@@ -9,7 +9,14 @@ const distDir = `${root}dist`;
 
 await rm(lambdaDir, { force: true, recursive: true });
 
-for (const entry of ["api", "authorizer", "sdkHandler", "tasks", "src/edgeBodyHash"] as const) {
+for (const entry of [
+  "api",
+  "authorizer",
+  "realtimeAuthorizer",
+  "sdkHandler",
+  "tasks",
+  "src/edgeBodyHash",
+] as const) {
   const outDir = `${lambdaDir}/${entry}`;
   await esmBuild({ entryPoints: [`${root}${entry}.ts`], outDir });
   const zipName = entry.includes("/") ? entry.split("/").pop() : entry;

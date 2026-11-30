@@ -957,6 +957,24 @@ if (event != null && isPasskeyRegistered(event)) {
 - **No credential management UI** — listing/deleting passkeys requires building your own UI using the account data.
 - **Passkey-only sign-up not supported** — the first account must be created via email OTP or SDK. Once an account exists, passkeys can be added.
 
+## Realtime
+
+`AuthGateway` and `AuthService` expose `createRealtimeAuthorizer(scope, id)`. It creates a read-only IoT Core custom authorizer Lambda that verifies the `__Host-SID` cookie with `SessionAuthorizer.verify` and returns `{ handler, cookies: ["__Host-SID"] }`. Pass it as `authorizer` to the `Realtime` construct from `@beesolve/realtime-server/cdk`:
+
+```ts
+const realtime = new Realtime(this, "Realtime", {
+  scope: "myapp-dev",
+  authorizer: auth.createRealtimeAuthorizer(this, "RealtimeAuthorizer"),
+});
+```
+
+Verification never rotates the session, because IoT handshakes and refreshes cannot deliver `Set-Cookie`. Consequences:
+
+- A signed-out user can receive messages until the next authorizer refresh (`refreshAfter` on `Realtime`, 1h by default).
+- Session rotation causes one reconnect about every `sessionRefreshInterval`.
+
+See [the realtime guide](docs/how-to/realtime.md).
+
 ## Caveats & Constraints
 
 1. **Single domain required.** Frontend, `/auth/*`, and `/api/*` must be behind one CloudFront distribution. The `__Host-` cookie prefix means the cookie cannot be shared across subdomains or origins.
@@ -1066,6 +1084,7 @@ Detailed how-to guides:
 - [CloudFront CDK example](docs/how-to/cloudfront.md) — complete stack with S3 frontend, auth, and API behaviors
 - [Consuming auth events](docs/how-to/consuming-events.md) — CDK wiring, typed handler, locale detection
 - [Data token (anonymous-to-authenticated handoff)](docs/how-to/data-token.md) — enabling, setting the cookie, consuming the event
+- [Realtime authorizer](docs/how-to/realtime.md) — IoT Core authorizer for `@beesolve/realtime-server`
 - [WAF rate limiting](docs/how-to/waf.md) — enabling the rule group, adding to existing WebACL
 
 Architecture Decision Records:

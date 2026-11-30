@@ -39,6 +39,7 @@ import {
   Code,
   type Function,
   type FunctionUrl,
+  type IFunction,
   FunctionUrlAuthType,
   InvokeMode,
   Runtime,
@@ -48,6 +49,16 @@ import { CfnRuleGroup } from "aws-cdk-lib/aws-wafv2";
 import { Construct } from "constructs";
 
 const distDir = `${fileURLToPath(new URL(".", import.meta.url))}`;
+
+/**
+ * Structural shape consumed by `@beesolve/realtime-server/cdk` `Realtime`.
+ */
+export interface RealtimeAuthorizerFunction {
+  /** Lambda whose handler was built with `createRealtimeAuthorizerHandler`. */
+  readonly handler: IFunction;
+  /** Cookie names the origin request policy forwards to IoT. */
+  readonly cookies: ReadonlyArray<string>;
+}
 
 interface CoreProps {
   readonly stage: string;
@@ -178,6 +189,7 @@ export class AuthGateway extends Construct {
   private readonly sessionMaxAge: string;
   private readonly sessionRefreshDrift: string;
   private readonly sessionRefreshInterval: string;
+  private readonly logGroupProps?: LogGroupProps;
 
   constructor(
     scope: Construct,
@@ -241,6 +253,7 @@ export class AuthGateway extends Construct {
     this.sessionRefreshDrift = sessionRefreshDrift;
     this.sessionRefreshInterval = sessionRefreshInterval;
     this.sessionsTable = tables.sessionsTable;
+    this.logGroupProps = props.logGroupProps;
     this.sessionsByUserIdIndexName = tables.sessionsByUserIdIndexName;
 
     const actionTokens = new ActionTokens(this, "ActionTokens", {
@@ -444,6 +457,24 @@ export class AuthGateway extends Construct {
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
   };
 
+  /**
+   * Creates the read-only realtime authorizer Lambda for IoT Core. Pass the result
+   * as `authorizer` to the `Realtime` construct of `@beesolve/realtime-server/cdk`.
+   */
+  readonly createRealtimeAuthorizer = (
+    scope: Construct,
+    id: string,
+  ): RealtimeAuthorizerFunction => {
+    return createRealtimeAuthorizer(scope, id, {
+      sessionsTable: this.sessionsTable,
+      sessionsByUserIdIndexName: this.sessionsByUserIdIndexName,
+      sessionMaxAge: this.sessionMaxAge,
+      sessionRefreshDrift: this.sessionRefreshDrift,
+      sessionRefreshInterval: this.sessionRefreshInterval,
+      logGroupProps: this.logGroupProps,
+    });
+  };
+
   readonly grantSdkAccess = (handler: Function) => {
     this.sdkHandler.grantInvoke(handler);
     handler.addEnvironment("BEESOLVE_AUTH_SDK_HANDLER_ARN", this.sdkHandler.functionArn);
@@ -512,6 +543,7 @@ export class AuthService extends Construct {
   private readonly sessionMaxAge: string;
   private readonly sessionRefreshDrift: string;
   private readonly sessionRefreshInterval: string;
+  private readonly logGroupProps?: LogGroupProps;
   private readonly sdkHandler: Function;
 
   constructor(scope: Construct, id: string, props: CoreProps) {
@@ -540,6 +572,7 @@ export class AuthService extends Construct {
       isProd,
     });
     this.sessionsTable = tables.sessionsTable;
+    this.logGroupProps = props.logGroupProps;
     this.sessionsByUserIdIndexName = tables.sessionsByUserIdIndexName;
 
     const actionTokens = new ActionTokens(this, "ActionTokens", {
@@ -629,10 +662,60 @@ export class AuthService extends Construct {
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
   };
 
+  /**
+   * Creates the read-only realtime authorizer Lambda for IoT Core. Pass the result
+   * as `authorizer` to the `Realtime` construct of `@beesolve/realtime-server/cdk`.
+   */
+  readonly createRealtimeAuthorizer = (
+    scope: Construct,
+    id: string,
+  ): RealtimeAuthorizerFunction => {
+    return createRealtimeAuthorizer(scope, id, {
+      sessionsTable: this.sessionsTable,
+      sessionsByUserIdIndexName: this.sessionsByUserIdIndexName,
+      sessionMaxAge: this.sessionMaxAge,
+      sessionRefreshDrift: this.sessionRefreshDrift,
+      sessionRefreshInterval: this.sessionRefreshInterval,
+      logGroupProps: this.logGroupProps,
+    });
+  };
+
   readonly grantSdkAccess = (handler: Function) => {
     this.sdkHandler.grantInvoke(handler);
     handler.addEnvironment("BEESOLVE_AUTH_SDK_HANDLER_ARN", this.sdkHandler.functionArn);
   };
+}
+
+function createRealtimeAuthorizer(
+  scope: Construct,
+  id: string,
+  props: {
+    sessionsTable: TableV2Type;
+    sessionsByUserIdIndexName: string;
+    sessionMaxAge: string;
+    sessionRefreshDrift: string;
+    sessionRefreshInterval: string;
+    logGroupProps?: LogGroupProps;
+  },
+): RealtimeAuthorizerFunction {
+  const handler = new Nodejs24Function(scope, id, {
+    description: "Realtime authorizer",
+    entry: `${distDir}realtimeAuthorizer.zip`,
+    handler: "realtimeAuthorizer.handler",
+    memorySize: 256,
+    timeout: Duration.seconds(5),
+    environment: {
+      BEESOLVE_AUTH_SESSIONS_TABLE_NAME: props.sessionsTable.tableName,
+      BEESOLVE_AUTH_SESSIONS_USER_ID_INDEX_NAME: props.sessionsByUserIdIndexName,
+      BEESOLVE_AUTH_SESSION_MAX_AGE: props.sessionMaxAge,
+      BEESOLVE_AUTH_SESSION_REFRESH_DRIFT: props.sessionRefreshDrift,
+      BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL: props.sessionRefreshInterval,
+    },
+    logGroupProps: props.logGroupProps,
+  });
+  props.sessionsTable.grantReadData(handler);
+
+  return { handler, cookies: ["__Host-SID"] };
 }
 
 function createTables(

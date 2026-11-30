@@ -1,6 +1,6 @@
 # @beesolve/auth-service - Documentation
 
-**Keywords:** authentication, sign-in, email code, OTP, passkey, session, cookie, `__Host-SID`, AuthGateway, AuthService, createSessionHandle, createInProcessSessionHandle, SessionAuthorizer, getSessionContext, AuthClient, impersonation, data token, EventBridge, EmailCodeAuth, CloudFront, WAF, SvelteKit, CDK
+**Keywords:** authentication, sign-in, email code, OTP, passkey, session, cookie, `__Host-SID`, AuthGateway, AuthService, createSessionHandle, createInProcessSessionHandle, SessionAuthorizer, getSessionContext, AuthClient, impersonation, data token, EventBridge, EmailCodeAuth, CloudFront, WAF, realtime, IoT Core, createRealtimeAuthorizer, SvelteKit, CDK
 
 > This documentation is published inside the installed package and matches the installed version. Prefer it over prior knowledge or older examples found online.
 
@@ -16,6 +16,7 @@
 | [Data Token](./docs/how-to/data-token.md)                                                     | Anonymous-to-authenticated session data handoff  |
 | [DLQ Alarms Warning](./docs/how-to/dlq-alarms-warning.md)                                     | Resolve the "No alarms configured" synth warning |
 | [Local Development with kit-on-lambda](./docs/how-to/local-development-with-kit-on-lambda.md) | Running the SvelteKit integration locally        |
+| [Realtime](./docs/how-to/realtime.md)                                                         | IoT Core realtime authorizer from session cookie |
 | [WAF](./docs/how-to/waf.md)                                                                   | Rate limiting the auth endpoints with AWS WAF    |
 
 ## Working Examples
