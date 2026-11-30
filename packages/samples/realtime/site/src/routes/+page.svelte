@@ -10,6 +10,9 @@
   }
 </script>
 
-<h1>Dashboard</h1>
+<h1>Realtime sample</h1>
 <p>You are signed in. Session: {data.sessionId}</p>
-<button onclick={handleSignOut}>Sign out</button>
+<div class="cluster">
+  <a class="button" href="/realtime">Open realtime demo</a>
+  <button onclick={handleSignOut}>Sign out</button>
+</div>

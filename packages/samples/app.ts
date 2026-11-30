@@ -11,6 +11,7 @@ import { AuthWithPasskeysStack } from "./authWithPasskeys/stack.ts";
 import { DmarcReportsStack } from "./dmarcReports/stack.ts";
 import { EmailVerifyStack } from "./emailVerify/stack.ts";
 import { ImageOptimizerStack } from "./imageOptimizer/stack.ts";
+import { RealtimeStack } from "./realtime/stack.ts";
 
 const account = process.env.AWS_ACCOUNT;
 const region = process.env.AWS_REGION;
@@ -62,5 +63,9 @@ new AnalyticsStack(app, "SamplesAnalytics", {
 });
 
 new ImageOptimizerStack(app, "SamplesImageOptimizer", {
+  env: { account, region },
+});
+
+new RealtimeStack(app, "SamplesRealtime", {
   env: { account, region },
 });

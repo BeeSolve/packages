@@ -21,6 +21,8 @@
     "authSpaWithApi/stack.ts",
     "authWithEmail/consumer.ts",
     "authWithEmail/stack.ts",
-    "emailVerify/stack.ts"
+    "emailVerify/stack.ts",
+    "realtime/consumer.ts",
+    "realtime/stack.ts"
   ]
 }
