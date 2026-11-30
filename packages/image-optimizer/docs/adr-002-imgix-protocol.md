@@ -53,3 +53,7 @@ Rejected. imgproxy and Thumbor encode operations in the path or a signature-firs
 ## References
 
 - https://docs.imgix.com/en-US/apis/rendering
+
+## Addendum: crop, fill, bg and animations
+
+`crop`, `fit=crop`, `fit=fill`, `fit=fillmax` and `bg` are now supported through the native module (ADR-012, ADR-013), GIF and animated WebP are processed (ADR-011). Still unsupported and answered with 400: `blur`, `fill`, `fill-color`, `fit=min`, `fit=clamp`, `fit=facearea` and the object-aware `crop` values.

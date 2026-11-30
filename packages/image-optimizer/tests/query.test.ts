@@ -72,17 +72,17 @@ describe("canonicalizeQuery", () => {
   });
 
   it("returns an error for unsupported imgix parameters", () => {
-    expect(errorOf("crop=top")).toContain("crop");
     expect(errorOf("w=300&blur=20")).toContain("blur");
-    expect(errorOf("CROP=faces")).toContain("crop");
-    expect(errorOf("crop=")).toContain("crop");
+    expect(errorOf("BLUR=20")).toContain("blur");
+    expect(errorOf("fill=solid")).toContain("bg");
+    expect(errorOf("fill-color=ff0000")).toContain("bg");
   });
 
   it("returns an error for unsupported fit values", () => {
-    for (const fit of ["crop", "min", "fill", "fillmax", "clamp", "facearea"]) {
+    for (const fit of ["min", "clamp", "facearea"]) {
       expect(errorOf(`fit=${fit}`)).toContain(fit);
     }
-    expect(errorOf("fit=CROP")).toContain("crop");
+    expect(errorOf("fit=MIN")).toContain("min");
   });
 
   it("returns an error for invalid values", () => {
@@ -101,10 +101,67 @@ describe("canonicalizeQuery", () => {
   });
 
   it("accepts every supported key", () => {
-    const all = canonical("w=100&h=100&dpr=2&fit=scale&q=60&fm=png&rot=180&flip=v&placeholder=1");
+    const all = canonical(
+      "w=100&h=100&dpr=2&fit=crop&crop=top&bg=ff0000&q=60&fm=png&rot=180&flip=v&placeholder=1",
+    );
     for (const key of supportedQueryKeys) {
       expect(all).toContain(`${key}=`);
     }
+  });
+});
+
+describe("canonicalizeQuery bg", () => {
+  it("normalizes hex colours to rrggbb or aarrggbb with alpha first", () => {
+    expect(canonical("bg=F00")).toBe("bg=ff0000");
+    expect(canonical("bg=%23ff0000")).toBe("bg=ff0000");
+    expect(canonical("bg=ffff0000")).toBe("bg=ff0000");
+    expect(canonical("bg=8f00")).toBe("bg=88ff0000");
+    expect(canonical("bg=80FF0000")).toBe("bg=80ff0000");
+    expect(canonical("bg=")).toBe("");
+  });
+
+  it("rejects colours that are not hex with 3, 4, 6 or 8 digits", () => {
+    for (const value of ["red", "ff", "fffff", "ggg", "ff00000000"]) {
+      expect(errorOf(`bg=${value}`)).toContain("bg");
+    }
+  });
+});
+
+describe("canonicalizeQuery fit and crop", () => {
+  it("accepts crop, fill and fillmax with both dimensions", () => {
+    expect(canonical("fit=crop&w=100&h=50")).toBe("fit=crop&h=50&w=100");
+    expect(canonical("fit=fill&w=100&h=50&bg=fff")).toBe("bg=ffffff&fit=fill&h=50&w=100");
+    expect(canonical("fit=fillmax&w=100&h=50")).toBe("fit=fillmax&h=50&w=100");
+  });
+
+  it("requires width and height for crop, fill and fillmax", () => {
+    for (const fit of ["crop", "fill", "fillmax"]) {
+      expect(errorOf(`fit=${fit}&w=100`)).toContain("both");
+      expect(errorOf(`fit=${fit}&h=100`)).toContain("both");
+      expect(errorOf(`fit=${fit}`)).toContain("both");
+    }
+  });
+
+  it("normalizes crop positions to one vertical and one horizontal edge", () => {
+    const base = "fit=crop&w=10&h=10";
+    expect(canonical(`${base}&crop=Left,Top`)).toBe("crop=top,left&fit=crop&h=10&w=10");
+    expect(canonical(`${base}&crop=top,left`)).toBe(canonical(`${base}&crop=left,top`));
+    expect(canonical(`${base}&crop=right`)).toBe("crop=right&fit=crop&h=10&w=10");
+    expect(canonical(`${base}&crop=center`)).toBe("fit=crop&h=10&w=10");
+    expect(canonical(`${base}&crop=top,center`)).toBe("crop=top&fit=crop&h=10&w=10");
+  });
+
+  it("rejects unsupported and contradicting crop values", () => {
+    const base = "fit=crop&w=10&h=10";
+    for (const value of ["faces", "entropy", "edges", "focalpoint", "top,bottom", "left,right"]) {
+      expect(errorOf(`${base}&crop=${value}`)).toContain("crop");
+    }
+  });
+
+  it("allows crop positions only with crop, fill and fillmax", () => {
+    expect(errorOf("w=10&h=10&crop=top")).toContain("crop");
+    expect(errorOf("w=10&h=10&fit=max&crop=top")).toContain("crop");
+    expect(canonical("w=10&h=10&crop=center")).toBe("h=10&w=10");
   });
 });
 

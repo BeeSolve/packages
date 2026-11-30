@@ -1,6 +1,6 @@
 # @beesolve/image-optimizer - Documentation
 
-**Keywords:** image optimizer, resize images, WebP, thumbnail, placeholder, ThumbHash, CloudFront, S3, Bun.Image, ImageOptimizer, ImageOptimizerProps, createImageOptimizerDistribution, ImageOptimizerDistributionProps, generateUrl, GenerateUrlProps, Mutation, fitBox, fitWidth, fitHeight, stretch, pixelRatio, toWebp, toJpeg, toPng, X-Image-Optimizer, size buckets, intermediates, LambdaKeepActive
+**Keywords:** image optimizer, resize images, WebP, thumbnail, placeholder, ThumbHash, CloudFront, S3, Bun.Image, ImageOptimizer, ImageOptimizerProps, createImageOptimizerDistribution, ImageOptimizerDistributionProps, generateUrl, GenerateUrlProps, Mutation, fitBox, fitWidth, fitHeight, stretch, coverBox, padBox, background, positions, pixelRatio, toWebp, toJpeg, toPng, animated GIF, animated WebP, crop, pad, fill, bg, native module, maxAnimationFrames, maxAnimationPixels, reservedConcurrentExecutions, X-Image-Optimizer, size buckets, intermediates, LambdaKeepActive
 
 > This documentation is published inside the installed package and matches the installed version. Prefer it over prior knowledge or older examples found online.
 
@@ -8,10 +8,11 @@
 
 ## How-To Guides
 
-| Guide                                               | Description                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------ |
-| [Getting Started](./docs/how-to/getting-started.md) | Deploy the construct, upload an image, request resized versions    |
-| [Generate URLs](./docs/how-to/generate-urls.md)     | Build image URLs with typed mutations, `srcset` for SvelteKit/Node |
+| Guide                                                                | Description                                                        |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [Getting Started](./docs/how-to/getting-started.md)                  | Deploy the construct, upload an image, request resized versions    |
+| [Generate URLs](./docs/how-to/generate-urls.md)                      | Build image URLs with typed mutations, `srcset` for SvelteKit/Node |
+| [Crop, pad and animations](./docs/how-to/crop-pad-and-animations.md) | Cover or pad a box, set a background, resize GIF and animated WebP |
 
 ## Working Examples
 

@@ -33,7 +33,7 @@ const url = generateUrl({
 // https://cdn.example.com/assets/photos/cat.jpg?fit=max&fm=webp&h=300&q=80&w=400
 ```
 
-Pass `mutations: []` for the original. Use at most one mutation of each group: size (`fitBox`, `fitWidth`, `fitHeight`, `stretch`), `pixelRatio`, `rotate`, `flip`, and output (`toWebp`, `toJpeg`, `toPng`, `auto`, `placeholder`). `auto` serves WebP to browsers that accept it.
+Pass `mutations: []` for the original. Use at most one mutation of each group: size (`fitBox`, `fitWidth`, `fitHeight`, `stretch`, `coverBox`, `padBox`), `pixelRatio`, `rotate`, `flip`, `background`, and output (`toWebp`, `toJpeg`, `toPng`, `auto`, `placeholder`). `auto` serves WebP to browsers that accept it.
 
 ### 3. Build a `srcset`
 
@@ -84,4 +84,5 @@ Use `dataUrl` as the `src` or background of the image until the real image has l
 ## See Also
 
 - [Getting Started](./getting-started.md)
+- [Crop, pad and animations](./crop-pad-and-animations.md)
 - [README](../../README.md) - the URL parameters behind each mutation

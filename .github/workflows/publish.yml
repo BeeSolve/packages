@@ -14,13 +14,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  native:
+    uses: ./.github/workflows/image-optimizer-native.yml
+
   publish:
+    needs: native
     runs-on: ubuntu-24.04
+    env:
+      IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: image-optimizer-native
+          path: native-binary
 
       - uses: actions/setup-node@v6
         with:

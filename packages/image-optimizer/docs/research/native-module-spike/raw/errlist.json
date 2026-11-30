@@ -1,0 +1,4 @@
+{
+  "statusCode": 200,
+  "body": "{\"bun\":\"1.4.5\",\"invocation\":4,\"moduleLoadMs\":12.53,\"memoryMB\":\"2048\",\"exports\":[\"pad\",\"pixel\",\"inspect\",\"transform\",\"alphaStats\"],\"case\":\"errors\",\"peakMB\":141,\"body\":[\"empty buffer\",\"garbage bytes\",\"truncated gif (half)\",\"truncated webp (half)\",\"target 0x0\",\"target 70000x70000 gif\",\"inspect garbage\",\"inspect png\",\"inspect still lossless webp\",\"pad source larger than box\",\"pad garbage\"]}"
+}

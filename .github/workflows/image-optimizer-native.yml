@@ -1,0 +1,32 @@
+name: Image optimizer native module
+
+on:
+  workflow_call: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build for the Lambda runtime (Amazon Linux 2023, arm64)
+        run: docker build --platform linux/arm64 --output type=local,dest=native-binary packages/image-optimizer/native
+
+      - name: Test with the binary
+        run: bun test tests/native.test.ts tests/pipelineNative.test.ts
+        working-directory: packages/image-optimizer
+        env:
+          IMAGE_OPTIMIZER_NATIVE_PATH: ${{ github.workspace }}/native-binary/native.node
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-optimizer-native
+          path: native-binary/native.node
+          if-no-files-found: error

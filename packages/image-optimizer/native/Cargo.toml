@@ -1,0 +1,25 @@
+[package]
+name = "image-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "3", default-features = false, features = ["napi4"] }
+napi-derive = "3"
+gif = "0.14"
+fast_image_resize = { version = "6", default-features = false, features = ["std"] }
+webp-animation = "0.10"
+png = "0.18"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

@@ -1,4 +1,6 @@
 export const supportedQueryKeys = [
+  "bg",
+  "crop",
   "dpr",
   "fit",
   "flip",
@@ -11,7 +13,7 @@ export const supportedQueryKeys = [
 ] as const;
 export type SupportedQueryKey = (typeof supportedQueryKeys)[number];
 
-export const fitModes = ["clip", "max", "scale"] as const;
+export const fitModes = ["clip", "max", "scale", "crop", "fill", "fillmax"] as const;
 export type FitMode = (typeof fitModes)[number];
 
 export const outputFormats = ["webp", "jpg", "png"] as const;
@@ -19,6 +21,18 @@ export type OutputFormat = (typeof outputFormats)[number];
 
 export const flipModes = ["h", "v", "hv"] as const;
 export type FlipMode = (typeof flipModes)[number];
+
+export const cropPositions = [
+  "top",
+  "bottom",
+  "left",
+  "right",
+  "top,left",
+  "top,right",
+  "bottom,left",
+  "bottom,right",
+] as const;
+export type CropPosition = (typeof cropPositions)[number];
 
 export const rotations = [0, 90, 180, 270] as const;
 export type Rotation = (typeof rotations)[number];
@@ -37,8 +51,8 @@ export const queryDefaults = {
 
 export type CanonicalQueryResult = { query: string } | { error: string };
 
-const unsupportedQueryKeys = ["crop", "blur"];
-const unsupportedFitModes = ["crop", "min", "fill", "fillmax", "clamp", "facearea"];
+const unsupportedQueryKeys = ["blur", "fill", "fill-color"];
+const unsupportedFitModes = ["min", "clamp", "facearea"];
 
 /**
  * Normalizes a raw query string into the canonical form used as the CloudFront cache key.
@@ -61,10 +75,22 @@ export function canonicalizeQuery(query: string): CanonicalQueryResult {
     if (result.value != null) normalized[key] = result.value;
   }
 
+  const shaped = needsBox(normalized.fit);
+  if (shaped && (normalized.w == null || normalized.h == null)) {
+    return { error: `Parameter "fit=${normalized.fit}" needs both "w" and "h"` };
+  }
+  if (normalized.crop != null && !shaped) {
+    return { error: 'Parameter "crop" needs fit=crop, fit=fill or fit=fillmax' };
+  }
+
   const pairs = Object.keys(normalized)
     .sort()
     .map((key) => `${key}=${normalized[key]}`);
   return { query: pairs.join("&") };
+}
+
+function needsBox(fit: string | undefined): boolean {
+  return fit === "crop" || fit === "fill" || fit === "fillmax";
 }
 
 function parseQuery(query: string): { values: Record<string, string> } | { error: string } {
@@ -84,7 +110,8 @@ function parseQuery(query: string): { values: Record<string, string> } | { error
     if (key == null || value == null) return { error: "Invalid percent-encoding in query string" };
     const lowerKey = key.toLowerCase();
     if (unsupportedQueryKeys.indexOf(lowerKey) !== -1) {
-      return { error: `Parameter "${lowerKey}" is not supported` };
+      const hint = lowerKey === "blur" ? "" : ', use "bg" with fit=fill or fit=fillmax';
+      return { error: `Parameter "${lowerKey}" is not supported${hint}` };
     }
     values[lowerKey] = value;
   }
@@ -103,6 +130,8 @@ function normalizeValue(props: NormalizeProps): NormalizeResult {
   const value = props.value.trim().toLowerCase();
 
   if (key === "fit") return normalizeFit(value);
+  if (key === "bg") return normalizeColor(value);
+  if (key === "crop") return normalizeCrop(value);
   if (key === "fm") return normalizeEnum({ key, value, allowed: outputFormats });
   if (key === "flip") return normalizeEnum({ key, value, allowed: flipModes });
   if (key === "placeholder") return normalizePlaceholder(value);
@@ -118,6 +147,47 @@ function normalizeValue(props: NormalizeProps): NormalizeResult {
   }
   return assertUnreachable(key);
 }
+
+function normalizeColor(raw: string): NormalizeResult {
+  const hex = raw.charAt(0) === "#" ? raw.slice(1) : raw;
+  if (!/^[0-9a-f]+$/.test(hex) || [3, 4, 6, 8].indexOf(hex.length) === -1) {
+    return { error: 'Parameter "bg" must be a hex colour with 3, 4, 6 or 8 digits' };
+  }
+  let full = hex;
+  if (hex.length === 3 || hex.length === 4) {
+    full = "";
+    for (let index = 0; index < hex.length; index++) {
+      full += hex.charAt(index) + hex.charAt(index);
+    }
+  }
+  if (full.length === 8 && full.slice(0, 2) === "ff") full = full.slice(2);
+  return { value: full };
+}
+
+function normalizeCrop(value: string): NormalizeResult {
+  const tokens = value.split(",");
+  let vertical = "";
+  let horizontal = "";
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]?.trim();
+    if (token === "center" || token === "") continue;
+    if (token === "top" || token === "bottom") {
+      if (vertical !== "" && vertical !== token) return cropError;
+      vertical = token;
+    } else if (token === "left" || token === "right") {
+      if (horizontal !== "" && horizontal !== token) return cropError;
+      horizontal = token;
+    } else {
+      return cropError;
+    }
+  }
+  const parts = [vertical, horizontal].filter((part) => part !== "");
+  return { value: parts.length === 0 ? undefined : parts.join(",") };
+}
+
+const cropError: { error: string } = {
+  error: 'Parameter "crop" supports top, bottom, left, right and center, once per axis',
+};
 
 function normalizeFit(value: string): NormalizeResult {
   if (unsupportedFitModes.indexOf(value) !== -1) {

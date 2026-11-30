@@ -1,6 +1,8 @@
-import { mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { $ } from "bun";
 import { build } from "esbuild";
 
 export const cloudFrontFunctionMaxBytes = 10 * 1024;
@@ -55,7 +57,7 @@ export async function buildEdgeFunction(): Promise<string> {
     target: "es2022",
     supported: cloudFrontFunctionSyntax,
     legalComments: "none",
-    minifyWhitespace: false,
+    minifyWhitespace: true,
     minifySyntax: false,
     minifyIdentifiers: false,
     charset: "ascii",
@@ -64,10 +66,46 @@ export async function buildEdgeFunction(): Promise<string> {
   if (output == null) throw new Error("Edge function bundle has no output");
 
   return output.text
-    .replace(/^\s*export\s*\{[^}]*\};?\s*$/gm, "")
+    .replace(/export\s*\{[^}]*\};?/g, "")
     .replace(/\n{2,}/g, "\n")
     .trim()
     .concat("\n");
+}
+
+export type NativeBuildResult = "built" | "copied" | "skipped";
+
+/**
+ * Puts the native module at `dist/handler/native.node`. Order: a prebuilt binary from
+ * `IMAGE_OPTIMIZER_NATIVE_BINARY` (CI), then a Docker build for linux/arm64 on Amazon Linux 2023
+ * (the Lambda runtime, so the glibc version matches), otherwise the module is left out and
+ * animated images are passed through. `IMAGE_OPTIMIZER_NATIVE=skip` never builds it,
+ * `IMAGE_OPTIMIZER_NATIVE=require` fails the build when it cannot be produced (publishing).
+ */
+export async function buildNative(props: { outFile: string }): Promise<NativeBuildResult> {
+  const mode = process.env.IMAGE_OPTIMIZER_NATIVE;
+  const prebuilt = process.env.IMAGE_OPTIMIZER_NATIVE_BINARY;
+  if (prebuilt != null && prebuilt !== "") {
+    await copyFile(prebuilt, props.outFile);
+    return "copied";
+  }
+  if (mode === "skip") return "skipped";
+
+  const docker = await $`docker info`.quiet().nothrow();
+  if (docker.exitCode !== 0) {
+    if (mode === "require") {
+      throw new Error("The native module needs Docker or IMAGE_OPTIMIZER_NATIVE_BINARY");
+    }
+    console.warn("Docker is not available, building without the native module");
+    return "skipped";
+  }
+  const output = await mkdtemp(join(tmpdir(), "image-optimizer-native-"));
+  try {
+    await $`docker build --platform linux/arm64 --output type=local,dest=${output} ${join(packageRoot, "native")}`;
+    await copyFile(join(output, "native.node"), props.outFile);
+  } finally {
+    await rm(output, { force: true, recursive: true });
+  }
+  return "built";
 }
 
 export async function buildAll(): Promise<void> {
@@ -95,4 +133,7 @@ export async function buildAll(): Promise<void> {
   if (!handler.success)
     throw new Error(`Handler bundle failed: ${handler.logs.map((log) => log.message).join("\n")}`);
   console.log(`dist/handler/handler.js ${handler.outputs[0]?.size ?? 0} bytes`);
+
+  const native = await buildNative({ outFile: join(handlerDir, "native.node") });
+  console.log(`dist/handler/native.node ${native}`);
 }

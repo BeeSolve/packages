@@ -38,11 +38,11 @@ One-time setup, not done yet:
 
 ## Files
 
-| Key                                                  | Purpose                                                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `assets/photos/01.jpeg` .. `04.jpeg`                 | Real photos, 4032x3024 to 5712x4284, `04.jpeg` is a portrait stored with EXIF orientation 6 |
-| `assets/files/mislabelled.jpg`                       | A GIF under a `.jpg` key, reaches the function and is passed through                        |
-| `assets/files/pixel.gif`, `logo.svg`, `document.pdf` | Served from the bucket by the `/assets/*` behavior                                          |
+| Key                                                  | Purpose                                                                                            |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `assets/photos/01.jpeg` .. `04.jpeg`                 | Real photos, 4032x3024 to 5712x4284, `04.jpeg` is a portrait stored with EXIF orientation 6        |
+| `assets/files/mislabelled.jpg`                       | A GIF under a `.jpg` key, reaches the function and is processed as a GIF                           |
+| `assets/files/pixel.gif`, `logo.svg`, `document.pdf` | `pixel.gif` is processed (`.gif` is routed to the function), the others are served from the bucket |
 
 ## Verification
 
@@ -96,18 +96,36 @@ WebP is served only when `Accept` lists `image/webp`. Browsers send that for `<i
 document navigation (`Sec-Fetch-Dest: document`) with the HTML `Accept` header, so the original
 format (JPEG) is returned. Use `<img>` or `curl -H "Accept: image/webp"` to check WebP output.
 
-## Animations and transparency
+## Animations, crop, padding and background
 
-Run on 2026-11-26 with the generated fixtures and real third-party files uploaded by hand (not committed, licenses unknown or attribution-only): `animation-alpha-test.gif` and `.webp` from canbari.com, `1.webp` from the Google WebP gallery, `Rotating_earth_(large).gif` from Wikimedia Commons (CC BY-SA 3.0), `mslug5.webp` from github.com/inigomonyota/webptestimages, `1.webp` from colinbendell.github.io (9.5 MB, 325 frames), `1.png` and `1_webp_a.webp` from the Google WebP gallery.
+Run on 2026-11-30 against `SamplesImageOptimizer` in `eu-central-1` (2048 MB arm64, native module built in Docker on Amazon Linux 2023), `bun run verify:imageOptimizer`: 39 of 39 checks pass. The checks cover everything in the first table (updated where behavior changed) and:
 
-| Source                           | Request                                  | Result                                                                                                                                                                                           |
-| -------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Animated WebP (12 to 100 frames) | any (`w`, `fm=jpg`, `fm=png`, `fm=webp`) | returned unchanged and still animated, `passthrough; reason=unsupported-format; format=animated-webp`. Before the fix: 422, because `Bun.Image` reads the header but cannot decode animated WebP |
-| Animated GIF                     | any                                      | served from the bucket unchanged, parameters ignored (`.gif` is not routed to the function)                                                                                                      |
-| PNG or WebP with transparency    | resize, `fm=webp`, `fm=png`, rotate      | transparency kept, full and partial                                                                                                                                                              |
-| PNG or WebP with transparency    | `fm=jpg`                                 | JPEG has no alpha, the transparent area shows the colour stored under it (black for most files)                                                                                                  |
+| Source                          | Request                                                           | Result                                                                                               |
+| ------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Animated GIF 640x360, 24 frames | `?w=200`, `Accept: image/webp`                                    | animated WebP 200x113, 24 frames, `optimized`                                                        |
+| Animated GIF                    | `?w=200`, `Accept: text/html,...`                                 | GIF 200x113, 24 frames                                                                               |
+| Animated GIF                    | `?fit=crop&crop=left&w=100&h=100`                                 | WebP 100x100 (libwebp merges identical frames, so the frame count can drop)                          |
+| Animated GIF                    | `?fit=fill&bg=ff0000&w=300&h=300`                                 | WebP 300x300, 24 frames                                                                              |
+| Animated GIF                    | `?placeholder=1&w=200`                                            | `text/plain` data URL of the first frame                                                             |
+| Animated WebP                   | `?fit=max&w=200`                                                  | animated WebP 200x113, 24 frames (before: passed through)                                            |
+| Animated WebP                   | `?fm=jpg&w=200`                                                   | JPEG of the first frame (before: 422 and then passthrough)                                           |
+| Still GIF                       | `?w=80`, `Accept: image/webp`                                     | still WebP 80x60                                                                                     |
+| GIF stored as `mislabelled.jpg` | `?w=10`                                                           | GIF 10x10, `optimized` (before: passthrough)                                                         |
+| Photo                           | `?fit=crop&w=300&h=300`, `crop=top&w=400&h=100`                   | exactly 300x300 and 400x100                                                                          |
+| Photo                           | `?fit=fill&bg=ff0000&fm=png&w=300&h=300`                          | 300x300 PNG                                                                                          |
+| PNG with transparency           | `?fit=fillmax&w=800&h=500&fm=png`                                 | 800x500 with alpha, image not enlarged                                                               |
+| PNG with transparency           | `?fm=jpg`                                                         | JPEG, white where the PNG was transparent                                                            |
+| PNG with transparency           | `?bg=ff0000&fm=png`                                               | PNG with the transparent area red                                                                    |
+| any                             | `?fit=crop&w=100`, `?crop=faces&fit=crop&w=100&h=100`, `?blur=20` | 400 from the CloudFront Function                                                                     |
+| 30 frame GIF 2000x2000, 13.9 MB | `?w=500` and `?w=1000`, `Accept: image/webp`                      | animated WebP 0.8 MB in 5.9 s and 1.7 MB in 7.2 s through CloudFront on a miss, GIF 2.35 MB in 5.4 s |
 
-Resizing or converting animations needs a native module, see "Animated GIF and WebP" in the plan's future work.
+The keep-active ping through `aws lambda invoke` still returns without an error and the function still has the tag `keepActive=true`.
+
+The visual test pages (`/assets/test/animated.html`, `alpha.html`, `photo-01.html` to `photo-04.html`) show every case with the original size, the current size and the change in percent. Reviewed in screenshots: animated GIF and WebP variants move and keep their transparency, crop positions pick the expected part of the photo, padding is centred or anchored with transparent, red and white bars, `background` fills transparent areas (also half transparent), JPEG output of transparent images is white.
+
+Issues found during the run:
+
+- The cache policy failed to create: CloudFront allows 10 query strings in an allow list, there are 11 parameters now. The policy forwards all query strings, the viewer request function still drops everything unsupported before the cache key is built.
 
 Clean up with `bun run cdk destroy SamplesImageOptimizer`.
 

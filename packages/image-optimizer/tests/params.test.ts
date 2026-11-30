@@ -13,6 +13,16 @@ describe("parseParams", () => {
     });
   });
 
+  it("parses crop, fit and background", () => {
+    expect(parseParams("fit=crop&w=10&h=10&crop=bottom,right&bg=80ff0000")).toMatchObject({
+      fit: "crop",
+      crop: "bottom,right",
+      bg: 0xff000080,
+    });
+    expect(parseParams("fit=fill&w=10&h=10&bg=ABC").bg).toBe(0xaabbccff);
+    expect(parseParams("bg=000000").bg).toBe(0x000000ff);
+  });
+
   it("parses every parameter", () => {
     expect(
       parseParams("w=400&h=300&dpr=2&fit=max&q=60&fm=jpg&rot=90&flip=hv&placeholder=1"),

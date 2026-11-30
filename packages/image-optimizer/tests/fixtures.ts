@@ -106,6 +106,35 @@ export function createPixelPng(props: PixelImageProps): Uint8Array {
   ]);
 }
 
+export interface RgbaImageProps {
+  width: number;
+  height: number;
+  pixel: (position: { x: number; y: number }) => [number, number, number, number];
+}
+
+/** Lossless RGBA PNG whose pixels (including alpha) are defined by the caller. */
+export function createRgbaPng(props: RgbaImageProps): Uint8Array {
+  const stride = props.width * 4 + 1;
+  const raw = new Uint8Array(stride * props.height);
+  for (let y = 0; y < props.height; y++) {
+    for (let x = 0; x < props.width; x++) {
+      raw.set(props.pixel({ x, y }), y * stride + 1 + x * 4);
+    }
+  }
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, props.width);
+  view.setUint32(4, props.height);
+  header[8] = 8;
+  header[9] = 6;
+  return concat([
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", new Uint8Array(0)),
+  ]);
+}
+
 export interface Pixels {
   width: number;
   height: number;
@@ -153,6 +182,13 @@ export function decodePng(bytes: Uint8Array): Pixels {
 export function pixelAt(props: { pixels: Pixels; x: number; y: number }): Array<number> {
   const start = (props.y * props.pixels.width + props.x) * props.pixels.channels;
   return Array.from(props.pixels.data.subarray(start, start + 3));
+}
+
+/** Red, green, blue and alpha (255 when the image has no alpha channel) at a position. */
+export function rgbaAt(props: { pixels: Pixels; x: number; y: number }): Array<number> {
+  const start = (props.y * props.pixels.width + props.x) * props.pixels.channels;
+  const values = Array.from(props.pixels.data.subarray(start, start + props.pixels.channels));
+  return props.pixels.channels === 4 ? values : [...values.slice(0, 3), 255];
 }
 
 function predict(props: { filter: number; left: number; up: number; upLeft: number }): number {

@@ -210,3 +210,81 @@ describe("computeGeometry", () => {
     expect([scale.fit, scale.withoutEnlargement]).toEqual(["fill", false]);
   });
 });
+
+describe("computeGeometry crop and pad", () => {
+  const source = { width: 400, height: 200 };
+
+  function geometry(query: string) {
+    return computeGeometry({ source, params: parseParams(query) });
+  }
+
+  it("covers the box and crops the overflow around the centre", () => {
+    const result = geometry("fit=crop&w=100&h=100");
+    expect(result.resize).toEqual({ width: 200, height: 100 });
+    expect(result.output).toEqual({ width: 100, height: 100 });
+    expect(result.crop).toEqual({ x: 50, y: 0, width: 100, height: 100 });
+    expect(result.pad).toBeUndefined();
+    expect(result.requiredScale).toBe(0.5);
+  });
+
+  it("anchors the crop at an edge", () => {
+    expect(geometry("fit=crop&w=100&h=100&crop=left").crop).toMatchObject({ x: 0, y: 0 });
+    expect(geometry("fit=crop&w=100&h=100&crop=right").crop).toMatchObject({ x: 100, y: 0 });
+    expect(geometry("fit=crop&w=50&h=100&crop=top,left").crop).toMatchObject({ x: 0, y: 0 });
+    expect(geometry("fit=crop&w=200&h=50&crop=bottom").crop).toMatchObject({ x: 0, y: 50 });
+  });
+
+  it("enlarges a smaller source to cover the box", () => {
+    const result = geometry("fit=crop&w=800&h=800");
+    expect(result.resize).toEqual({ width: 1600, height: 800 });
+    expect(result.crop).toEqual({ x: 400, y: 0, width: 800, height: 800 });
+  });
+
+  it("applies the pixel ratio to the box", () => {
+    expect(geometry("fit=crop&w=50&h=50&dpr=2").output).toEqual({ width: 100, height: 100 });
+  });
+
+  it("covers after rotating the source", () => {
+    const result = geometry("fit=crop&w=100&h=100&rot=90");
+    expect(result.resize).toEqual({ width: 100, height: 200 });
+    expect(result.crop).toEqual({ x: 0, y: 50, width: 100, height: 100 });
+  });
+
+  it("fits inside the box and pads the rest", () => {
+    const result = geometry("fit=fill&w=100&h=100");
+    expect(result.resize).toEqual({ width: 100, height: 50 });
+    expect(result.output).toEqual({ width: 100, height: 100 });
+    expect(result.pad).toEqual({ width: 100, height: 100, anchorX: 0.5, anchorY: 0.5 });
+    expect(result.crop).toBeUndefined();
+  });
+
+  it("places the padded image at the anchor", () => {
+    expect(geometry("fit=fill&w=100&h=100&crop=top").pad).toMatchObject({
+      anchorX: 0.5,
+      anchorY: 0,
+    });
+    expect(geometry("fit=fill&w=100&h=100&crop=bottom,right").pad).toMatchObject({
+      anchorX: 1,
+      anchorY: 1,
+    });
+  });
+
+  it("enlarges with fill and never with fillmax", () => {
+    expect(geometry("fit=fill&w=800&h=800").resize).toEqual({ width: 800, height: 400 });
+    const max = geometry("fit=fillmax&w=800&h=800");
+    expect(max.resize).toEqual({ width: 400, height: 200 });
+    expect(max.output).toEqual({ width: 800, height: 800 });
+    expect(max.pad).toMatchObject({ width: 800, height: 800 });
+  });
+
+  it("needs no pad when the image fills the box", () => {
+    const result = geometry("fit=fill&w=200&h=100");
+    expect(result.resize).toEqual({ width: 200, height: 100 });
+    expect(result.pad).toBeUndefined();
+  });
+
+  it("keeps the output equal to the resize for the other fit modes", () => {
+    expect(geometry("w=100&h=100").output).toEqual({ width: 100, height: 50 });
+    expect(geometry("w=100&h=100&fit=scale").output).toEqual({ width: 100, height: 100 });
+  });
+});

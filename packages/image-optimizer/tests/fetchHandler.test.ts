@@ -19,6 +19,8 @@ const config: ImageOptimizerConfig = {
   maxSourceBytes: 10_000_000,
   maxPixels: 50_000_000,
   minSourceToBucketRatio: defaultMinSourceToBucketRatio,
+  maxAnimationFrames: 300,
+  maxAnimationPixels: 300_000_000,
 };
 
 async function handle(props: { path: string; method?: string; headers?: Record<string, string> }) {

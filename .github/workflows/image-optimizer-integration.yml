@@ -18,7 +18,11 @@ env:
   IMAGE_OPTIMIZER_STACK_NAME: ImageOptimizerInteg${{ github.run_id }}
 
 jobs:
+  native:
+    uses: ./.github/workflows/image-optimizer-native.yml
+
   deploy:
+    needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -29,8 +33,15 @@ jobs:
     defaults:
       run:
         working-directory: packages/samples
+    env:
+      IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
     steps:
       - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: image-optimizer-native
+          path: native-binary
 
       - uses: actions/setup-node@v6
         with:
@@ -91,7 +102,7 @@ jobs:
       - run: echo "Visual review approved"
 
   destroy:
-    needs: [deploy, visual-review]
+    needs: [native, deploy, visual-review]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -101,8 +112,15 @@ jobs:
     defaults:
       run:
         working-directory: packages/samples
+    env:
+      IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
     steps:
       - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: image-optimizer-native
+          path: native-binary
 
       - uses: actions/setup-node@v6
         with:

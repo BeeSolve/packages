@@ -5,6 +5,7 @@ import type { APIGatewayProxyEventV2, StreamifyHandler } from "aws-lambda";
 import { parseConfig } from "./config";
 import { createFetchHandler } from "./fetchHandler";
 import { createBunIntermediateStore } from "./intermediates";
+import { loadNative } from "./native";
 import { createBunImageSource } from "./source";
 
 Bun.Image.backend = "bun";
@@ -17,6 +18,7 @@ export const handler: StreamifyHandler<APIGatewayProxyEventV2, void> = keptActiv
       config,
       source: createBunImageSource({ bucket: config.sourceBucket }),
       store: createBunIntermediateStore({ bucket: config.intermediateBucket }),
+      native: loadNative(),
     }),
   ),
 );
