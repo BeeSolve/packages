@@ -262,6 +262,39 @@ const workspace: Array<DefineWorkspaceItem> = [
       },
     },
   },
+  {
+    name: "@beesolve/realtime-core",
+    root: "packages/realtime-core",
+    config: {
+      entry: ["index.ts"],
+      dts: {
+        inferTypes: true,
+        tsgo: true,
+      },
+    },
+  },
+  {
+    name: "@beesolve/realtime-client",
+    root: "packages/realtime-client",
+    config: {
+      entry: ["index.ts", "transport.ts", "paho.ts"],
+      dts: {
+        inferTypes: true,
+        tsgo: true,
+      },
+    },
+  },
+  {
+    name: "@beesolve/realtime-server",
+    root: "packages/realtime-server",
+    config: {
+      entry: ["cdk.ts", "authorizer.ts", "publish.ts"],
+      dts: {
+        inferTypes: true,
+        tsgo: true,
+      },
+    },
+  },
 ];
 
 export default defineWorkspace(

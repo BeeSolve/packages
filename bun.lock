@@ -514,6 +514,50 @@
         "oxlint-tsgolint",
       ],
     },
+    "packages/realtime-client": {
+      "name": "@beesolve/realtime-client",
+      "version": "0.0.0",
+      "dependencies": {
+        "@beesolve/realtime-core": "workspace:^",
+        "@standard-schema/spec": "catalog:",
+        "paho-mqtt": "1.1.0",
+      },
+      "devDependencies": {
+        "@types/paho-mqtt": "^1.0.10",
+        "valibot": "catalog:",
+      },
+    },
+    "packages/realtime-core": {
+      "name": "@beesolve/realtime-core",
+      "version": "0.0.0",
+      "dependencies": {
+        "@standard-schema/spec": "catalog:",
+      },
+      "devDependencies": {
+        "valibot": "catalog:",
+      },
+    },
+    "packages/realtime-server": {
+      "name": "@beesolve/realtime-server",
+      "version": "0.0.0",
+      "dependencies": {
+        "@beesolve/cdk-constructs": "workspace:^",
+        "@beesolve/realtime-core": "workspace:^",
+        "@standard-schema/spec": "catalog:",
+        "valibot": "catalog:",
+      },
+      "devDependencies": {
+        "@aws-sdk/client-iot-data-plane": "catalog:",
+        "@types/aws-lambda": "catalog:",
+        "aws-cdk-lib": "catalog:",
+        "constructs": "catalog:",
+      },
+      "peerDependencies": {
+        "@aws-sdk/client-iot-data-plane": "^3.1178.0",
+        "aws-cdk-lib": "^2.278.0",
+        "constructs": "^10.8.1",
+      },
+    },
     "packages/samples": {
       "name": "@beesolve/samples",
       "dependencies": {
@@ -534,7 +578,11 @@
         "@beesolve/lambda-fetch-api": "workspace:^",
         "@beesolve/lambda-function-url-protection": "workspace:^",
         "@beesolve/lambda-keep-active": "workspace:^",
+        "@beesolve/realtime-client": "workspace:^",
+        "@beesolve/realtime-core": "workspace:^",
+        "@beesolve/realtime-server": "workspace:^",
         "@beesolve/sqs-handler": "workspace:^",
+        "@drop-in/graffiti": "^4.30.0",
         "@tanstack/react-query": "^5.108.4",
         "@trpc/client": "^11.32.2",
         "@trpc/server": "^11.32.2",
@@ -543,7 +591,6 @@
         "aws-cdk-lib": "catalog:",
         "constructs": "catalog:",
         "kit-on-lambda": "^2.0.1",
-        "paho-mqtt": "1.1.0",
         "react": "catalog:",
         "react-dom": "^19.3.1",
         "valibot": "catalog:",
@@ -553,7 +600,6 @@
         "@sveltejs/vite-plugin-svelte": "^7.3.2",
         "@types/aws-lambda": "catalog:",
         "@types/node": "catalog:",
-        "@types/paho-mqtt": "^1.0.10",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.3.0",
@@ -584,6 +630,7 @@
         "valibot": "catalog:",
       },
       "devDependencies": {
+        "@beesolve/realtime-server": "workspace:^",
         "@types/aws-lambda": "catalog:",
         "@types/node": "catalog:",
         "aws-cdk-lib": "catalog:",
@@ -706,6 +753,7 @@
     "@aws-sdk/client-cloudformation": "^3.1178.0",
     "@aws-sdk/client-dynamodb": "^3.1178.0",
     "@aws-sdk/client-eventbridge": "^3.1178.0",
+    "@aws-sdk/client-iot-data-plane": "^3.1178.0",
     "@aws-sdk/client-lambda": "^3.1178.0",
     "@aws-sdk/client-resource-groups-tagging-api": "^3.1178.0",
     "@aws-sdk/client-s3": "^3.1178.0",
@@ -897,6 +945,12 @@
     "@beesolve/lambda-keep-active": ["@beesolve/lambda-keep-active@workspace:packages/lambda-keep-active"],
 
     "@beesolve/lint-config": ["@beesolve/lint-config@workspace:packages/lint-config"],
+
+    "@beesolve/realtime-client": ["@beesolve/realtime-client@workspace:packages/realtime-client"],
+
+    "@beesolve/realtime-core": ["@beesolve/realtime-core@workspace:packages/realtime-core"],
+
+    "@beesolve/realtime-server": ["@beesolve/realtime-server@workspace:packages/realtime-server"],
 
     "@beesolve/samples": ["@beesolve/samples@workspace:packages/samples"],
 

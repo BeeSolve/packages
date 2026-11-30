@@ -12,6 +12,7 @@
       "@beesolve/lambda-bun-runtime": "4.10405.1",
       "constructs": "^10.8.1",
       "valibot": "^1.5.0",
+      "@aws-sdk/client-iot-data-plane": "^3.1178.0",
       "@aws-sdk/client-athena": "^3.1178.0",
       "@aws-sdk/client-cloudformation": "^3.1178.0",
       "@aws-sdk/client-secrets-manager": "^3.1178.0",

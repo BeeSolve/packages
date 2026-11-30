@@ -53,6 +53,9 @@
   - `packages/dmarc-consumer/` → `@beesolve/dmarc-consumer`
   - `packages/helpers-dsql/` → `@beesolve/dsql-helpers`
   - `packages/service-email-dashboard/` → `@beesolve/email-service-dashboard`
+  - `packages/realtime-core/` → `@beesolve/realtime-core`
+  - `packages/realtime-client/` → `@beesolve/realtime-client`
+  - `packages/realtime-server/` → `@beesolve/realtime-server`
 
 ## Build
 

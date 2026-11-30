@@ -1,0 +1,17 @@
+{
+  "token": "",
+  "signatureVerified": false,
+  "protocols": ["mqtt"],
+  "protocolData": {
+    "mqtt": { "clientId": "rt-4f1c9a2e" },
+    "http": {
+      "headers": {
+        "cookie": "__Host-SID=REDACTED; aSID=1",
+        "host": "a1b2c3d4e5f6g7-ats.iot.eu-central-1.amazonaws.com",
+        "sec-websocket-protocol": "mqtt"
+      },
+      "queryString": "?x-amz-customauthorizer-name=realtime-dev"
+    }
+  },
+  "connectionMetadata": { "id": "00000000-0000-0000-0000-000000000000" }
+}
