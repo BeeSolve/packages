@@ -1,6 +1,6 @@
 # Realtime: IoT Core WebSocket updates behind CloudFront
 
-## Status: Not Started (spikes done, findings below)
+## Status: Complete
 
 ## Problem Statement
 
@@ -374,21 +374,21 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 1: Scaffold the three packages and write the motivation ADRs
 
-- [ ] Follow `.kiro/skills/add-package/SKILL.md` three times: `bun run add-package realtime-core`, `bun run add-package realtime-client` and `bun run add-package realtime-server`.
-- [ ] `packages/realtime-core/package.json`:
+- [x] Follow `.kiro/skills/add-package/SKILL.md` three times: `bun run add-package realtime-core`, `bun run add-package realtime-client` and `bun run add-package realtime-server`.
+- [x] `packages/realtime-core/package.json`:
   - name `@beesolve/realtime-core`, `"sideEffects": false`
   - exports `"."`, `"./package.json"`
-- [ ] `packages/realtime-client/package.json`:
+- [x] `packages/realtime-client/package.json`:
   - name `@beesolve/realtime-client`, `"sideEffects": false`
   - exports `"."`, `"./transport"`, `"./paho"`, `"./package.json"`
   - deps from "Cross-Package Dependencies"
-- [ ] `packages/realtime-server/package.json`:
+- [x] `packages/realtime-server/package.json`:
   - name `@beesolve/realtime-server`
   - exports `"./cdk"`, `"./authorizer"`, `"./publish"`, `"./package.json"`
   - deps and peer deps from "Cross-Package Dependencies"
   - add `@aws-sdk/client-iot-data-plane` (`^3.1178.0`) to the root catalog
-- [ ] `bunup.config.ts` entries for every export. Run `bun install` and `bun run recalculate-dependencies`.
-- [ ] `docs/adr-001-motivation.md` in each package:
+- [x] `bunup.config.ts` entries for every export. Run `bun install` and `bun run recalculate-dependencies`.
+- [x] `docs/adr-001-motivation.md` in each package:
   - **core:** one definition of the wire protocol (topic layout, channel names, payload
     validation) shared by client and server. Record the alternatives considered: duplicating it
     in both packages with a byte-for-byte sync test, or putting it in `realtime-client` and
@@ -398,7 +398,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
   - **server:** IoT Core behind CloudFront with cookie auth, a pluggable authorizer, and a scoped
     publisher.
   - Both state the boundaries: no offline delivery, no presence, no client-to-client publish.
-- [ ] README stubs with the pre-1.0 banner. Add the three mappings to "Known mappings" in `.kiro/steering/typescript.md`.
+- [x] README stubs with the pre-1.0 banner. Add the three mappings to "Known mappings" in `.kiro/steering/typescript.md`.
 
 **Files:** `packages/realtime-core/*`, `packages/realtime-client/*`, `packages/realtime-server/*`, `bunup.config.ts`, root `package.json`, `dependencies.json`, `.kiro/steering/typescript.md`.
 
@@ -408,14 +408,14 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 2: Protocol package (`realtime-core`)
 
-- [ ] `packages/realtime-core/index.ts`, implementing the "Types and Schemas" protocol:
+- [x] `packages/realtime-core/index.ts`, implementing the "Types and Schemas" protocol:
   - Channel name regex `^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+){0,5}$`.
   - `isTopicSafeId` regex `^[A-Za-z0-9_-]{1,128}$`.
   - `toTopic` throws on unsafe scope or group. `toSubscriptionFilter` returns
     `${scope}/+/${channel}`. `parseTopic` returns null for a foreign scope.
   - The full topic must stay under 256 bytes. Throw if it doesn't.
-- [ ] `parsePayload` awaits `validate` (it can be sync or async) and throws `RealtimePayloadError` with `issues` and a message joining the issue messages.
-- [ ] Tests `packages/realtime-core/tests/protocol.test.ts`, using valibot schemas:
+- [x] `parsePayload` awaits `validate` (it can be sync or async) and throws `RealtimePayloadError` with `issues` and a message joining the issue messages.
+- [x] Tests `packages/realtime-core/tests/protocol.test.ts`, using valibot schemas:
   - valid and invalid names, including `+`, `#`, an empty level, 7 levels and unicode
   - inferred output type: a type-level assertion with `satisfies`
   - invalid payload issues
@@ -430,8 +430,8 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 3: Authorizer contract and handler factory (`realtime-server/authorizer`)
 
-- [ ] `packages/realtime-server/authorizer.ts`, plus `src/policy.ts` for the pure policy builder.
-- [ ] `createRealtimeAuthorizerHandler(authorize)`:
+- [x] `packages/realtime-server/authorizer.ts`, plus `src/policy.ts` for the pure policy builder.
+- [x] `createRealtimeAuthorizerHandler(authorize)`:
   1. Parse env with valibot: `BEESOLVE_REALTIME_SCOPE`, `BEESOLVE_REALTIME_REFRESH_SECONDS`,
      `BEESOLVE_REALTIME_MAX_CONNECTION_SECONDS`.
   2. Build the request: a `Headers` from `event.protocolData.http.headers`, `URLSearchParams`
@@ -446,19 +446,19 @@ After each task, the user reviews changes and signals "continue" to proceed.
        `context.invokedFunctionArn`.
   5. On `deny` or a thrown error: return `isAuthenticated: false`, log the reason as structured
      JSON, and never log cookies.
-- [ ] Output timing:
+- [x] Output timing:
   - `disconnectAfterInSeconds = clamp(min(maxConnection, expiresAt - now), 300, 86400)`.
   - `refreshAfterInSeconds = clamp(refresh, 300, 86400)`.
   - `principalId` is the userId with non-alphanumerics stripped, truncated to 128 characters, and
     `"anonymous"` if empty.
-- [ ] Policy builder:
+- [x] Policy builder:
   - Statements: Connect `*`, Subscribe `arn:aws:iot:<region>:<account>:topicfilter/<scope>/*`,
     and Receive `.../topic/<scope>/<group>/*` per group.
   - Split Receive resources across documents so each serialized document (whitespace excluded)
     is at most 2048 characters, with at most 10 documents.
   - If more groups don't fit, deny with reason "too many groups".
-- [ ] Types: `IotCustomAuthorizerEvent` and `IotCustomAuthorizerResult`, defined locally (aws-lambda has no types for them). Use `PolicyDocument` from `aws-lambda`.
-- [ ] Tests in `tests/authorizer.test.ts` and `tests/policy.test.ts`:
+- [x] Types: `IotCustomAuthorizerEvent` and `IotCustomAuthorizerResult`, defined locally (aws-lambda has no types for them). Use `PolicyDocument` from `aws-lambda`.
+- [x] Tests in `tests/authorizer.test.ts` and `tests/policy.test.ts`:
   - allow with no groups
   - allow with 3 groups
   - group dedupe
@@ -477,12 +477,12 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 4: Publisher (`realtime-server/publish`)
 
-- [ ] `packages/realtime-server/publish.ts`, `createRealtimePublisher(props?)`:
+- [x] `packages/realtime-server/publish.ts`, `createRealtimePublisher(props?)`:
   - The `IoTDataPlaneClient` uses `endpoint: https://${endpoint}`.
   - The `endpoint` and `scope` defaults come from env (`BEESOLVE_REALTIME_ENDPOINT`,
     `BEESOLVE_REALTIME_SCOPE`), parsed lazily on the first publish so imports don't throw in
     tests.
-- [ ] `publish`:
+- [x] `publish`:
   1. Validate the payload with `parsePayload` (from `@beesolve/realtime-core`) against `channel.schema` and serialize the
      validated output with `JSON.stringify`.
   2. Reject payloads larger than 128 KB.
@@ -490,7 +490,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
      `isTopicSafeId`.
   4. Send a `PublishCommand` with QoS 1 to each topic using `Promise.allSettled`.
   5. If any send failed, throw an `AggregateError` with a message listing the failed topics.
-- [ ] Tests `tests/publish.test.ts`. Inject a fake `client` with a `send` that records commands.
+- [x] Tests `tests/publish.test.ts`. Inject a fake `client` with a `send` that records commands.
       Cover:
   - each target shape
   - invalid payload: nothing is sent
@@ -506,25 +506,25 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 5: CDK constructs (`realtime-server/cdk`)
 
-- [ ] `packages/realtime-server/cdk.ts`: `Realtime` and `RealtimeLogging`, as described in "CDK Constructs". Clamp durations and throw on an unsafe `scope` (`isTopicSafeId`).
-- [ ] `grantPublish(fn)`:
+- [x] `packages/realtime-server/cdk.ts`: `Realtime` and `RealtimeLogging`, as described in "CDK Constructs". Clamp durations and throw on an unsafe `scope` (`isTopicSafeId`).
+- [x] `grantPublish(fn)`:
   - `iot:Publish` on `arn:aws:iot:<region>:<account>:topic/<scope>/*`
   - env `BEESOLVE_REALTIME_ENDPOINT` and `BEESOLVE_REALTIME_SCOPE`
   - accepts a `Function` (it needs `addEnvironment`), the same signature style as auth-service's
     `grantSessionAccess`
-- [ ] `addToDistribution(distribution)`:
+- [x] `addToDistribution(distribution)`:
   - adds the behavior at `path`
   - throws if called twice
-- [ ] `RealtimeLogging`: when `createLogGroup` is true, the custom resource depends on the log group, so IoT never creates it without retention.
-- [ ] ADR `packages/realtime-server/docs/adr-002-iot-behind-cloudfront.md`:
+- [x] `RealtimeLogging`: when `createLogGroup` is true, the custom resource depends on the log group, so IoT never creates it without retention.
+- [x] ADR `packages/realtime-server/docs/adr-002-iot-behind-cloudfront.md`:
   - **Context and decision:** query-string authorizer name, the minimal origin request policy,
     cookie auth on the WebSocket handshake.
   - **Alternatives considered:** default account authorizer, a custom IoT domain configuration
     with its own certificate, a token endpoint.
-- [ ] ADR `adr-003-topic-layout-and-policy.md`: `<scope>/<group>/<channel>`, broad Subscribe and narrow Receive, `+` subscriptions, policy chunking limits.
-- [ ] ADR `adr-004-pluggable-authorizer.md`: function contract, structural CDK type, dependency direction, auth-service as the first implementation.
-- [ ] ADR `adr-005-logging-singleton.md`: why logging is opt-in, the ERROR default, delete behavior.
-- [ ] Tests `tests/cdk.test.ts` with `Template.fromStack`:
+- [x] ADR `adr-003-topic-layout-and-policy.md`: `<scope>/<group>/<channel>`, broad Subscribe and narrow Receive, `+` subscriptions, policy chunking limits.
+- [x] ADR `adr-004-pluggable-authorizer.md`: function contract, structural CDK type, dependency direction, auth-service as the first implementation.
+- [x] ADR `adr-005-logging-singleton.md`: why logging is opt-in, the ERROR default, delete behavior.
+- [x] Tests `tests/cdk.test.ts` with `Template.fromStack`:
   - authorizer properties
   - Lambda permission source ARN
   - the CloudFront Function code contains the authorizer name
@@ -541,7 +541,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 6: Browser client and paho transport (`realtime-client`)
 
-- [ ] `transport.ts`. The interface uses only what the client needs:
+- [x] `transport.ts`. The interface uses only what the client needs:
 
   ```ts
   export interface RealtimeTransport {
@@ -556,11 +556,11 @@ After each task, the user reviews changes and signals "continue" to proceed.
   export type RealtimeTransportFactory = () => Promise<RealtimeTransport>;
   ```
 
-- [ ] `paho.ts`: `pahoTransport()` returns a factory that does `await import("paho-mqtt")`.
+- [x] `paho.ts`: `pahoTransport()` returns a factory that does `await import("paho-mqtt")`.
   - Connect with `mqttVersion: 4`, `useSSL: true`, `cleanSession: true` and `timeout`.
   - Map paho callbacks to promises.
   - Ignore `errorCode 0` (a manual disconnect) in `onConnectionLost`.
-- [ ] `index.ts`, `createRealtimeClient(props)`, written as functions and closures (no classes):
+- [x] `index.ts`, `createRealtimeClient(props)`, written as functions and closures (no classes):
   - A registry of subscriptions keyed by channel name. Multiple handlers share one MQTT
     subscription.
   - Subscriptions are synced with a 50ms debounce: subscribe to new filters, unsubscribe from
@@ -583,7 +583,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
     4. On a payload error, call `onInvalid` or, if none is set, `console.error`. Never throw into
        the transport.
   - Debug output through `console.debug` with a `[realtime]` prefix.
-- [ ] Tests `tests/client.test.ts` with a fake transport (in-memory, controllable failures) and fake timers:
+- [x] Tests `tests/client.test.ts` with a fake transport (in-memory, controllable failures) and fake timers:
   - lazy connect
   - shared subscription for two handlers on one channel
   - unsubscribe syncs
@@ -593,7 +593,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
   - `canConnect` false produces `blocked` and no connect
   - invalid payload calls `onInvalid`, and other handlers still run
   - foreign-scope topics are ignored
-- [ ] ADR `packages/realtime-client/docs/adr-002-transport-abstraction.md`:
+- [x] ADR `packages/realtime-client/docs/adr-002-transport-abstraction.md`:
   - Why paho behind an interface rather than a hand-rolled MQTT client.
   - Lazy loading (paho is about 8 KB gzipped).
 
@@ -605,31 +605,31 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 7: auth-service realtime authorizer
 
-- [ ] `src/authorize.ts`: `verify()` (already drafted in the working tree from the spike, keep or rewrite).
+- [x] `src/authorize.ts`: `verify()` (already drafted in the working tree from the spike, keep or rewrite).
   - It returns `invalid`, `expired` or `valid`, uses the same `toValidSession` mapping
     (impersonation maps to the impersonated user), and never writes.
   - `SessionAuthorizer.verify({ cookieHeader })` in `sessionAuthorizer.ts`.
-- [ ] `realtimeAuthorizer.ts` (Lambda entry): `export const handler = createRealtimeAuthorizerHandler(authorize)`, where `authorize`:
+- [x] `realtimeAuthorizer.ts` (Lambda entry): `export const handler = createRealtimeAuthorizerHandler(authorize)`, where `authorize`:
   - checks the cookie with `SessionAuthorizer.verify`
   - allows with `userId` and `expiresAt` from the session
   - denies with a reason otherwise
-- [ ] Add `realtimeAuthorizer` to the zip entries in `packages/service-auth/build.ts`. Add `@beesolve/realtime-server` as a devDependency.
-- [ ] `cdk.ts`: a shared helper used by both `AuthGateway` and `AuthService`, exposed as `createRealtimeAuthorizer(scope, id)`.
+- [x] Add `realtimeAuthorizer` to the zip entries in `packages/service-auth/build.ts`. Add `@beesolve/realtime-server` as a devDependency.
+- [x] `cdk.ts`: a shared helper used by both `AuthGateway` and `AuthService`, exposed as `createRealtimeAuthorizer(scope, id)`.
   - It creates a `Nodejs24Function` from `dist/realtimeAuthorizer.zip` with handler
     `realtimeAuthorizer.handler`, 256 MB, a 5s timeout, and `logGroupProps`.
   - It grants `grantReadData` (read-only) on the sessions table and sets the
     `BEESOLVE_AUTH_SESSION*` env.
   - It returns `{ handler, cookies: ["__Host-SID"] }`, typed with a local structural interface.
-- [ ] ADR `packages/service-auth/docs/adr-015-realtime-authorizer.md`:
+- [x] ADR `packages/service-auth/docs/adr-015-realtime-authorizer.md`:
   - read-only verify
   - no dependency from realtime-server on auth-service
   - the rotation reconnect trade-off
   - revocation latency equals `refreshAfter`
-- [ ] Tests:
+- [x] Tests:
   - `tests/verify.test.ts`, same style as `tests/authorize.test.ts`: valid, expired, missing,
     impersonated, and that no write commands are sent
   - `tests/realtimeAuthorizer.test.ts`: the handler with a fake verify
-- [ ] Update `README.md` and `DOCS.md` with a realtime section. Changeset `minor` for `@beesolve/auth-service`.
+- [x] Update `README.md` and `DOCS.md` with a realtime section. Changeset `minor` for `@beesolve/auth-service`.
 
 **Files:** `packages/service-auth/{src/authorize.ts,sessionAuthorizer.ts,realtimeAuthorizer.ts,build.ts,cdk.ts,package.json,tests/verify.test.ts,tests/realtimeAuthorizer.test.ts,docs/adr-015-realtime-authorizer.md,README.md,DOCS.md}`, `.changeset/*.md`.
 
@@ -639,7 +639,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 8: Sample and end-to-end verification (needs approval before deploying)
 
-- [ ] Replace `packages/samples/realtimeSpike/` with `packages/samples/realtime/` (same layout as `authEmailSimple`):
+- [x] Replace `packages/samples/realtimeSpike/` with `packages/samples/realtime/` (same layout as `authEmailSimple`):
   - **CDK:** `AuthGateway`, `Realtime` with `auth.createRealtimeAuthorizer(...)`,
     `addToDistribution`, `grantPublish(site handler)`, and `RealtimeLogging` at level `INFO`
     (sample only).
@@ -657,7 +657,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
     - remove `paho-mqtt` and `@types/paho-mqtt` from `packages/samples/package.json`
     - keep `@aws-sdk/client-iot-data-plane` only if the invalid-payload route needs it
   - Add `deploy:realtime` script and `SAMPLES_REALTIME_FRONTEND_URI` to `mise.toml.example`.
-- [ ] Deploy to `iot-test` (after approval) and verify in headless Chrome (chrome-devtools MCP). Record the results in this plan:
+- [x] Deploy to `iot-test` (after approval) and verify in headless Chrome (chrome-devtools MCP). Record the results in this plan:
   1. sign in, connect, status `connected`
   2. receive own and broadcast messages, never the other user's
   3. invalid payload calls `onInvalid`
@@ -668,7 +668,23 @@ After each task, the user reviews changes and signals "continue" to proceed.
   7. session rotation: set auth-service `refreshInterval` low if a prop exists, otherwise wait 1h.
      Measure the reconnect gap.
   8. `AWSIotLogsV2` has retention and shows Connect, Publish-In and Publish-Out
-- [ ] Destroy the old `RealtimeSpike` stack after the new sample works (ask first). `IotCfSpike` stays until the user says otherwise.
+- [x] Destroy the old `RealtimeSpike` stack after the new sample works (ask first). `IotCfSpike` stays until the user says otherwise.
+
+**Results (deployed to `iot-test`, headless Chrome):**
+
+1. Sign in and connect: pass. Status reached `connected`; the Connect and Subscribe events appear in IoT logs.
+2. Own and broadcast messages arrive, the other user's message does not: pass. IoT logs show `AUTHORIZATION_FAILURE` on Publish-Out for the other user's topic.
+3. Invalid payload calls `onInvalid`: pass.
+4. Two tabs both receive: pass.
+5. Sign out: pass with a deviation. The first publish after `refreshAfter` (5m after connect) was dropped. The tab then went `blocked` only when IoT closed the connection (`AUTH_ERROR`), 2 to 3.5 minutes after the first dropped message. Messages in that window are lost, and the revocation latency is `refreshAfter` plus up to about 3.5 minutes.
+6. Sign in again: pass. A page load reconnects and resubscribes. A tab that was already `blocked` (signed out in another tab, `blocked` about 9 minutes after sign-out) recovered on its own without a reload: the next `canConnect` retry (30s `maxDelayMs`) found the cookie again, and the tab was `connected` and resubscribed 21s after signing in again in a second tab. Broadcast and own publishes arrived afterwards. The earlier observation (no self-recovery, `reconnect()` required) did not reproduce. Worst-case recovery is the 30s retry interval.
+7. Session rotation: measured with `sessionRefreshInterval` of 1 minute (temporary, not committed). The cookie was rotated at 90s by a site request. The connection was closed at the next refresh and the client reconnected (`reconnecting` to `connected`) in about 2s. The close came about 7 minutes after connect, so the rotation reconnect is also bounded by `refreshAfter` plus the IoT close delay. The 1h default was not measured.
+8. `AWSIotLogsV2`: pass. Retention is 14 days; Connect, Publish-In and Publish-Out events are present.
+
+**Findings from the deploy:**
+
+- `RealtimeLogging` fails on first deploy when `AWSIotLogsV2` already exists in the account (created by IoT itself, for example by an earlier stack's logging setup): CloudFormation reports "already exists". The sample deploy worked after deleting that log group by hand. The `realtime-server` docs should mention this.
+- Old spike teardown: `RealtimeSpike` deleted cleanly. The Lambda@Edge companion stack in us-east-1 failed on the first attempts because of replicated functions and deleted after about 30 more minutes. Five `RealtimeSpike-*` log groups in eu-central-1 were retained.
 
 **Files:** `packages/samples/realtime/**`, `packages/samples/{app.ts,package.json,mise.toml.example}`, `.kiro/plans/realtime.md`.
 
@@ -678,7 +694,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 9: Documentation and changesets
 
-- [ ] Use `.kiro/skills/sync-package-docs/SKILL.md` for all three packages:
+- [x] Use `.kiro/skills/sync-package-docs/SKILL.md` for all three packages:
   - README: banner, install, quick start
   - A `## Cost` section in the `realtime-server` README (infrastructure is billed there). The
     `realtime-client` and `realtime-core` READMEs link to it. Contents:
@@ -699,7 +715,7 @@ After each task, the user reviews changes and signals "continue" to proceed.
     - `logging.md`
     - `limits.md`: 50 channels per tab, 128 KB, 8 levels, groups per policy, 32 authorizers per
       account
-- [ ] Changesets for `@beesolve/realtime-core`, `@beesolve/realtime-client` and `@beesolve/realtime-server` (new, `0.0.0`, minor).
+- [x] Changesets for `@beesolve/realtime-core`, `@beesolve/realtime-client` and `@beesolve/realtime-server` (new, `0.0.0`, minor).
 
 **Files:** `packages/realtime-core/{README.md,DOCS.md,docs/how-to/*}`, `packages/realtime-client/{README.md,DOCS.md,docs/how-to/*}`, `packages/realtime-server/{README.md,DOCS.md,docs/how-to/*}`, `.changeset/*.md`.
 
@@ -709,9 +725,9 @@ After each task, the user reviews changes and signals "continue" to proceed.
 
 ### Task 10: Reserve package names and finish
 
-- [ ] Follow `.kiro/skills/publish-placeholder-package/SKILL.md` for all three packages. This needs the user's npm access, so stop and hand the exact steps to the user.
-- [ ] Final run: `bun run build`, `bun run check`, `bun run type-check`, `bun test`.
-- [ ] Update this plan's `Status`.
+- [x] Follow `.kiro/skills/publish-placeholder-package/SKILL.md` for all three packages. This needs the user's npm access, so stop and hand the exact steps to the user.
+- [x] Final run: `bun run build`, `bun run check`, `bun run type-check`, `bun test`.
+- [x] Update this plan's `Status`.
 
 **Files:** `.kiro/plans/realtime.md`.
 
