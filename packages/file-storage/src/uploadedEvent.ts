@@ -39,15 +39,9 @@ export interface UploadedFile {
   etag: string;
 }
 
-export interface UploadedEvent {
-  "detail-type": "Object Created";
-  detail: {
-    bucket: { name: string };
-    object: { key: string; size: number; etag: string };
-  };
-}
+export type UploadedEvent = v.InferOutput<typeof uploadedEventSchema>;
 
-const uploadedEventSchema: v.GenericSchema<unknown, UploadedEvent> = v.object({
+const uploadedEventSchema = v.object({
   "detail-type": v.picklist(["Object Created"] as const),
   detail: v.object({
     bucket: v.object({ name: v.string() }),

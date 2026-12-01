@@ -27,24 +27,9 @@ export interface PublicUrlProps {
   mutations?: ReadonlyArray<Mutation> | undefined;
 }
 
-export interface SignPrivateUrlProps {
-  identifier: string;
-  /** Optimizer mutations, images only. They are part of the signed URL. */
-  mutations?: ReadonlyArray<Mutation> | undefined;
-  /** 1 to 604800. @default 3600 */
-  expiresInSeconds?: number | undefined;
-  /** Signs `{baseUrl}/{privatePrefix}/{identifier}*` so the holder can request any mutation. @default false */
-  allowAnyMutation?: boolean | undefined;
-}
+export type SignPrivateUrlProps = v.InferInput<typeof signPrivateSchema>;
 
-export interface SignDownloadUrlProps {
-  identifier: string;
-  access: Access;
-  /** Name the browser saves the file under. */
-  filename: string;
-  /** 1 to 604800. @default 60 */
-  expiresInSeconds?: number | undefined;
-}
+export type SignDownloadUrlProps = v.InferInput<typeof signDownloadSchema>;
 
 /** Unsigned CloudFront URL of a public file. Mutations are allowed for jpg, jpeg, png and webp only. */
 export function buildPublicUrl(props: PublicUrlProps & UrlSettings): string {
@@ -56,10 +41,7 @@ export function buildSignedPrivateUrl(
   props: SignPrivateUrlProps &
     UrlSettings & { cloudFront: { keyPairId: string; privateKey: string } | undefined },
 ): string {
-  const input = v.parse(signPrivateSchema, {
-    expiresInSeconds: props.expiresInSeconds,
-    allowAnyMutation: props.allowAnyMutation,
-  });
+  const input = v.parse(signPrivateSchema, props);
   if (props.cloudFront == null) {
     throw new Error(
       '"cloudFront" settings (keyPairId and privateKey) are required for private URLs',
@@ -104,10 +86,7 @@ export async function buildDownloadUrl(
     prefixes: Prefixes;
   },
 ): Promise<string> {
-  const input = v.parse(signDownloadSchema, {
-    access: props.access,
-    expiresInSeconds: props.expiresInSeconds,
-  });
+  const input = v.parse(signDownloadSchema, props);
   return getS3SignedUrl(
     props.s3,
     new GetObjectCommand({
@@ -123,16 +102,29 @@ export async function buildDownloadUrl(
   );
 }
 
-const expiresInSchema = v.optional(
-  v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(maxExpiresInSeconds)),
+const expiresInSchema = v.pipe(
+  v.number(),
+  v.integer(),
+  v.minValue(1),
+  v.maxValue(maxExpiresInSeconds),
 );
+const mutationsSchema = v.custom<ReadonlyArray<Mutation>>((value) => Array.isArray(value));
 const signPrivateSchema = v.object({
-  expiresInSeconds: expiresInSchema,
+  identifier: v.string(),
+  /** Optimizer mutations, images only. They are part of the signed URL. */
+  mutations: v.optional(mutationsSchema),
+  /** 1 to 604800. @default 3600 */
+  expiresInSeconds: v.optional(expiresInSchema),
+  /** Signs `{baseUrl}/{privatePrefix}/{identifier}*` so the holder can request any mutation. @default false */
   allowAnyMutation: v.optional(v.boolean()),
 });
 const signDownloadSchema = v.object({
+  identifier: v.string(),
   access: v.picklist(accessLevels),
-  expiresInSeconds: expiresInSchema,
+  /** Name the browser saves the file under. */
+  filename: v.string(),
+  /** 1 to 604800. @default 60 */
+  expiresInSeconds: v.optional(expiresInSchema),
 });
 
 function buildUrl(props: PublicUrlProps & UrlSettings & { access: Access }): string {

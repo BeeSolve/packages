@@ -24,48 +24,13 @@ const defaultPartSizeBytes = 8 * 1024 * 1024;
 const defaultInitialParts = 10;
 const defaultPartExpiresInSeconds = 300;
 
-export interface CreateMultipartUploadProps {
-  filename: string;
-  contentType: string;
-  /** @default "public" */
-  access?: Access;
-  /** Required, the number of parts is derived from it. */
-  size: number;
-  /**
-   * Lifetime of each part URL in seconds, 1 to 604800. A part must FINISH uploading before its URL
-   * expires. Later parts get fresh URLs from `signUploadParts`.
-   * @default 300
-   */
-  expiresInSeconds?: number;
-  /** How many part URLs are returned immediately, the rest come from `signUploadParts`. @default 10 */
-  initialParts?: number;
-  /** At least 5 MiB. Raised automatically so the part count stays at or below 10000. @default 8 MiB */
-  partSizeBytes?: number;
-}
+export type CreateMultipartUploadProps = v.InferInput<typeof createSchema>;
 
-export interface SignUploadPartsProps {
-  identifier: string;
-  access: Access;
-  uploadId: string;
-  size: number;
-  partSizeBytes: number;
-  partNumbers: Array<number>;
-  /** Lifetime of each part URL in seconds, 1 to 604800. @default 300 */
-  expiresInSeconds?: number;
-}
+export type SignUploadPartsProps = v.InferInput<typeof signSchema>;
 
-export interface CompleteMultipartUploadProps {
-  identifier: string;
-  access: Access;
-  uploadId: string;
-  parts: Array<{ partNumber: number; etag: string }>;
-}
+export type CompleteMultipartUploadProps = v.InferInput<typeof completeSchema>;
 
-export interface AbortMultipartUploadProps {
-  identifier: string;
-  access: Access;
-  uploadId: string;
-}
+export type AbortMultipartUploadProps = v.InferInput<typeof abortSchema>;
 
 export interface MultipartApi {
   createMultipartUpload(props: CreateMultipartUploadProps): Promise<CreateMultipartUploadResult>;
@@ -235,10 +200,19 @@ const partNumberSchema = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxVal
 const createSchema = v.object({
   filename: v.string(),
   contentType: v.string(),
+  /** @default "public" */
   access: v.optional(v.picklist(accessLevels)),
+  /** Required, the number of parts is derived from it. */
   size: positiveInteger,
+  /**
+   * Lifetime of each part URL in seconds, 1 to 604800. A part must FINISH uploading before its URL
+   * expires. Later parts get fresh URLs from `signUploadParts`.
+   * @default 300
+   */
   expiresInSeconds: v.optional(expiresSchema),
+  /** How many part URLs are returned immediately, the rest come from `signUploadParts`. @default 10 */
   initialParts: v.optional(positiveInteger),
+  /** At least 5 MiB. Raised automatically so the part count stays at or below 10000. @default 8 MiB */
   partSizeBytes: v.optional(partSizeSchema),
 });
 
@@ -253,6 +227,7 @@ const signSchema = v.object({
     v.minLength(1),
     v.check((numbers) => new Set(numbers).size === numbers.length, "Duplicate part numbers"),
   ),
+  /** Lifetime of each part URL in seconds, 1 to 604800. @default 300 */
   expiresInSeconds: v.optional(expiresSchema),
 });
 

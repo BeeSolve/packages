@@ -82,6 +82,10 @@
 
 ## Valibot
 
+- Valibot schema is the single source of truth for any shape that is validated. Never hand-write an `interface`/`type` next to a schema that describes the same data. Derive it: `export type CreateUploadProps = v.InferInput<typeof createUploadSchema>` (`InferOutput` when the schema transforms or applies defaults). Put JSDoc on the schema keys.
+- Hand-written types are for shapes with no schema (return values, injected clients, callbacks).
+- This requires `"isolatedDeclarations": false` in the package `tsconfig.json`, because `typeof schema` cannot be emitted under isolated declarations.
+
 - For string literal unions, use `v.picklist` with an `as const` array — never `v.union([v.literal(...), ...])`:
   ```ts
   // Correct

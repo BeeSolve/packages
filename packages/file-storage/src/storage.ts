@@ -16,7 +16,7 @@ import type { Prefixes } from "./identifier";
 import { createMultipartApi } from "./multipart";
 import type { MultipartApi } from "./multipart";
 import { accessLevels } from "./types";
-import type { Access, UploadRequest } from "./types";
+import type { UploadRequest } from "./types";
 import { buildDownloadUrl, buildPublicUrl, buildSignedPrivateUrl } from "./urls";
 import type { PublicUrlProps, SignDownloadUrlProps, SignPrivateUrlProps } from "./urls";
 
@@ -106,20 +106,7 @@ export interface FileStorageProps {
   allowedContentTypes?: ReadonlyArray<string>;
 }
 
-export interface CreateUploadProps {
-  filename: string;
-  contentType: string;
-  /** @default "public" */
-  access?: Access;
-  /**
-   * Lifetime of the URL in seconds, 1 to 604800. The upload must FINISH before the URL expires, and
-   * the URL is also invalid once the signing credentials expire (temporary credentials).
-   * @default derived from `size` (1 MiB/s assumed, minimum 60, maximum 604800), 3600 when `size` is not set
-   */
-  expiresInSeconds?: number;
-  /** When set, `Content-Length` is signed and the upload must have exactly this size. */
-  size?: number;
-}
+export type CreateUploadProps = v.InferInput<typeof createUploadSchema>;
 
 export interface CreateUploadResult {
   identifier: string;
@@ -143,9 +130,16 @@ export interface FileStorage extends MultipartApi {
 const createUploadSchema = v.object({
   filename: v.string(),
   contentType: v.string(),
+  /** @default "public" */
   access: v.optional(v.picklist(accessLevels)),
+  /**
+   * Lifetime of the URL in seconds, 1 to 604800. The upload must FINISH before the URL expires, and
+   * the URL is also invalid once the signing credentials expire (temporary credentials).
+   * @default derived from `size` (1 MiB/s assumed, minimum 60, maximum 604800), 3600 when `size` is not set
+   */
   expiresInSeconds: v.optional(
     v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(maxExpiresInSeconds)),
   ),
+  /** When set, `Content-Length` is signed and the upload must have exactly this size. */
   size: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
 });
