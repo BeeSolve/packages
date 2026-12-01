@@ -3,7 +3,11 @@ import { fileURLToPath } from "node:url";
 import { BunFunction } from "@beesolve/lambda-bun-runtime";
 import type { LambdaKeepActive } from "@beesolve/lambda-keep-active";
 import { Duration, RemovalPolicy } from "aws-cdk-lib";
-import type { DistributionProps } from "aws-cdk-lib/aws-cloudfront";
+import type {
+  DistributionProps,
+  IKeyGroup,
+  IResponseHeadersPolicy,
+} from "aws-cdk-lib/aws-cloudfront";
 import {
   AllowedMethods,
   CacheCookieBehavior,
@@ -25,9 +29,10 @@ import { Construct } from "constructs";
 
 import { defaultMinSourceToBucketRatio, defaultSizeBuckets } from "./src/buckets";
 import { environmentNames } from "./src/environment";
+import { supportedQueryKeys } from "./src/query";
 
 const here = `${fileURLToPath(new URL(".", import.meta.url))}`;
-const imageExtensions = ["jpg", "jpeg", "png", "webp", "gif"];
+const imageExtensions = ["jpg", "jpeg", "png", "webp"];
 
 const notFoundFunctionCode = `function handler() {
   return {
@@ -42,6 +47,27 @@ const notFoundFunctionCode = `function handler() {
 }
 `;
 
+export interface ImageOptimizerPrefix {
+  /**
+   * Path prefix under which images are served, `/{pathPrefix}/photos/cat.jpg?w=400`. Must not
+   * be empty, contain wildcards, repeat or overlap with another prefix.
+   */
+  readonly pathPrefix: string;
+  /**
+   * Viewers must present a CloudFront signed URL or signed cookies for one of these key groups.
+   * Applies to the image behaviors and the bucket behavior of this prefix.
+   *
+   * @default no restriction
+   */
+  readonly trustedKeyGroups?: ReadonlyArray<IKeyGroup>;
+  /**
+   * Response headers policy of the image behaviors and the bucket behavior of this prefix.
+   *
+   * @default none
+   */
+  readonly responseHeadersPolicy?: IResponseHeadersPolicy;
+}
+
 export interface ImageOptimizerProps {
   /**
    * Bucket with the original images. The image function gets read access, CloudFront reads
@@ -49,12 +75,21 @@ export interface ImageOptimizerProps {
    */
   readonly bucket: IBucket;
   /**
-   * Path prefix under which images are served, `/{assetsPathPrefix}/photos/cat.jpg?w=400`.
+   * Shorthand for a single unrestricted prefix, `/{assetsPathPrefix}/photos/cat.jpg?w=400`.
    * Requests under the prefix that are not JPEG, PNG or WebP are served from the bucket as they are.
+   * Cannot be combined with `prefixes`.
    *
-   * @default "assets"
+   * @default "assets" when `prefixes` is not given
    */
   readonly assetsPathPrefix?: string;
+  /**
+   * Path prefixes served by this optimizer, each with its own viewer restriction and response
+   * headers policy. Requests under a prefix that are not JPEG, PNG or WebP are served from the
+   * bucket as they are. Cannot be combined with `assetsPathPrefix`.
+   *
+   * @default [{ pathPrefix: "assets" }]
+   */
+  readonly prefixes?: ReadonlyArray<ImageOptimizerPrefix>;
   /**
    * How long CloudFront and browsers cache a processed image (`Cache-Control` max-age and the
    * CloudFront TTLs).
@@ -88,33 +123,11 @@ export interface ImageOptimizerProps {
    */
   readonly maxPixels?: number;
   /**
-   * Animated images with more frames are not processed (HTTP 422).
-   *
-   * @default 300
-   */
-  readonly maxAnimationFrames?: number;
-  /**
-   * Animated images with more frames times pixels per frame than this are not processed (HTTP 422).
-   * Decoding costs about 25 ms and 5.6 bytes of memory per million frame pixels,
-   * so the default stays well inside the default memory and timeout.
-   *
-   * @default 300000000
-   */
-  readonly maxAnimationPixels?: number;
-  /**
    * An intermediate is only created when the original is at least this many times larger.
    *
    * @default 1.5
    */
   readonly minSourceToBucketRatio?: number;
-  /**
-   * Caps how many image function instances run at once. Limits the cost of a flood of requests
-   * for distinct sizes, at the price of throttled (HTTP 429/502) responses for cache misses while
-   * the cap is reached. The value is taken from the account's unreserved concurrency.
-   *
-   * @default undefined (no reserved concurrency, the account limit applies)
-   */
-  readonly reservedConcurrentExecutions?: number;
   /** @default 2048 */
   readonly memorySize?: number;
   /** @default Duration.seconds(30) */
@@ -166,18 +179,17 @@ export class ImageOptimizer extends Construct {
       entrypoint: `${here}handler/handler.js`,
       memorySize: settings.memorySize,
       timeout: settings.timeout,
-      reservedConcurrentExecutions: settings.reservedConcurrentExecutions,
       environment: {
         [environmentNames.sourceBucket]: props.bucket.bucketName,
         [environmentNames.intermediateBucket]: this.intermediateBucket.bucketName,
-        [environmentNames.assetsPrefix]: settings.assetsPathPrefix,
+        [environmentNames.assetsPrefixes]: settings.prefixes
+          .map((prefix) => prefix.pathPrefix)
+          .join(","),
         [environmentNames.cacheTtlSeconds]: String(settings.cacheTtl.toSeconds()),
         [environmentNames.sizeBuckets]: settings.sizeBuckets.join(","),
         [environmentNames.maxSourceBytes]: String(settings.maxSourceBytes),
         [environmentNames.maxPixels]: String(settings.maxPixels),
         [environmentNames.minSourceToBucketRatio]: String(settings.minSourceToBucketRatio),
-        [environmentNames.maxAnimationFrames]: String(settings.maxAnimationFrames),
-        [environmentNames.maxAnimationPixels]: String(settings.maxAnimationPixels),
       },
     });
     props.bucket.grantRead(this.handler);
@@ -200,35 +212,42 @@ export class ImageOptimizer extends Construct {
     });
 
     const imageCachePolicy = new CachePolicy(this, "CachePolicy", {
-      comment: "Image optimizer: canonical query string and Accept",
+      comment: "Image optimizer: supported query parameters and Accept",
       defaultTtl: settings.cacheTtl,
       minTtl: Duration.seconds(0),
       maxTtl: settings.cacheTtl,
-      // A cache policy allows 10 query strings, there are 11 parameters. The viewer request function
-      // already drops everything else, so the cache key only ever sees the canonical query.
-      queryStringBehavior: CacheQueryStringBehavior.all(),
+      queryStringBehavior: CacheQueryStringBehavior.allowList(...supportedQueryKeys),
       headerBehavior: CacheHeaderBehavior.allowList("Accept"),
       cookieBehavior: CacheCookieBehavior.none(),
       enableAcceptEncodingGzip: false,
       enableAcceptEncodingBrotli: false,
     });
 
-    for (const pattern of imagePathPatterns(settings.assetsPathPrefix)) {
-      props.distribution.addBehavior(pattern, imageOrigin, {
+    for (const prefix of settings.prefixes) {
+      const restriction = {
+        trustedKeyGroups:
+          prefix.trustedKeyGroups == null ? undefined : [...prefix.trustedKeyGroups],
+        responseHeadersPolicy: prefix.responseHeadersPolicy,
+      };
+      for (const pattern of imagePathPatterns(prefix.pathPrefix)) {
+        props.distribution.addBehavior(pattern, imageOrigin, {
+          viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: imageCachePolicy,
+          compress: false,
+          functionAssociations: [
+            { function: this.edgeFunction, eventType: FunctionEventType.VIEWER_REQUEST },
+          ],
+          ...restriction,
+        });
+      }
+      props.distribution.addBehavior(`/${prefix.pathPrefix}/*`, bucketOrigin, {
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
-        cachePolicy: imageCachePolicy,
-        compress: false,
-        functionAssociations: [
-          { function: this.edgeFunction, eventType: FunctionEventType.VIEWER_REQUEST },
-        ],
+        cachePolicy: CachePolicy.CACHING_OPTIMIZED,
+        ...restriction,
       });
     }
-    props.distribution.addBehavior(`/${settings.assetsPathPrefix}/*`, bucketOrigin, {
-      viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-      allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
-      cachePolicy: CachePolicy.CACHING_OPTIMIZED,
-    });
   }
 }
 
@@ -271,42 +290,31 @@ export function createImageOptimizerDistribution(
 }
 
 interface Settings {
-  assetsPathPrefix: string;
+  prefixes: ReadonlyArray<ImageOptimizerPrefix>;
   cacheTtl: Duration;
   sizeBuckets: ReadonlyArray<number>;
   intermediateRetentionDays: number;
   maxSourceBytes: number;
   maxPixels: number;
   minSourceToBucketRatio: number;
-  maxAnimationFrames: number;
-  maxAnimationPixels: number;
   memorySize: number;
   timeout: Duration;
-  reservedConcurrentExecutions?: number;
 }
 
 function resolveSettings(props: ImageOptimizerProps): Settings {
   const settings: Settings = {
-    assetsPathPrefix: (props.assetsPathPrefix ?? "assets").replace(/^\/+/, "").replace(/\/+$/, ""),
+    prefixes: resolvePrefixes(props),
     cacheTtl: props.cacheTtl ?? Duration.days(365),
     sizeBuckets: props.sizeBuckets ?? defaultSizeBuckets,
     intermediateRetentionDays: props.intermediateRetentionDays ?? 180,
     maxSourceBytes: props.maxSourceBytes ?? 50 * 1024 * 1024,
     maxPixels: props.maxPixels ?? 50_000_000,
     minSourceToBucketRatio: props.minSourceToBucketRatio ?? defaultMinSourceToBucketRatio,
-    maxAnimationFrames: props.maxAnimationFrames ?? 300,
-    maxAnimationPixels: props.maxAnimationPixels ?? 300_000_000,
     memorySize: props.memorySize ?? 2048,
     timeout: props.timeout ?? Duration.seconds(30),
-    reservedConcurrentExecutions: props.reservedConcurrentExecutions,
   };
 
-  if (settings.assetsPathPrefix === "") {
-    throw new Error("ImageOptimizer: assetsPathPrefix must not be empty");
-  }
-  if (settings.assetsPathPrefix.includes("*") || settings.assetsPathPrefix.includes("?")) {
-    throw new Error("ImageOptimizer: assetsPathPrefix must not contain wildcards");
-  }
+  assertPrefixes(settings.prefixes);
   if (settings.cacheTtl.toSeconds() < 1) {
     throw new Error("ImageOptimizer: cacheTtl must be at least one second");
   }
@@ -320,19 +328,57 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
   assertPositiveInteger({ name: "maxSourceBytes", value: settings.maxSourceBytes });
   assertPositiveInteger({ name: "maxPixels", value: settings.maxPixels });
   assertPositiveInteger({ name: "memorySize", value: settings.memorySize });
-  assertPositiveInteger({ name: "maxAnimationFrames", value: settings.maxAnimationFrames });
-  assertPositiveInteger({ name: "maxAnimationPixels", value: settings.maxAnimationPixels });
-  if (settings.reservedConcurrentExecutions != null) {
-    assertPositiveInteger({
-      name: "reservedConcurrentExecutions",
-      value: settings.reservedConcurrentExecutions,
-    });
-  }
   if (!(settings.minSourceToBucketRatio >= 1)) {
     throw new Error("ImageOptimizer: minSourceToBucketRatio must be at least 1");
   }
   assertSizeBuckets(settings.sizeBuckets);
   return settings;
+}
+
+function resolvePrefixes(props: ImageOptimizerProps): ReadonlyArray<ImageOptimizerPrefix> {
+  if (props.prefixes != null && props.assetsPathPrefix != null) {
+    throw new Error("ImageOptimizer: pass either prefixes or assetsPathPrefix, not both");
+  }
+  const prefixes = props.prefixes ?? [{ pathPrefix: props.assetsPathPrefix ?? "assets" }];
+  return prefixes.map((prefix) => ({
+    ...prefix,
+    pathPrefix: prefix.pathPrefix.replace(/^\/+/, "").replace(/\/+$/, ""),
+  }));
+}
+
+function assertPrefixes(prefixes: ReadonlyArray<ImageOptimizerPrefix>): void {
+  if (prefixes.length === 0) {
+    throw new Error("ImageOptimizer: prefixes must not be empty");
+  }
+  for (const prefix of prefixes) {
+    if (prefix.pathPrefix === "") {
+      throw new Error("ImageOptimizer: pathPrefix must not be empty");
+    }
+    if (prefix.pathPrefix.includes("*") || prefix.pathPrefix.includes("?")) {
+      throw new Error("ImageOptimizer: pathPrefix must not contain wildcards");
+    }
+    if (prefix.pathPrefix.includes(",")) {
+      throw new Error("ImageOptimizer: pathPrefix must not contain commas");
+    }
+    if (prefix.trustedKeyGroups?.length === 0) {
+      throw new Error(
+        `ImageOptimizer: trustedKeyGroups of prefix "${prefix.pathPrefix}" must not be empty`,
+      );
+    }
+  }
+  prefixes.forEach((prefix, index) => {
+    for (const other of prefixes.slice(index + 1)) {
+      if (isSameOrNested(prefix.pathPrefix, other.pathPrefix)) {
+        throw new Error(
+          `ImageOptimizer: prefixes "${prefix.pathPrefix}" and "${other.pathPrefix}" are equal or overlap`,
+        );
+      }
+    }
+  });
+}
+
+function isSameOrNested(first: string, second: string): boolean {
+  return first === second || first.startsWith(`${second}/`) || second.startsWith(`${first}/`);
 }
 
 interface PositiveIntegerProps {

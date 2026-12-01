@@ -5,14 +5,12 @@ import { parseConfig } from "../src/config";
 const valid = {
   SOURCE_BUCKET: "source",
   INTERMEDIATE_BUCKET: "intermediates",
-  ASSETS_PREFIX: "assets",
+  ASSETS_PREFIXES: "assets",
   CACHE_TTL_SECONDS: "31536000",
   SIZE_BUCKETS: "500,1000,1500",
   MAX_SOURCE_BYTES: "52428800",
   MAX_PIXELS: "50000000",
   MIN_SOURCE_TO_BUCKET_RATIO: "1.5",
-  MAX_ANIMATION_FRAMES: "300",
-  MAX_ANIMATION_PIXELS: "300000000",
 };
 
 describe("parseConfig", () => {
@@ -20,19 +18,26 @@ describe("parseConfig", () => {
     expect(parseConfig(valid)).toEqual({
       sourceBucket: "source",
       intermediateBucket: "intermediates",
-      assetsPrefix: "assets",
+      assetsPrefixes: ["assets"],
       cacheTtlSeconds: 31536000,
       sizeBuckets: [500, 1000, 1500],
       maxSourceBytes: 52428800,
       maxPixels: 50000000,
       minSourceToBucketRatio: 1.5,
-      maxAnimationFrames: 300,
-      maxAnimationPixels: 300000000,
     });
   });
 
-  it("allows an empty assets prefix", () => {
-    expect(parseConfig({ ...valid, ASSETS_PREFIX: "" }).assetsPrefix).toBe("");
+  it("parses several comma separated prefixes", () => {
+    expect(
+      parseConfig({ ...valid, ASSETS_PREFIXES: "public,private/docs" }).assetsPrefixes,
+    ).toEqual(["public", "private/docs"]);
+  });
+
+  it("rejects empty prefixes", () => {
+    expect(() => parseConfig({ ...valid, ASSETS_PREFIXES: "" })).toThrow("ASSETS_PREFIXES");
+    expect(() => parseConfig({ ...valid, ASSETS_PREFIXES: "public,,private" })).toThrow(
+      "ASSETS_PREFIXES",
+    );
   });
 
   it("rejects a missing variable and names it", () => {

@@ -13,14 +13,12 @@ beforeAll(() => {
 const config: ImageOptimizerConfig = {
   sourceBucket: "source",
   intermediateBucket: "intermediates",
-  assetsPrefix: "assets",
+  assetsPrefixes: ["assets", "private"],
   cacheTtlSeconds: 60,
   sizeBuckets: defaultSizeBuckets,
   maxSourceBytes: 10_000_000,
   maxPixels: 50_000_000,
   minSourceToBucketRatio: defaultMinSourceToBucketRatio,
-  maxAnimationFrames: 300,
-  maxAnimationPixels: 300_000_000,
 };
 
 async function handle(props: { path: string; method?: string; headers?: Record<string, string> }) {
@@ -28,6 +26,7 @@ async function handle(props: { path: string; method?: string; headers?: Record<s
   const fake = createFakeSource({
     "assets/photos/cat.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
     "assets/my photos/cat 1.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
+    "private/u1/cat.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
     "secret/cat.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
   });
   const handler = createFetchHandler({
@@ -53,6 +52,16 @@ describe("createFetchHandler", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("image/webp");
     expect(response.headers.get("X-Image-Optimizer")).toBe("optimized");
+  });
+
+  it("sets nosniff on optimized images", async () => {
+    const response = await handle({ path: "/assets/photos/cat.jpg?w=100" });
+
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("serves images under every configured prefix", async () => {
+    expect((await handle({ path: "/private/u1/cat.jpg?w=100" })).status).toBe(200);
   });
 
   it("decodes percent-encoded path segments", async () => {
@@ -117,7 +126,7 @@ describe("pathToKey", () => {
       "/assets/a//b.jpg",
       "/assets/a%2Fb.jpg",
     ]) {
-      expect(pathToKey({ pathname, assetsPrefix: "assets" })).toEqual({
+      expect(pathToKey({ pathname, assetsPrefixes: ["assets"] })).toEqual({
         error: "Invalid path",
         status: 400,
       });
@@ -125,20 +134,41 @@ describe("pathToKey", () => {
   });
 
   it("decodes segments and keeps the prefix in the key", () => {
-    expect(pathToKey({ pathname: "/assets/a%20b/c.jpg", assetsPrefix: "assets" })).toEqual({
+    expect(pathToKey({ pathname: "/assets/a%20b/c.jpg", assetsPrefixes: ["assets"] })).toEqual({
       key: "assets/a b/c.jpg",
     });
   });
 
   it("supports nested and empty prefixes", () => {
-    expect(pathToKey({ pathname: "/static/img/a.jpg", assetsPrefix: "static/img" })).toEqual({
+    expect(pathToKey({ pathname: "/static/img/a.jpg", assetsPrefixes: ["static/img"] })).toEqual({
       key: "static/img/a.jpg",
     });
-    expect(pathToKey({ pathname: "/a/b.jpg", assetsPrefix: "" })).toEqual({ key: "a/b.jpg" });
+    expect(pathToKey({ pathname: "/a/b.jpg", assetsPrefixes: [""] })).toEqual({ key: "a/b.jpg" });
+  });
+
+  it("matches the request path against several prefixes", () => {
+    const assetsPrefixes = ["public", "private/users"];
+
+    expect(pathToKey({ pathname: "/public/a.jpg", assetsPrefixes })).toEqual({
+      key: "public/a.jpg",
+    });
+    expect(pathToKey({ pathname: "/private/users/u1/a.jpg", assetsPrefixes })).toEqual({
+      key: "private/users/u1/a.jpg",
+    });
+  });
+
+  it("prefers the longest matching prefix and rejects paths outside all prefixes", () => {
+    expect(pathToKey({ pathname: "/a/b/c.jpg", assetsPrefixes: ["a", "a/b"] })).toEqual({
+      key: "a/b/c.jpg",
+    });
+    expect(pathToKey({ pathname: "/other/a.jpg", assetsPrefixes: ["public", "private"] })).toEqual({
+      error: "Not Found",
+      status: 404,
+    });
   });
 
   it("does not match a prefix that is only a string prefix", () => {
-    expect(pathToKey({ pathname: "/assetsx/a.jpg", assetsPrefix: "assets" })).toEqual({
+    expect(pathToKey({ pathname: "/assetsx/a.jpg", assetsPrefixes: ["assets"] })).toEqual({
       error: "Not Found",
       status: 404,
     });

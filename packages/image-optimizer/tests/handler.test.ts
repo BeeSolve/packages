@@ -13,14 +13,12 @@ describe("handler", () => {
     Object.assign(process.env, {
       SOURCE_BUCKET: "source",
       INTERMEDIATE_BUCKET: "intermediates",
-      ASSETS_PREFIX: "assets",
+      ASSETS_PREFIXES: "assets",
       CACHE_TTL_SECONDS: "60",
       SIZE_BUCKETS: "500,1000",
       MAX_SOURCE_BYTES: "1000000",
       MAX_PIXELS: "1000000",
       MIN_SOURCE_TO_BUCKET_RATIO: "1.5",
-      MAX_ANIMATION_FRAMES: "300",
-      MAX_ANIMATION_PIXELS: "300000000",
     });
     return (await import("../src/handler")).handler;
   }

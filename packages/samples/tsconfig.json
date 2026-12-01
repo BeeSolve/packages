@@ -22,6 +22,8 @@
     "authWithEmail/consumer.ts",
     "authWithEmail/stack.ts",
     "emailVerify/stack.ts",
+    "fileStorage/*.ts",
+    "fileStorage/api/*.ts",
     "realtime/consumer.ts",
     "realtime/stack.ts"
   ]

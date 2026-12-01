@@ -48,6 +48,7 @@
   - `packages/action-tokens/` → `@beesolve/action-tokens`
   - `packages/lambda-keep-active/` → `@beesolve/lambda-keep-active`
   - `packages/image-optimizer/` → `@beesolve/image-optimizer`
+  - `packages/file-storage/` → `@beesolve/file-storage`
   - `packages/dmarc-parser/` → `@beesolve/dmarc-parser`
   - `packages/dmarc-reports/` → `@beesolve/dmarc-reports`
   - `packages/dmarc-consumer/` → `@beesolve/dmarc-consumer`

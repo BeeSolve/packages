@@ -295,6 +295,17 @@ const workspace: Array<DefineWorkspaceItem> = [
       },
     },
   },
+  {
+    name: "@beesolve/file-storage",
+    root: "packages/file-storage",
+    config: {
+      entry: ["index.ts", "client.ts", "cdk.ts"],
+      dts: {
+        inferTypes: true,
+        tsgo: true,
+      },
+    },
+  },
 ];
 
 export default defineWorkspace(

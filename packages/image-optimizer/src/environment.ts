@@ -1,12 +1,10 @@
 export const environmentNames = {
   sourceBucket: "SOURCE_BUCKET",
   intermediateBucket: "INTERMEDIATE_BUCKET",
-  assetsPrefix: "ASSETS_PREFIX",
+  assetsPrefixes: "ASSETS_PREFIXES",
   cacheTtlSeconds: "CACHE_TTL_SECONDS",
   sizeBuckets: "SIZE_BUCKETS",
   maxSourceBytes: "MAX_SOURCE_BYTES",
   maxPixels: "MAX_PIXELS",
   minSourceToBucketRatio: "MIN_SOURCE_TO_BUCKET_RATIO",
-  maxAnimationFrames: "MAX_ANIMATION_FRAMES",
-  maxAnimationPixels: "MAX_ANIMATION_PIXELS",
 } as const;

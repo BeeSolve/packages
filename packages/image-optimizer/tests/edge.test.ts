@@ -43,6 +43,24 @@ function responseOf(result: CloudFrontRequest | CloudFrontResponse): CloudFrontR
 }
 
 describe("handler", () => {
+  it("drops CloudFront signed URL parameters from the canonical query", () => {
+    const request = requestOf(
+      handler(
+        event({
+          querystring: {
+            w: { value: "300" },
+            Policy: { value: "p" },
+            Signature: { value: "s" },
+            "Key-Pair-Id": { value: "K1" },
+            Expires: { value: "1893456000" },
+          },
+        }),
+      ),
+    );
+
+    expect(request.querystring).toBe("w=300");
+  });
+
   it("rewrites the query string in canonical order", () => {
     const request = requestOf(
       handler(event({ querystring: { w: { value: "300" }, h: { value: "200" } } })),

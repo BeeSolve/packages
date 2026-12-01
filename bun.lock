@@ -306,6 +306,33 @@
         "typescript",
       ],
     },
+    "packages/file-storage": {
+      "name": "@beesolve/file-storage",
+      "version": "0.1.0",
+      "dependencies": {
+        "@beesolve/image-optimizer": "workspace:^",
+        "valibot": "catalog:",
+      },
+      "devDependencies": {
+        "@aws-sdk/client-s3": "catalog:",
+        "@aws-sdk/cloudfront-signer": "catalog:",
+        "@aws-sdk/s3-request-presigner": "catalog:",
+        "@types/bun": "catalog:",
+        "aws-cdk-lib": "catalog:",
+        "constructs": "catalog:",
+      },
+      "peerDependencies": {
+        "@aws-sdk/client-s3": "catalog:",
+        "@aws-sdk/cloudfront-signer": "catalog:",
+        "@aws-sdk/s3-request-presigner": "catalog:",
+        "aws-cdk-lib": "catalog:",
+        "constructs": "catalog:",
+        "typescript": "catalog:",
+      },
+      "optionalPeers": [
+        "typescript",
+      ],
+    },
     "packages/helpers": {
       "name": "@beesolve/helpers",
       "version": "1.0.1",
@@ -563,6 +590,8 @@
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/client-iot-data-plane": "^3.1183.0",
+        "@aws-sdk/client-s3": "catalog:",
+        "@aws-sdk/client-secrets-manager": "catalog:",
         "@aws-sdk/lib-dynamodb": "catalog:",
         "@beesolve/action-tokens": "workspace:^",
         "@beesolve/analytics-dashboard": "workspace:^",
@@ -573,7 +602,9 @@
         "@beesolve/dmarc-consumer": "workspace:^",
         "@beesolve/dmarc-dashboard": "workspace:^",
         "@beesolve/dmarc-reports": "workspace:^",
+        "@beesolve/dynamo-helpers": "workspace:^",
         "@beesolve/email-service": "workspace:^",
+        "@beesolve/file-storage": "workspace:^",
         "@beesolve/image-optimizer": "workspace:^",
         "@beesolve/lambda-fetch-api": "workspace:^",
         "@beesolve/lambda-function-url-protection": "workspace:^",
@@ -762,8 +793,10 @@
     "@aws-sdk/client-sqs": "^3.1183.0",
     "@aws-sdk/client-ssm": "^3.1183.0",
     "@aws-sdk/client-sts": "^3.1183.0",
+    "@aws-sdk/cloudfront-signer": "^3.1177.0",
     "@aws-sdk/credential-providers": "^3.1183.0",
     "@aws-sdk/lib-dynamodb": "^3.1183.0",
+    "@aws-sdk/s3-request-presigner": "^3.1179.0",
     "@aws/aurora-dsql-drizzle": "^0.2.0",
     "@beesolve/lambda-bun-runtime": "4.10405.1",
     "@react-email/components": "1.0.12",
@@ -820,6 +853,8 @@
 
     "@aws-sdk/client-sts": ["@aws-sdk/client-sts@3.1183.0", "", { "dependencies": { "@aws-sdk/core": "^3.981.2", "@aws-sdk/credential-provider-node": "^3.972.100", "@aws-sdk/signature-v4-multi-region": "^3.996.52", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.41.1", "@smithy/fetch-http-handler": "^5.8.1", "@smithy/node-http-handler": "^4.14.2", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-upMg6sWtMhxCeAImDWBx68RdktAfYXE/X9tUgDI+mJ/IsyJZNUPgQTpnHclTApoWTUB/EiWKLw4BTDK+l6+Ziw=="],
 
+    "@aws-sdk/cloudfront-signer": ["@aws-sdk/cloudfront-signer@3.1177.0", "", { "dependencies": { "@smithy/core": "^3.41.1", "tslib": "^2.6.2" } }, "sha512-OgSBKT2cxVI1Z0IY18nBTwmf78uJrrDaJ0AC1Fi8zbS61K2SJ1mMQfplPNibN2CCHKZgnRhPVMQw7zn5H8y+ow=="],
+
     "@aws-sdk/core": ["@aws-sdk/core@3.981.2", "", { "dependencies": { "@aws-sdk/types": "^3.975.1", "@aws-sdk/xml-builder": "^3.972.43", "@aws/lambda-invoke-store": "^0.3.0", "@smithy/core": "^3.41.1", "@smithy/signature-v4": "^5.7.5", "@smithy/types": "^4.20.0", "bowser": "^2.11.0", "tslib": "^2.6.2" } }, "sha512-N3XKZdfa+Dcm7Kl8NJnaaHLx860Ts3QYHOraj/wuKOYHqqCApQBIKwzSxrpwZdwrqfbPt7BvJdYVhVMPpsRoGA=="],
 
     "@aws-sdk/credential-provider-cognito-identity": ["@aws-sdk/credential-provider-cognito-identity@3.972.85", "", { "dependencies": { "@aws-sdk/nested-clients": "^3.998.5", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.41.1", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-N5kunNhwKqqKb5xP2i2cWLvwummwjLI6COqYZH3bDHnASh8o8ot8SAA5uko7XZM25Qh9bx9XSMesGkYR5zSjJA=="],
@@ -857,6 +892,8 @@
     "@aws-sdk/middleware-sdk-sqs": ["@aws-sdk/middleware-sdk-sqs@3.972.51", "", { "dependencies": { "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.41.1", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-9mAPZHojvL3WtvM9XRreCbtusmCtYyclQmJ3drmDckFOWsadoE9tKetcwQQ6K1FFdDc7XBfcRioNwNVLzDasDw=="],
 
     "@aws-sdk/nested-clients": ["@aws-sdk/nested-clients@3.998.5", "", { "dependencies": { "@aws-sdk/core": "^3.981.2", "@aws-sdk/signature-v4-multi-region": "^3.996.52", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.41.1", "@smithy/fetch-http-handler": "^5.8.1", "@smithy/node-http-handler": "^4.14.2", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-9w5mkwVLOuGqlJkPR1uhod6ZP+TOtaxrKtvK2pY9G/+FEx0e8wYRLIDeg30dYQjFDx27jHGSzEA+OaMqxeyTPg=="],
+
+    "@aws-sdk/s3-request-presigner": ["@aws-sdk/s3-request-presigner@3.1183.0", "", { "dependencies": { "@aws-sdk/core": "^3.981.2", "@aws-sdk/signature-v4-multi-region": "^3.996.52", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.41.1", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-iIoHPtiIVrwcKhUV5DxFWPclNLLj1t+mJYM8NKGQIwJm/kLEz0eAgwfVdiFfpdN0frHAdYiIqBYZyXs/1LjJXw=="],
 
     "@aws-sdk/signature-v4-multi-region": ["@aws-sdk/signature-v4-multi-region@3.996.52", "", { "dependencies": { "@aws-sdk/types": "^3.975.1", "@smithy/signature-v4": "^5.7.5", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-6W6SjGc8OXUhMzNxU1X922ghD+PP1XvzmCk5Scui0jaYsLezycMYR1RaLp5xTIOUrhTXyb4DnAbPr3fBgmdnzg=="],
 
@@ -927,6 +964,8 @@
     "@beesolve/email-service": ["@beesolve/email-service@workspace:packages/service-email"],
 
     "@beesolve/email-service-dashboard": ["@beesolve/email-service-dashboard@workspace:packages/service-email-dashboard"],
+
+    "@beesolve/file-storage": ["@beesolve/file-storage@workspace:packages/file-storage"],
 
     "@beesolve/helpers": ["@beesolve/helpers@workspace:packages/helpers"],
 

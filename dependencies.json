@@ -15,6 +15,7 @@
   "packages/analytics-processor",
   "packages/dmarc-reports",
   "packages/image-optimizer",
+  "packages/file-storage",
   "packages/lint-config",
   "packages/realtime-core",
   "packages/realtime-client",
