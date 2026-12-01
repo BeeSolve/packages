@@ -1,5 +1,11 @@
 # @beesolve/realtime-core
 
+## 0.1.1
+
+### Patch Changes
+
+- 1424ccc: The published package now includes `CHANGELOG.md`, which `DOCS.md` links to. `@beesolve/analytics-processor` also publishes its `docs/how-to` guides, which `DOCS.md` already referenced.
+
 ## 0.1.0
 
 ### Minor Changes

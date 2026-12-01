@@ -1,5 +1,13 @@
 # @beesolve/lambda-fetch-api
 
+## 2.1.6
+
+### Patch Changes
+
+- 1424ccc: The published package now includes `CHANGELOG.md`, which `DOCS.md` links to. `@beesolve/analytics-processor` also publishes its `docs/how-to` guides, which `DOCS.md` already referenced.
+- Updated dependencies [1424ccc]
+  - @beesolve/helpers@1.0.1
+
 ## 2.1.5
 
 ### Patch Changes

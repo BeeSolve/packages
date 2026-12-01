@@ -1,5 +1,11 @@
 # @beesolve/aws-env-loader
 
+## 1.0.1
+
+### Patch Changes
+
+- 1424ccc: The published package now includes `CHANGELOG.md`, which `DOCS.md` links to. `@beesolve/analytics-processor` also publishes its `docs/how-to` guides, which `DOCS.md` already referenced.
+
 ## 1.0.0
 
 ### Major Changes

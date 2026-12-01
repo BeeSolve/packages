@@ -1,5 +1,21 @@
 # @beesolve/analytics-dashboard
 
+## 1.0.2
+
+### Patch Changes
+
+- 1424ccc: The published package now includes `CHANGELOG.md`, which `DOCS.md` links to. `@beesolve/analytics-processor` also publishes its `docs/how-to` guides, which `DOCS.md` already referenced.
+- Updated dependencies [1424ccc]
+  - @beesolve/analytics-processor@1.2.1
+  - @beesolve/cdk-constructs@1.1.1
+  - @beesolve/dynamo-helpers@1.0.1
+  - @beesolve/helpers@1.0.1
+  - @beesolve/lambda-fetch-api@2.1.6
+  - @beesolve/lambda-function-url-protection@1.0.2
+  - @beesolve/lambda-keep-active@2.2.2
+  - @beesolve/auth-service@1.1.1
+  - @beesolve/email-service@1.0.1
+
 ## 1.0.1
 
 ### Patch Changes

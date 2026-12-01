@@ -1,5 +1,15 @@
 # @beesolve/dmarc-reports
 
+## 1.0.1
+
+### Patch Changes
+
+- 1424ccc: The published package now includes `CHANGELOG.md`, which `DOCS.md` links to. `@beesolve/analytics-processor` also publishes its `docs/how-to` guides, which `DOCS.md` already referenced.
+- Updated dependencies [1424ccc]
+  - @beesolve/cdk-constructs@1.1.1
+  - @beesolve/dmarc-parser@1.0.2
+  - @beesolve/lambda-keep-active@2.2.2
+
 ## 1.0.0
 
 ### Major Changes

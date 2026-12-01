@@ -1,5 +1,15 @@
 # @beesolve/sqs-handler
 
+## 1.0.2
+
+### Patch Changes
+
+- 1424ccc: The published package now includes `CHANGELOG.md`, which `DOCS.md` links to. `@beesolve/analytics-processor` also publishes its `docs/how-to` guides, which `DOCS.md` already referenced.
+- Updated dependencies [1424ccc]
+  - @beesolve/cdk-constructs@1.1.1
+  - @beesolve/cdk-email-alarms@1.0.1
+  - @beesolve/helpers@1.0.1
+
 ## 1.0.1
 
 ### Patch Changes
