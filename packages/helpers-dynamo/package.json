@@ -8,7 +8,8 @@
   },
   "files": [
     "dist",
-    "DOCS.md"
+    "DOCS.md",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "exports": {

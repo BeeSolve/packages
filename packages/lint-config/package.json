@@ -16,7 +16,8 @@
     "presets",
     "plugins",
     "scripts",
-    "DOCS.md"
+    "DOCS.md",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "exports": {

@@ -1,6 +1,6 @@
 # Unregistered Sign-In Notification (no email enumeration)
 
-## Status: Not Started
+## Status: Complete (commit d3ad659, ADR-013 in service-auth: `UnsuccessfulAuth` is a union on `code`, both dashboards notify the address). The task checkboxes below were not ticked
 
 ## Problem Statement
 

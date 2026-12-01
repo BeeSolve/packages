@@ -25,7 +25,7 @@ are a separate, parallel model that accumulates per-day hit counts for a known s
   `getForMonth` (all URLs in a month, for month-over-month comparison).
 
 See [the how-to guide](./docs/how-to/sitemap-url-stats.md) and
-[ADR-007](./docs/adr-007-sitemap-url-stats.md) for details.
+[ADR-007](https://github.com/BeeSolve/packages/blob/main/packages/analytics-processor/docs/adr-007-sitemap-url-stats.md) for details.
 
 ## Three traffic tiers (all / real / watch)
 
@@ -51,7 +51,7 @@ it is already part of the exported `requiredRecordFields`, so consumers that con
 delivery from that constant pick it up on redeploy. There is no historical backfill for
 `real` — the column does not exist in logs delivered before the change.
 
-See [ADR-010](./docs/adr-010-real-traffic-breakdowns.md) and
+See [ADR-010](https://github.com/BeeSolve/packages/blob/main/packages/analytics-processor/docs/adr-010-real-traffic-breakdowns.md) and
 [the how-to guide](./docs/how-to/traffic-tiers.md).
 
 ## How-To Guides

@@ -1,6 +1,6 @@
 # @beesolve/lambda-function-url-protection
 
-## Status: Not Started
+## Status: Complete (`@beesolve/lambda-function-url-protection` 1.0.1 is published, the dashboards and samples use its runtime wrappers through kit-on-lambda). The task checkboxes below were not ticked
 
 ## Problem Statement
 

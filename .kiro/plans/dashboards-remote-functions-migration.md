@@ -1,6 +1,6 @@
 # Dashboards: Migrate to SvelteKit Remote Functions
 
-## Status: Not Started
+## Status: Complete (commit bfba5e1: `.remote.ts` files and `src/env.ts` in both dashboards, auth and setup loads stay as designed). The task checkboxes below were not ticked
 
 ## Problem Statement
 
