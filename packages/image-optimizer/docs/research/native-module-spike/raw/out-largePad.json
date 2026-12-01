@@ -1,0 +1,4 @@
+{
+  "statusCode": 200,
+  "body": "{\"bun\":\"1.4.5\",\"invocation\":6,\"moduleLoadMs\":12.4,\"memoryMB\":\"2048\",\"exports\":[\"pad\",\"pixel\",\"inspect\",\"transform\"],\"case\":\"largePad\",\"peakMB\":635,\"body\":{\"inputLosslessWebpBytes\":56084,\"paddedLosslessWebpBytes\":51886,\"padMs\":3103,\"jpegMs\":89,\"jpegBytes\":163494,\"peakMB\":635}}"
+}

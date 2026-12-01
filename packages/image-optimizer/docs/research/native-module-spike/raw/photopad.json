@@ -1,0 +1,4 @@
+{
+  "statusCode": 200,
+  "body": "{\"bun\":\"1.4.5\",\"invocation\":3,\"moduleLoadMs\":12.53,\"memoryMB\":\"2048\",\"exports\":[\"pad\",\"pixel\",\"inspect\",\"transform\",\"alphaStats\"],\"case\":\"photoPad\",\"peakMB\":141,\"body\":{\"originalBytes\":3412248,\"metadata\":{\"width\":4032,\"height\":3024,\"format\":\"jpeg\"},\"results\":[{\"box\":\"500x500\",\"bunResizeAndLosslessMs\":213,\"losslessBytes\":289620,\"padMs\":232,\"paddedBytes\":289020,\"jpegMs\":7,\"jpegBytes\":60135,\"peakMB\":122},{\"box\":\"1000x1000\",\"bunResizeAndLosslessMs\":514,\"losslessBytes\":1055850,\"padMs\":662,\"paddedBytes\":1056102,\"jpegMs\":37,\"jpegBytes\":217030,\"peakMB\":134},{\"box\":\"1500x1500\",\"bunResizeAndLosslessMs\":1086,\"losslessBytes\":2136714,\"padMs\":1609,\"paddedBytes\":2136574,\"jpegMs\":61,\"jpegBytes\":427309,\"peakMB\":141}]}}"
+}

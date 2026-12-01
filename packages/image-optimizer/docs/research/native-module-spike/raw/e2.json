@@ -1,0 +1,4 @@
+{
+  "statusCode": 200,
+  "body": "{\"bun\":\"1.4.5\",\"invocation\":7,\"moduleLoadMs\":12.53,\"memoryMB\":\"2048\",\"exports\":[\"pad\",\"pixel\",\"inspect\",\"transform\",\"alphaStats\"],\"case\":\"errors\",\"peakMB\":141,\"body\":[{\"label\":\"truncated gif (half)\",\"outcome\":\"threw\",\"message\":\"Unexpected End of File\"}]}"
+}

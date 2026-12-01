@@ -152,6 +152,80 @@ describe("generateUrl mutations", () => {
   });
 });
 
+describe("generateUrl crop, pad and background", () => {
+  it("covers a box and keeps the part at the position", () => {
+    expect(url([{ type: "coverBox", width: 300, height: 200, position: "center" }])).toBe(
+      `${root}?fit=crop&h=200&w=300`,
+    );
+    expect(url([{ type: "coverBox", width: 300, height: 200, position: "top" }])).toBe(
+      `${root}?crop=top&fit=crop&h=200&w=300`,
+    );
+    expect(url([{ type: "coverBox", width: 300, height: 200, position: "bottomRight" }])).toBe(
+      `${root}?crop=bottom,right&fit=crop&h=200&w=300`,
+    );
+  });
+
+  it("pads a box, with enlarging decided explicitly", () => {
+    expect(
+      url([{ type: "padBox", width: 300, height: 300, enlarge: true, position: "center" }]),
+    ).toBe(`${root}?fit=fill&h=300&w=300`);
+    expect(
+      url([{ type: "padBox", width: 300, height: 300, enlarge: false, position: "topLeft" }]),
+    ).toBe(`${root}?crop=top,left&fit=fillmax&h=300&w=300`);
+  });
+
+  it("sets the background colour", () => {
+    expect(
+      url([
+        { type: "padBox", width: 300, height: 300, enlarge: true, position: "center" },
+        { type: "background", color: "FFF" },
+      ]),
+    ).toBe(`${root}?bg=ffffff&fit=fill&h=300&w=300`);
+    expect(url([{ type: "background", color: "80ff0000" }])).toBe(`${root}?bg=80ff0000`);
+  });
+
+  it("combines with a pixel ratio, a rotation and an output", () => {
+    expect(
+      url([
+        { type: "coverBox", width: 100, height: 100, position: "center" },
+        { type: "pixelRatio", ratio: 2 },
+        { type: "rotate", degrees: 90 },
+        { type: "toJpeg", quality: 60 },
+      ]),
+    ).toBe(`${root}?dpr=2&fit=crop&fm=jpg&h=100&q=60&rot=90&w=100`);
+  });
+
+  it("rejects invalid colours and names the field", () => {
+    for (const color of ["red", "#fff", "ff", "fffff", ""]) {
+      expect(() => url([{ type: "background", color }])).toThrow("background.color");
+    }
+  });
+
+  it("allows one size mutation, so cover and pad conflict with fit", () => {
+    expect(() =>
+      url([
+        { type: "coverBox", width: 10, height: 10, position: "center" },
+        { type: "fitWidth", width: 10, enlarge: true },
+      ]),
+    ).toThrow('"coverBox" and "fitWidth" both set the size');
+    expect(() =>
+      url([
+        { type: "background", color: "fff" },
+        { type: "background", color: "000" },
+      ]),
+    ).toThrow("both set the background");
+  });
+
+  it("checks the dimensions of cover and pad", () => {
+    expect(() => url([{ type: "coverBox", width: 0, height: 10, position: "center" }])).toThrow(
+      "coverBox.width",
+    );
+    expect(() =>
+      url([{ type: "padBox", width: 10, height: 9000, enlarge: true, position: "center" }]),
+    ).toThrow("padBox.height");
+  });
+});
+
 describe("generateUrl validation", () => {
   it("rejects two mutations of the same group and names both", () => {
     expect(() =>

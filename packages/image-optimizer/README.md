@@ -9,7 +9,7 @@ Resize and re-encode images stored in S3 by changing URL parameters, served and 
 > Once the API stabilizes and the package reaches `1.0.0`, it follows semantic
 > versioning and this notice is removed.
 
-The package contains a CDK construct (`@beesolve/image-optimizer/cdk`) and a URL builder for application code (`@beesolve/image-optimizer`). Images are processed by `Bun.Image` on a [Bun Lambda](https://github.com/BeeSolve/lambda-bun-runtime). The URL parameters are a subset of the [imgix Rendering API](https://docs.imgix.com/en-US/apis/rendering).
+The package contains a CDK construct (`@beesolve/image-optimizer/cdk`) and a URL builder for application code (`@beesolve/image-optimizer`). Images are processed by `Bun.Image` and a small native module (Rust, 1.3 MB) on a [Bun Lambda](https://github.com/BeeSolve/lambda-bun-runtime). The native module resizes animated GIF and WebP and does crop, padding and background colours. The URL parameters are a subset of the [imgix Rendering API](https://docs.imgix.com/en-US/apis/rendering).
 
 ## Installation
 
@@ -44,27 +44,36 @@ The distribution always comes from the caller. `createImageOptimizerDistribution
 
 ## What Gets Created
 
-- One behavior per image extension, in lowercase and uppercase (`jpg`, `jpeg`, `png`, `webp`), routed to the image function through a viewer-request CloudFront Function that canonicalizes the query string and normalizes `Accept`.
-- A `/{assetsPathPrefix}/*` behavior that serves everything else under the prefix (PDF, GIF, SVG, ...) straight from the bucket.
+- One behavior per image extension, in lowercase and uppercase (`jpg`, `jpeg`, `png`, `webp`, `gif`), routed to the image function through a viewer-request CloudFront Function that canonicalizes the query string and normalizes `Accept`.
+- A `/{assetsPathPrefix}/*` behavior that serves everything else under the prefix (PDF, SVG, ...) straight from the bucket.
 - A Bun Lambda behind a Function URL (`AWS_IAM`, response streaming) protected by origin access control. It has read access to the source bucket only.
 - A private bucket for intermediate copies with an expiration lifecycle rule. It uses `autoDeleteObjects`, so CDK adds its stack-wide provider Lambda. Lambda creates that provider's log group itself and it outlives the stack. Call `ownAutoDeleteObjectsLogGroup(stack)` from `@beesolve/cdk-constructs` to have the stack own and delete it.
 
 ## Construct Props
 
-| Prop                        | Default                               | Description                                                                                       |
-| --------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `bucket`                    | required                              | Bucket with the originals. The S3 key of `/assets/photos/cat.jpg` is `assets/photos/cat.jpg`      |
-| `distribution`              | required                              | Distribution to add the behaviors to. Its default behavior is not changed                         |
-| `assetsPathPrefix`          | `"assets"`                            | Path prefix the distribution serves                                                               |
-| `cacheTtl`                  | `Duration.days(365)`                  | `Cache-Control` max-age and the CloudFront TTLs of processed images                               |
-| `sizeBuckets`               | `[500, 1000, 1500, 2000, 2500, 3000]` | Longest edge of the intermediate copies, ascending and unique                                     |
-| `intermediateRetentionDays` | `180`                                 | Days until intermediate copies expire                                                             |
-| `maxSourceBytes`            | `52428800`                            | Larger originals are not processed (422)                                                          |
-| `maxPixels`                 | `50000000`                            | Originals with more pixels are not processed (422)                                                |
-| `minSourceToBucketRatio`    | `1.5`                                 | An intermediate is only created when the original is at least this many times larger              |
-| `memorySize`                | `2048`                                | Lambda memory in MB                                                                               |
-| `timeout`                   | `Duration.seconds(30)`                | Lambda timeout                                                                                    |
-| `keepActive`                | none                                  | `LambdaKeepActive` from `@beesolve/lambda-keep-active`, keeps the function from becoming inactive |
+| Prop                           | Default                               | Description                                                                                       |
+| ------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `bucket`                       | required                              | Bucket with the originals. The S3 key of `/assets/photos/cat.jpg` is `assets/photos/cat.jpg`      |
+| `distribution`                 | required                              | Distribution to add the behaviors to. Its default behavior is not changed                         |
+| `assetsPathPrefix`             | `"assets"`                            | Path prefix the distribution serves                                                               |
+| `cacheTtl`                     | `Duration.days(365)`                  | `Cache-Control` max-age and the CloudFront TTLs of processed images                               |
+| `sizeBuckets`                  | `[500, 1000, 1500, 2000, 2500, 3000]` | Longest edge of the intermediate copies, ascending and unique                                     |
+| `intermediateRetentionDays`    | `180`                                 | Days until intermediate copies expire                                                             |
+| `maxSourceBytes`               | `52428800`                            | Larger originals are not processed (422)                                                          |
+| `maxPixels`                    | `50000000`                            | Originals with more pixels are not processed (422)                                                |
+| `minSourceToBucketRatio`       | `1.5`                                 | An intermediate is only created when the original is at least this many times larger              |
+| `maxAnimationFrames`           | `300`                                 | Animated images with more frames are not processed (422)                                          |
+| `maxAnimationPixels`           | `300000000`                           | Animated images with more frames times pixels per frame are not processed (422)                   |
+| `memorySize`                   | `2048`                                | Lambda memory in MB                                                                               |
+| `timeout`                      | `Duration.seconds(30)`                | Lambda timeout                                                                                    |
+| `reservedConcurrentExecutions` | none (off)                            | Caps concurrent image function instances, see below                                               |
+| `keepActive`                   | none                                  | `LambdaKeepActive` from `@beesolve/lambda-keep-active`, keeps the function from becoming inactive |
+
+`reservedConcurrentExecutions` is off by default, so the account concurrency limit applies. Size buckets bound the cost of each invocation, not how many run at once, so a flood of requests for distinct sizes can use all account concurrency and throttle other functions. Set a cap in production. While the cap is reached, cache misses fail with a throttling error (cache hits are unaffected). The reserved value is subtracted from the account's unreserved concurrency, which must stay at 100 or more.
+
+CloudFront caches error responses (400, 404, 422) from the function for its error caching minimum TTL (10 seconds by default), and the function sends `Cache-Control: no-store` on them. The function does not set `Access-Control-Expose-Headers`, so scripts on another origin cannot read `X-Image-Optimizer`.
+
+The native module is built when the package is built (see [Native Module](#native-module)). Without it the function still starts and everything except animated images, crop and padding works.
 
 The construct exposes `handler`, `intermediateBucket` and `edgeFunction`.
 
@@ -72,37 +81,57 @@ The construct exposes `handler`, `intermediateBucket` and `edgeFunction`.
 
 ## URL Parameters
 
-| Parameter     | Values                 | Default     | imgix reference                                                                                                                       |
-| ------------- | ---------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `w`, `h`      | 1 to 8192              | source size | [w](https://docs.imgix.com/en-US/apis/rendering/size/image-width), [h](https://docs.imgix.com/en-US/apis/rendering/size/image-height) |
-| `fit`         | `clip`, `max`, `scale` | `clip`      | [fit](https://docs.imgix.com/en-US/apis/rendering/size/resize-fit-mode)                                                               |
-| `dpr`         | 1 to 3                 | 1           | [dpr](https://docs.imgix.com/en-US/apis/rendering/device-pixel-ratio)                                                                 |
-| `q`           | 1 to 100               | 75          | [q](https://docs.imgix.com/en-US/apis/rendering/format/output-quality)                                                                |
-| `fm`          | `webp`, `jpg`, `png`   | negotiated  | [fm](https://docs.imgix.com/en-US/apis/rendering/format/output-format)                                                                |
-| `rot`         | 0, 90, 180, 270        | 0           | [rot](https://docs.imgix.com/en-US/apis/rendering/rotation/rotation)                                                                  |
-| `flip`        | `h`, `v`, `hv`         | none        | [flip](https://docs.imgix.com/en-US/apis/rendering/rotation/flip-axis)                                                                |
-| `placeholder` | `1`                    | none        | own parameter, see below                                                                                                              |
+| Parameter     | Values                                                   | Default     | imgix reference                                                                                                                       |
+| ------------- | -------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `w`, `h`      | 1 to 8192                                                | source size | [w](https://docs.imgix.com/en-US/apis/rendering/size/image-width), [h](https://docs.imgix.com/en-US/apis/rendering/size/image-height) |
+| `fit`         | `clip`, `max`, `scale`, `crop`, `fill`, `fillmax`        | `clip`      | [fit](https://docs.imgix.com/en-US/apis/rendering/size/fit)                                                                           |
+| `crop`        | `top`, `bottom`, `left`, `right`, `center`, one per axis | `center`    | [crop](https://docs.imgix.com/en-US/apis/rendering/size/crop)                                                                         |
+| `bg`          | hex colour, 3, 4, 6 or 8 digits (alpha first)            | none        | [bg](https://docs.imgix.com/apis/rendering/fill/background-color)                                                                     |
+| `dpr`         | 1 to 3                                                   | 1           | [dpr](https://docs.imgix.com/en-US/apis/rendering/device-pixel-ratio)                                                                 |
+| `q`           | 1 to 100                                                 | 75          | [q](https://docs.imgix.com/en-US/apis/rendering/format/output-quality)                                                                |
+| `fm`          | `webp`, `jpg`, `png`                                     | negotiated  | [fm](https://docs.imgix.com/en-US/apis/rendering/format/output-format)                                                                |
+| `rot`         | 0, 90, 180, 270                                          | 0           | [rot](https://docs.imgix.com/en-US/apis/rendering/rotation/rotation)                                                                  |
+| `flip`        | `h`, `v`, `hv`                                           | none        | [flip](https://docs.imgix.com/en-US/apis/rendering/rotation/flip-axis)                                                                |
+| `placeholder` | `1`                                                      | none        | own parameter, see below                                                                                                              |
 
-When only `w` or `h` is given, the other side follows the aspect ratio. `dpr` multiplies both.
+When only `w` or `h` is given, the other side follows the aspect ratio. `dpr` multiplies both. `fit=crop`, `fit=fill` and `fit=fillmax` need both `w` and `h`.
 
 For a 100x200 original requested with `w=300&h=300`:
 
-| `fit`   | Result  | Meaning                                                  |
-| ------- | ------- | -------------------------------------------------------- |
-| `clip`  | 150x300 | fits inside the box, keeps the aspect ratio, may enlarge |
-| `max`   | 100x200 | like `clip`, never enlarges                              |
-| `scale` | 300x300 | stretches to the box                                     |
+| `fit`     | Result  | Meaning                                                                          |
+| --------- | ------- | -------------------------------------------------------------------------------- |
+| `clip`    | 150x300 | fits inside the box, keeps the aspect ratio, may enlarge                         |
+| `max`     | 100x200 | like `clip`, never enlarges                                                      |
+| `scale`   | 300x300 | stretches to the box                                                             |
+| `crop`    | 300x300 | scales to cover the box and cuts off the overflow around `crop` (center)         |
+| `fill`    | 300x300 | like `clip`, the rest of the box is filled with `bg` (150x300 image, 75 px bars) |
+| `fillmax` | 300x300 | like `fill`, never enlarges (100x200 image, 100 px bars left and right)          |
+
+`crop` chooses which part of the image is kept (`fit=crop`) or where the image sits in the box (`fit=fill`, `fit=fillmax`). `crop=top,left` keeps the top left corner, `crop=right` the right edge at the vertical centre. The order of the two values does not matter.
+
+`bg` is the colour of the padding and of transparent areas. `bg=ff0000` is red, `bg=80ff0000` is half transparent red (the alpha comes first, as in imgix), `bg=f00` and `bg=8f00` are the short forms. Without `bg`, padding is transparent for WebP and PNG and white for JPEG. A JPEG always has no transparency, so transparent pixels of PNG and WebP originals turn white (or the `bg` colour) when the output is JPEG.
 
 ## Differences From imgix
 
-- Only the parameters above are supported. Known imgix parameters that are not supported (`crop`, `blur`) and `fit` values `crop`, `min`, `fill`, `fillmax`, `clamp`, `facearea` return 400 instead of a different image.
+- Only the parameters above are supported. Known imgix parameters that are not supported (`blur`, `fill`, `fill-color`) and `fit` values `min`, `clamp`, `facearea` return 400 instead of a different image. `crop` supports edges only, not `faces`, `entropy`, `edges` or `focalpoint`. Use `bg` instead of `fill-color`, padding is always solid.
 - Unknown parameters, for example tracking parameters, are ignored and are not part of the cache key.
 - `rot` accepts quarter turns only, clockwise.
 - `fm` supports `webp`, `jpg` and `png`. AVIF and HEIC are not available on the Lambda.
 - `placeholder=1` returns a tiny ThumbHash placeholder of the (resized, rotated) image as a `data:image/png;base64,...` URL with `Content-Type: text/plain`.
-- Only still JPEG, PNG and WebP originals are processed. Animated WebP and other content under an image extension (for example a GIF stored as `.jpg`) is returned unchanged with `X-Image-Optimizer: passthrough; ...`.
-- Transparency is kept for WebP and PNG output. JPEG has no alpha channel: converting a transparent image with `fm=jpg` shows the colour stored under the transparent pixels, usually black. There is no background colour parameter yet.
+- `fit=fill` and `fit=fillmax` place the image at the centre like imgix. `crop` positions the image in the box for them as well, which imgix does not do.
+- JPEG, PNG, WebP and GIF originals are processed, see [Animated Images](#animated-images). Other content under an image extension (for example an SVG stored as `.jpg`) is returned unchanged with `X-Image-Optimizer: passthrough; ...`.
+- Transparency is kept for WebP and PNG output.
 - EXIF metadata is removed. EXIF orientation is applied before any other operation.
+
+## Animated Images
+
+GIF and animated WebP originals are decoded frame by frame, every frame goes through the same steps as a still (`rot`, `flip`, resize, `crop`, padding, `bg`), and the animation is written again with its frame delays and loop count.
+
+- Without `fm`, the response is an animated WebP when the request accepts WebP, and the original format otherwise. An animated WebP is typically 3 to 10 times smaller than the GIF it replaces.
+- `fm=jpg` and `fm=png` return the first frame. `placeholder=1` uses the first frame too. A GIF with one frame is written as a regular still.
+- Size buckets do not apply, the original is always decoded. `maxAnimationFrames` and `maxAnimationPixels` (frames times pixels per frame, checked from the file header before decoding) bound the memory and time. Roughly, 30 frames of 2000x2000 take 3 seconds and 700 MB, a 24 frame 800x450 animation takes half a second and 150 MB.
+- GIF output of an opaque animation stores only the changed area of each frame. A GIF with transparency is written as full frames, which can be larger than the input. When nothing is requested that changes the image and re-encoding would make the file larger, the original is returned with `X-Image-Optimizer: passthrough; reason=not-smaller; format=gif`.
+- Without the native module, animated images are returned unchanged with `passthrough; reason=unsupported-format`, as before.
 
 ## Output Format
 
@@ -110,22 +139,23 @@ Without `fm`, the response is WebP when the request's `Accept` header lists `ima
 
 ## Response Headers
 
-| Header                   | Value                                                                                     |
-| ------------------------ | ----------------------------------------------------------------------------------------- |
-| `Cache-Control`          | `public, max-age={cacheTtl}` on images, `no-store` on errors                              |
-| `Vary`                   | `Accept`                                                                                  |
-| `X-Content-Type-Options` | `nosniff`                                                                                 |
-| `X-Image-Optimizer`      | `optimized`, `placeholder`, or `passthrough; reason=unsupported-format; format={sniffed}` |
+| Header                   | Value                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `Cache-Control`          | `public, max-age={cacheTtl}` on images, `no-store` on errors                    |
+| `Vary`                   | `Accept`                                                                        |
+| `X-Content-Type-Options` | `nosniff`                                                                       |
+| `X-Image-Optimizer`      | `optimized`, `placeholder`, or `passthrough; reason={reason}; format={sniffed}` |
 
-`X-Image-Optimizer` is cached with the response. It is absent on errors and on files served from the bucket by the `/{assetsPathPrefix}/*` behavior, so its absence means the optimizer did not process the request.
+`reason` is `unsupported-format` (SVG and other formats, or an animation without the native module) or `not-smaller` (see [Animated Images](#animated-images)). `X-Image-Optimizer` is cached with the response. It is absent on errors and on files served from the bucket by the `/{assetsPathPrefix}/*` behavior, so its absence means the optimizer did not process the request.
 
 ## Status Codes
 
-| Status | When                                                                 |
-| ------ | -------------------------------------------------------------------- |
-| 400    | Unsupported or invalid parameter, value out of range, path traversal |
-| 404    | Missing object, path outside the assets prefix                       |
-| 422    | Original over `maxSourceBytes` or `maxPixels`, or not decodable      |
+| Status | When                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------ |
+| 400    | Unsupported or invalid parameter, value out of range, path traversal                       |
+| 404    | Missing object, path outside the assets prefix                                             |
+| 422    | Original over `maxSourceBytes` or `maxPixels`, animation over its limits, or not decodable |
+| 501    | `fit=crop`, `fit=fill` or `fit=fillmax` without the native module                          |
 
 ## Caching
 
@@ -157,20 +187,30 @@ const src = generateUrl({
 
 All four props are required, pass `mutations: []` for the unmodified original. Each mutation is one variant of the `Mutation` union, at most one per group, in any order:
 
-| Group       | Mutations                                                                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| size        | `fitBox` (`width`, `height`, `enlarge`), `fitWidth` (`width`, `enlarge`), `fitHeight` (`height`, `enlarge`), `stretch` (`width`, `height`) |
-| pixel ratio | `pixelRatio` (`ratio` 1 to 3), needs a size mutation                                                                                       |
-| rotation    | `rotate` (`degrees` 90, 180 or 270)                                                                                                        |
-| flip        | `flip` (`direction` `horizontal`, `vertical` or `both`)                                                                                    |
-| output      | `toWebp` (`quality?`), `toJpeg` (`quality?`), `toPng`, `auto` (`quality?`), `placeholder`                                                  |
+| Group       | Mutations                                                                                                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| size        | `fitBox` (`width`, `height`, `enlarge`), `fitWidth` (`width`, `enlarge`), `fitHeight` (`height`, `enlarge`), `stretch` (`width`, `height`), `coverBox` (`width`, `height`, `position`), `padBox` (`width`, `height`, `enlarge`, `position`) |
+| pixel ratio | `pixelRatio` (`ratio` 1 to 3), needs a size mutation                                                                                                                                                                                        |
+| rotation    | `rotate` (`degrees` 90, 180 or 270)                                                                                                                                                                                                         |
+| flip        | `flip` (`direction` `horizontal`, `vertical` or `both`)                                                                                                                                                                                     |
+| background  | `background` (`color`, hex with 3, 4, 6 or 8 digits and no `#`, alpha first)                                                                                                                                                                |
+| output      | `toWebp` (`quality?`), `toJpeg` (`quality?`), `toPng`, `auto` (`quality?`), `placeholder`                                                                                                                                                   |
 
-`enlarge: false` maps to `fit=max`, `enlarge: true` to `fit=clip`, `stretch` to `fit=scale`. `quality` defaults to 75. Default values are not written into the URL. Invalid combinations fail to compile where the types can express them; two mutations of one group, a `pixelRatio` without a size, and out-of-range numbers throw an `Error` that names the mutation.
+`enlarge: false` maps to `fit=max`, `enlarge: true` to `fit=clip`, `stretch` to `fit=scale`, `coverBox` to `fit=crop` and `padBox` to `fit=fill` (`enlarge: true`) or `fit=fillmax`. `position` is one of `center`, `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight` (exported as `positions`). `quality` defaults to 75. Default values are not written into the URL. Invalid combinations fail to compile where the types can express them; two mutations of one group, a `pixelRatio` without a size, and out-of-range numbers throw an `Error` that names the mutation.
+
+## Native Module
+
+Animated images, `crop`, padding and `bg` need a native module (`dist/handler/native.node`, 1.3 MB, built from `native/`). It only runs on the Bun Lambda runtime (Linux arm64), so the published package ships the binary, and `bun run build` in this repository builds it:
+
+- With Docker, `build.ts` builds it for linux/arm64 on Amazon Linux 2023 (the Lambda base image, so the glibc version matches). The first build downloads the Rust toolchain and takes a few minutes, later builds use the Docker cache.
+- With `IMAGE_OPTIMIZER_NATIVE_BINARY=/path/to/native.node` a prebuilt binary is copied instead (CI does this).
+- With `IMAGE_OPTIMIZER_NATIVE=skip`, or without Docker, the module is left out and the function falls back to passing animations through. `IMAGE_OPTIMIZER_NATIVE=require` fails the build instead.
+- For local tests, `cargo build --release` in `native/` builds a host library that `tests/native.test.ts` and `tests/pipelineNative.test.ts` use. The tests skip when there is none.
 
 ## Limits
 
 - `w`, `h`: 1 to 8192, `dpr`: 1 to 3, `q`: 1 to 100
-- Animated images are not resized or converted. Animated WebP is returned unchanged by the function, GIF is served from the bucket unchanged
+- Animated images: `maxAnimationFrames` and `maxAnimationPixels`, see above
 - There is no URL signing. Anyone who knows the distribution can request any supported transformation of any object under the prefix
 
 See [DOCS.md](./DOCS.md) for how-to guides.

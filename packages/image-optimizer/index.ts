@@ -1,14 +1,18 @@
-export { generateUrl } from "./src/url";
+export { generateUrl, positions } from "./src/url";
 export type {
   Auto,
+  Background,
+  CoverBox,
   FitBox,
   FitHeight,
   FitWidth,
   Flip,
   GenerateUrlProps,
   Mutation,
+  PadBox,
   PixelRatio,
   Placeholder,
+  Position,
   Rotate,
   Stretch,
   ToJpeg,

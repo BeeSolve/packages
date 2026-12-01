@@ -1,0 +1,4 @@
+{
+  "statusCode": 200,
+  "body": "{\"bun\":\"1.4.5\",\"invocation\":3,\"moduleLoadMs\":7.11,\"memoryMB\":\"2048\",\"exports\":[\"pad\",\"pixel\",\"inspect\",\"transform\",\"alphaStats\"],\"case\":\"errors\",\"peakMB\":32,\"body\":[{\"label\":\"inspect still lossless webp\",\"outcome\":\"returned\",\"detail\":{\"format\":\"webp\",\"width\":640,\"height\":360,\"frames\":1,\"animated\":false,\"durationMs\":0,\"loopCount\":0}}]}"
+}

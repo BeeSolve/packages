@@ -10,17 +10,18 @@ export interface GenerateUrlProps {
   assetsPathPrefix: string;
   /**
    * Mutations to apply, at most one per group, in any order (processing order is fixed:
-   * rotate, flip, size, output). Pass an empty array for the unmodified original.
+   * rotate, flip, size, background, output). Pass an empty array for the unmodified original.
    */
   mutations: ReadonlyArray<Mutation>;
 }
 
 /**
  * Groups, each used at most once:
- * - size: `fitBox`, `fitWidth`, `fitHeight`, `stretch`
+ * - size: `fitBox`, `fitWidth`, `fitHeight`, `stretch`, `coverBox`, `padBox`
  * - pixelRatio: `pixelRatio`, needs a size mutation
  * - rotation: `rotate`
  * - flip: `flip`
+ * - background: `background`
  * - output: `toWebp`, `toJpeg`, `toPng`, `auto`, `placeholder`
  *
  * Optional values fall back to the defaults of the optimizer (`quality` 75). Default values
@@ -32,9 +33,12 @@ export type Mutation =
   | FitWidth
   | FitHeight
   | Stretch
+  | CoverBox
+  | PadBox
   | PixelRatio
   | Rotate
   | Flip
+  | Background
   | ToWebp
   | ToJpeg
   | ToPng
@@ -69,6 +73,54 @@ export interface Stretch {
   type: "stretch";
   width: number;
   height: number;
+}
+
+export const positions = [
+  "center",
+  "top",
+  "bottom",
+  "left",
+  "right",
+  "topLeft",
+  "topRight",
+  "bottomLeft",
+  "bottomRight",
+] as const;
+export type Position = (typeof positions)[number];
+
+/**
+ * Scales to cover `width` x `height` and cuts off what overflows. `position` is the part of the
+ * image that is kept. The result is always exactly `width` x `height`, a smaller original is
+ * enlarged.
+ */
+export interface CoverBox {
+  type: "coverBox";
+  width: number;
+  height: number;
+  position: Position;
+}
+
+/**
+ * Fits inside `width` x `height`, keeps the aspect ratio and fills the rest of the box with the
+ * `background` colour (transparent for WebP and PNG, white for JPEG when none is set). The result
+ * is always exactly `width` x `height`. `position` places the image in the box.
+ */
+export interface PadBox {
+  type: "padBox";
+  width: number;
+  height: number;
+  /** `false` never makes the image larger than the original, the box is still filled. */
+  enlarge: boolean;
+  position: Position;
+}
+
+/**
+ * Colour that fills padding and transparent areas, as hex with 3, 4, 6 or 8 digits and without
+ * `#`. With 4 and 8 digits the alpha comes first, like in imgix (`80ff0000` is half transparent red).
+ */
+export interface Background {
+  type: "background";
+  color: string;
 }
 
 /** Device pixel ratio between 1 and 3, multiplies the size of the size mutation. */
@@ -119,7 +171,7 @@ export interface Placeholder {
   type: "placeholder";
 }
 
-type Group = "size" | "pixelRatio" | "rotation" | "flip" | "output";
+type Group = "size" | "pixelRatio" | "rotation" | "flip" | "background" | "output";
 
 /**
  * Builds the URL of an optimized image. The query string is already in the canonical cache key
@@ -171,6 +223,23 @@ function toPairs(mutation: Mutation): Array<string> {
       "fit=scale",
     ];
   }
+  if (mutation.type === "coverBox") {
+    return [
+      `w=${dimension({ name: "coverBox.width", value: mutation.width })}`,
+      `h=${dimension({ name: "coverBox.height", value: mutation.height })}`,
+      "fit=crop",
+      `crop=${positionValue(mutation.position)}`,
+    ];
+  }
+  if (mutation.type === "padBox") {
+    return [
+      `w=${dimension({ name: "padBox.width", value: mutation.width })}`,
+      `h=${dimension({ name: "padBox.height", value: mutation.height })}`,
+      `fit=${mutation.enlarge ? "fill" : "fillmax"}`,
+      `crop=${positionValue(mutation.position)}`,
+    ];
+  }
+  if (mutation.type === "background") return [`bg=${colorValue(mutation.color)}`];
   if (mutation.type === "pixelRatio") return pixelRatioPairs(mutation.ratio);
   if (mutation.type === "rotate") return [`rot=${mutation.degrees}`];
   if (mutation.type === "flip") return [`flip=${flipValue(mutation.direction)}`];
@@ -193,10 +262,13 @@ function groupOf(mutation: Mutation): Group {
     mutation.type === "fitBox" ||
     mutation.type === "fitWidth" ||
     mutation.type === "fitHeight" ||
-    mutation.type === "stretch"
+    mutation.type === "stretch" ||
+    mutation.type === "coverBox" ||
+    mutation.type === "padBox"
   ) {
     return "size";
   }
+  if (mutation.type === "background") return "background";
   if (mutation.type === "pixelRatio") return "pixelRatio";
   if (mutation.type === "rotate") return "rotation";
   if (mutation.type === "flip") return "flip";
@@ -225,13 +297,35 @@ function assertCompatible(mutations: ReadonlyArray<Mutation>): void {
     seen[group] = mutation.type;
   }
   if (seen.pixelRatio != null && seen.size == null) {
-    throw new Error('"pixelRatio" needs a size mutation (fitBox, fitWidth, fitHeight or stretch)');
+    throw new Error(
+      '"pixelRatio" needs a size mutation (fitBox, fitWidth, fitHeight, stretch, coverBox or padBox)',
+    );
   }
 }
 
 function fitPairs(enlarge: boolean): Array<string> {
   const fit = enlarge ? "clip" : "max";
   return fit === queryDefaults.fit ? [] : [`fit=${fit}`];
+}
+
+function positionValue(position: Position): string {
+  if (position === "topLeft") return "top,left";
+  if (position === "topRight") return "top,right";
+  if (position === "bottomLeft") return "bottom,left";
+  if (position === "bottomRight") return "bottom,right";
+  if (position === "center") return "center";
+  if (position === "top") return "top";
+  if (position === "bottom") return "bottom";
+  if (position === "left") return "left";
+  if (position === "right") return "right";
+  return assertUnreachable(position);
+}
+
+function colorValue(color: string): string {
+  if (!/^([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(color)) {
+    throw new Error('"background.color" must be hex with 3, 4, 6 or 8 digits and no "#"');
+  }
+  return color;
 }
 
 function flipValue(direction: Flip["direction"]): string {

@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { imageLimits } from "./limits";
 import {
   canonicalizeQuery,
+  cropPositions,
   fitModes,
   flipModes,
   outputFormats,
@@ -43,6 +44,8 @@ const placeholder = v.pipe(
   v.transform((value) => value === "1"),
 );
 
+const background = v.pipe(v.string(), v.regex(/^([0-9a-f]{6}|[0-9a-f]{8})$/), v.transform(toRgba));
+
 const imageParamsSchema = v.object({
   w: v.optional(dimension),
   h: v.optional(dimension),
@@ -52,6 +55,8 @@ const imageParamsSchema = v.object({
   fm: v.optional(v.picklist(outputFormats)),
   rot: v.optional(rotation, String(queryDefaults.rot)),
   flip: v.optional(v.picklist(flipModes)),
+  crop: v.optional(v.picklist(cropPositions)),
+  bg: v.optional(background),
   placeholder: v.optional(placeholder, queryDefaults.placeholder),
 });
 
@@ -80,4 +85,11 @@ function toRecord(query: string): Record<string, string> {
     record[pair.slice(0, separator)] = pair.slice(separator + 1);
   }
   return record;
+}
+
+/** Packs the canonical `rrggbb` or `aarrggbb` colour (imgix puts alpha first) as `0xRRGGBBAA`. */
+function toRgba(hex: string): number {
+  const alpha = hex.length === 8 ? hex.slice(0, 2) : "ff";
+  const color = hex.length === 8 ? hex.slice(2) : hex;
+  return Number.parseInt(color + alpha, 16) >>> 0;
 }

@@ -18,6 +18,8 @@ const config: PipelineConfig = {
   maxSourceBytes: 10_000_000,
   maxPixels: 50_000_000,
   minSourceToBucketRatio: defaultMinSourceToBucketRatio,
+  maxAnimationFrames: 300,
+  maxAnimationPixels: 300_000_000,
 };
 
 function file(props: { bytes: Uint8Array; contentType: string; etag?: string }): FakeFile {
@@ -467,18 +469,18 @@ describe("outcomeHeader", () => {
   it("builds the header values", () => {
     expect(outcomeHeader({ kind: "optimized" })).toBe("optimized");
     expect(outcomeHeader({ kind: "placeholder" })).toBe("placeholder");
-    expect(outcomeHeader({ kind: "passthrough", format: "gif" })).toBe(
-      "passthrough; reason=unsupported-format; format=gif",
-    );
+    expect(
+      outcomeHeader({ kind: "passthrough", reason: "unsupported-format", format: "gif" }),
+    ).toBe("passthrough; reason=unsupported-format; format=gif");
   });
 
   it("strips unsafe characters from the format", () => {
-    expect(outcomeHeader({ kind: "passthrough", format: "gi\r\nf; x" })).toBe(
-      "passthrough; reason=unsupported-format; format=gifx",
-    );
-    expect(outcomeHeader({ kind: "passthrough", format: "animated-webp" })).toBe(
-      "passthrough; reason=unsupported-format; format=animated-webp",
-    );
+    expect(
+      outcomeHeader({ kind: "passthrough", reason: "unsupported-format", format: "gi\r\nf; x" }),
+    ).toBe("passthrough; reason=unsupported-format; format=gifx");
+    expect(
+      outcomeHeader({ kind: "passthrough", reason: "unsupported-format", format: "animated-webp" }),
+    ).toBe("passthrough; reason=unsupported-format; format=animated-webp");
   });
 });
 

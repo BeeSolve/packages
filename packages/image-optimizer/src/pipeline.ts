@@ -4,6 +4,8 @@ import { computeGeometry, rotateDimensions } from "./geometry";
 import type { Dimensions, Geometry } from "./geometry";
 import { intermediateKey } from "./intermediates";
 import type { IntermediateStore } from "./intermediates";
+import { nativeErrorKind, nativeErrorMessage } from "./native";
+import type { Native, NativeSteps } from "./native";
 import type { ImageParams } from "./params";
 import type { FlipMode, OutputFormat } from "./query";
 import { textResponse } from "./responses";
@@ -15,6 +17,8 @@ export interface PipelineConfig {
   maxSourceBytes: number;
   maxPixels: number;
   minSourceToBucketRatio: number;
+  maxAnimationFrames: number;
+  maxAnimationPixels: number;
 }
 
 export interface ProcessImageProps {
@@ -24,23 +28,30 @@ export interface ProcessImageProps {
   params: ImageParams;
   accept: string | undefined;
   config: PipelineConfig;
+  /** Animated images, crop, pad and background need it. Without it animations are passed through. */
+  native?: Native | undefined;
 }
+
+export const passthroughReasons = ["unsupported-format", "not-smaller"] as const;
+export type PassthroughReason = (typeof passthroughReasons)[number];
 
 export type Outcome =
   | { kind: "optimized" }
   | { kind: "placeholder" }
-  | { kind: "passthrough"; format: string };
+  | { kind: "passthrough"; reason: PassthroughReason; format: string };
 
 export const outcomeHeaderName = "X-Image-Optimizer";
 
 const sniffLengths = [16 * 1024, 128 * 1024, 1024 * 1024];
 const intermediateQuality = 95;
 const placeholderLongestEdge = 64;
+const whiteBackground = 0xffffffff;
 
-const contentTypes: Record<OutputFormat, string> = {
+const contentTypes: Record<OutputFormat | "gif", string> = {
   webp: "image/webp",
   jpg: "image/jpeg",
   png: "image/png",
+  gif: "image/gif",
 };
 
 const passthroughContentTypes: Record<string, string> = {
@@ -58,7 +69,7 @@ export function outcomeHeader(outcome: Outcome): string {
   if (outcome.kind === "optimized") return "optimized";
   if (outcome.kind === "placeholder") return "placeholder";
   if (outcome.kind === "passthrough") {
-    return `passthrough; reason=unsupported-format; format=${outcome.format.replace(/[^a-z0-9-]/g, "")}`;
+    return `passthrough; reason=${outcome.reason}; format=${outcome.format.replace(/[^a-z0-9-]/g, "")}`;
   }
   return assertUnreachable(outcome);
 }
@@ -77,16 +88,28 @@ export async function processImage(props: ProcessImageProps): Promise<Response> 
   if (sniffed.kind === "unsupported") {
     return passthroughResponse({ source, key, stat, format: sniffed.format, config });
   }
+  if (sniffed.kind === "animation" && props.native == null) {
+    const format = sniffed.format === "webp" ? "animated-webp" : "gif";
+    return passthroughResponse({ source, key, stat, format, config });
+  }
   if (stat.size > config.maxSourceBytes) {
     return textResponse(422, `Image is larger than ${config.maxSourceBytes} bytes`);
   }
 
   try {
+    if (sniffed.kind === "animation") {
+      return await renderAnimation({ ...props, stat, format: sniffed.format });
+    }
     return await renderImage({ ...props, stat, original: sniffed });
   } catch (error) {
     const code = errorCode(error);
     if (code === "ERR_IMAGE_TOO_MANY_PIXELS") return textResponse(422, "Image has too many pixels");
     if (code === "ERR_IMAGE_DECODE_FAILED") return textResponse(422, "Image cannot be decoded");
+    const kind = nativeErrorKind(error);
+    if (kind === "limit" || kind === "decode" || kind === "format") {
+      return textResponse(422, nativeErrorMessage(error));
+    }
+    if (kind === "invalid") return textResponse(400, nativeErrorMessage(error));
     throw error;
   }
 }
@@ -94,7 +117,8 @@ export async function processImage(props: ProcessImageProps): Promise<Response> 
 type ProcessableFormat = "jpeg" | "png" | "webp";
 
 type Sniffed =
-  | { kind: "image"; format: ProcessableFormat; width: number; height: number }
+  | { kind: "image"; format: ProcessableFormat; width: number; height: number; alpha: boolean }
+  | { kind: "animation"; format: "gif" | "webp" }
   | { kind: "unsupported"; format: string }
   | { kind: "rejected"; message: string };
 
@@ -108,7 +132,7 @@ interface SniffProps {
 async function sniff(props: SniffProps): Promise<Sniffed> {
   for (const length of sniffLengths) {
     const bytes = await props.source.readRange({ key: props.key, length });
-    if (isAnimatedWebp(bytes)) return { kind: "unsupported", format: "animated-webp" };
+    if (isAnimatedWebp(bytes)) return { kind: "animation", format: "webp" };
     try {
       const metadata = await new Bun.Image(bytes, { maxPixels: props.maxPixels }).metadata();
       if (isProcessableFormat(metadata.format)) {
@@ -117,8 +141,10 @@ async function sniff(props: SniffProps): Promise<Sniffed> {
           format: metadata.format,
           width: metadata.width,
           height: metadata.height,
+          alpha: mayHaveAlpha({ bytes, format: metadata.format }),
         };
       }
+      if (metadata.format === "gif") return { kind: "animation", format: "gif" };
       return { kind: "unsupported", format: metadata.format };
     } catch (error) {
       const code = errorCode(error);
@@ -149,6 +175,28 @@ function isAnimatedWebp(bytes: Uint8Array): boolean {
   return ((bytes[20] ?? 0) & 0x02) !== 0;
 }
 
+interface AlphaProps {
+  bytes: Uint8Array;
+  format: ProcessableFormat;
+}
+
+/**
+ * Reads the header for an alpha channel. PNG palette images and lossless WebP are treated as
+ * possibly transparent, since their transparency is not in the first bytes.
+ */
+function mayHaveAlpha(props: AlphaProps): boolean {
+  const { bytes, format } = props;
+  if (format === "jpeg") return false;
+  if (format === "png") {
+    const colorType = bytes[25];
+    return colorType === 3 || colorType === 4 || colorType === 6;
+  }
+  const chunk = String.fromCharCode(...bytes.subarray(12, 16));
+  if (chunk === "VP8X") return ((bytes[20] ?? 0) & 0x10) !== 0;
+  if (chunk === "VP8L") return ((bytes[24] ?? 0) & 0x10) !== 0;
+  return false;
+}
+
 function isProcessableFormat(format: Bun.Image.Format): format is ProcessableFormat {
   return format === "jpeg" || format === "png" || format === "webp";
 }
@@ -171,6 +219,22 @@ interface PassthroughProps {
   config: PipelineConfig;
 }
 
+interface BytesPassthroughProps {
+  bytes: Uint8Array;
+  format: "gif" | "webp";
+  config: PipelineConfig;
+}
+
+function notSmallerResponse(props: BytesPassthroughProps): Response {
+  return new Response(props.bytes.slice(), {
+    headers: responseHeaders({
+      contentType: contentTypes[props.format],
+      outcome: { kind: "passthrough", reason: "not-smaller", format: props.format },
+      cacheTtlSeconds: props.config.cacheTtlSeconds,
+    }),
+  });
+}
+
 /**
  * The content type follows the sniffed format when it is known, so a GIF stored under a `.jpg`
  * key is not served as `image/jpeg`. Unknown content keeps the type stored in S3.
@@ -179,7 +243,7 @@ function passthroughResponse(props: PassthroughProps): Response {
   return new Response(props.source.stream(props.key), {
     headers: responseHeaders({
       contentType: passthroughContentTypes[props.format] ?? props.stat.contentType,
-      outcome: { kind: "passthrough", format: props.format },
+      outcome: { kind: "passthrough", reason: "unsupported-format", format: props.format },
       cacheTtlSeconds: props.config.cacheTtlSeconds,
     }),
   });
@@ -207,42 +271,226 @@ interface RenderProps extends ProcessImageProps {
 }
 
 async function renderImage(props: RenderProps): Promise<Response> {
-  const { params, config, original } = props;
+  const { params, config, original, native } = props;
   const sourceDimensions = { width: original.width, height: original.height };
-  const geometry = computeGeometry({ source: sourceDimensions, params });
-  const target = params.placeholder
-    ? shrinkToLongestEdge({ dimensions: geometry.resize, longestEdge: placeholderLongestEdge })
-    : geometry.resize;
+  const geometry = previewGeometry({ source: sourceDimensions, params });
 
-  const input = await selectInput({ ...props, sourceDimensions, geometry, target });
+  const format = outputFormat({ params, accept: props.accept, original: original.format });
+  const background = params.bg ?? (format === "jpg" ? whiteBackground : undefined);
+  const flatten = background != null && original.alpha && native != null;
+  const padBackground = geometry.pad == null ? undefined : background;
+  const needsCompose = geometry.crop != null || geometry.pad != null || flatten;
+  if (needsCompose && native == null) {
+    return textResponse(501, "Crop and fill need the native image module, which is not available");
+  }
+
+  const input = await selectInput({
+    ...props,
+    sourceDimensions,
+    geometry,
+    target: geometry.resize,
+  });
   if (input.kind === "rejected") return textResponse(422, input.message);
 
   const image = new Bun.Image(input.bytes, { maxPixels: config.maxPixels });
   applyOrientation({ image, geometry });
   const rotated = rotateDimensions({ source: input.dimensions, rotation: geometry.rotate });
-  if (rotated.width !== target.width || rotated.height !== target.height) {
-    image.resize(target.width, target.height, { fit: "fill" });
+  if (rotated.width !== geometry.resize.width || rotated.height !== geometry.resize.height) {
+    image.resize(geometry.resize.width, geometry.resize.height, { fit: "fill" });
   }
 
-  if (params.placeholder) {
-    const png = await image.png().bytes();
-    const dataUrl = await new Bun.Image(png).placeholder();
-    return new Response(dataUrl, {
-      headers: responseHeaders({
-        contentType: "text/plain; charset=utf-8",
-        outcome: { kind: "placeholder" },
-        cacheTtlSeconds: config.cacheTtlSeconds,
-      }),
-    });
-  }
+  const composed =
+    needsCompose && native != null
+      ? await compose({
+          image,
+          native,
+          maxPixels: config.maxPixels,
+          steps: {
+            crop: geometry.crop,
+            pad: geometry.pad,
+            background: flatten ? background : padBackground,
+          },
+        })
+      : image;
 
-  const format = outputFormat({ params, accept: props.accept, original: original.format });
-  const body = await encode({ image, format, quality: params.q }).blob();
+  if (params.placeholder) return placeholderResponse({ image: composed, config });
+
+  const body = await encode({ image: composed, format, quality: params.q }).blob();
   return new Response(body, {
     headers: responseHeaders({
       contentType: contentTypes[format],
       outcome: { kind: "optimized" },
       cacheTtlSeconds: config.cacheTtlSeconds,
+    }),
+  });
+}
+
+interface PreviewGeometryProps {
+  source: Dimensions;
+  params: ImageParams;
+}
+
+/**
+ * Geometry of the requested image. For a placeholder it is the geometry of a copy of the
+ * request scaled down to `placeholderLongestEdge`, so crop and pad keep their shape.
+ */
+function previewGeometry(props: PreviewGeometryProps): Geometry {
+  const { source, params } = props;
+  const geometry = computeGeometry({ source, params });
+  if (!params.placeholder) return geometry;
+
+  const longest = Math.max(geometry.output.width, geometry.output.height);
+  if (longest <= placeholderLongestEdge) return geometry;
+  const factor = placeholderLongestEdge / longest;
+  return computeGeometry({
+    source,
+    params: {
+      ...params,
+      dpr: 1,
+      w: Math.max(1, Math.round(geometry.output.width * factor)),
+      h: Math.max(1, Math.round(geometry.output.height * factor)),
+    },
+  });
+}
+
+interface ComposeProps {
+  image: Bun.Image;
+  native: Native;
+  maxPixels: number;
+  steps: NativeSteps;
+}
+
+async function compose(props: ComposeProps): Promise<Bun.Image> {
+  const png = await props.image.png().bytes();
+  const composed = props.native.compose({ input: png, steps: props.steps });
+  return new Bun.Image(composed, { maxPixels: props.maxPixels });
+}
+
+interface PlaceholderProps {
+  image: Bun.Image;
+  config: PipelineConfig;
+}
+
+async function placeholderResponse(props: PlaceholderProps): Promise<Response> {
+  const png = await props.image.png().bytes();
+  const dataUrl = await new Bun.Image(png).placeholder();
+  return new Response(dataUrl, {
+    headers: responseHeaders({
+      contentType: "text/plain; charset=utf-8",
+      outcome: { kind: "placeholder" },
+      cacheTtlSeconds: props.config.cacheTtlSeconds,
+    }),
+  });
+}
+
+interface RenderAnimationProps extends ProcessImageProps {
+  stat: SourceStat;
+  format: "gif" | "webp";
+}
+
+type AnimationOutput =
+  | { native: "gif" | "webp"; final: "gif" | "webp" }
+  | { native: "still"; final: OutputFormat };
+
+async function renderAnimation(props: RenderAnimationProps): Promise<Response> {
+  const { params, config, source, key } = props;
+  const native = props.native;
+  if (native == null) throw new Error("renderAnimation needs the native module");
+
+  const bytes = await source.read(key);
+  if (bytes.length > config.maxSourceBytes) {
+    return textResponse(422, `Image is larger than ${config.maxSourceBytes} bytes`);
+  }
+  const info = native.inspect(bytes);
+  if (info.width * info.height > config.maxPixels) {
+    return textResponse(422, "Image has too many pixels");
+  }
+
+  const geometry = previewGeometry({ source: info, params });
+  const output = animationOutput({
+    params,
+    accept: props.accept,
+    format: props.format,
+    frames: info.frames,
+  });
+  const background = params.bg ?? (output.final === "jpg" ? whiteBackground : undefined);
+  const result = native.transformAnimation({
+    input: bytes,
+    output: output.native,
+    quality: params.q,
+    maxFrames: config.maxAnimationFrames,
+    maxSourcePixels: config.maxAnimationPixels,
+    steps: {
+      rotate: geometry.rotate === 0 ? undefined : geometry.rotate,
+      flip: geometry.flip,
+      resizeWidth: geometry.resize.width,
+      resizeHeight: geometry.resize.height,
+      crop: geometry.crop,
+      pad: geometry.pad,
+      background,
+    },
+  });
+
+  if (output.native === "still") {
+    const image = new Bun.Image(result, { maxPixels: config.maxPixels });
+    if (params.placeholder) return placeholderResponse({ image, config });
+    const body = await encode({ image, format: output.final, quality: params.q }).blob();
+    return optimizedResponse({ body, contentType: contentTypes[output.final], config });
+  }
+
+  const unchanged =
+    geometry.output.width === info.width &&
+    geometry.output.height === info.height &&
+    geometry.rotate === 0 &&
+    geometry.flip == null &&
+    background == null;
+  if (unchanged && output.final === props.format && result.length >= bytes.length) {
+    return notSmallerResponse({ bytes, format: props.format, config });
+  }
+  return optimizedResponse({
+    body: new Blob([result.slice()]),
+    contentType: contentTypes[output.final],
+    config,
+  });
+}
+
+interface AnimationOutputProps {
+  params: ImageParams;
+  accept: string | undefined;
+  format: "gif" | "webp";
+  frames: number;
+}
+
+/**
+ * WebP when asked for or accepted, the original format otherwise. A single frame is written as
+ * a regular still, which is smaller than an animation container with one frame.
+ */
+function animationOutput(props: AnimationOutputProps): AnimationOutput {
+  const { params } = props;
+  if (params.placeholder) return { native: "still", final: "png" };
+  if (params.fm === "jpg" || params.fm === "png") return { native: "still", final: params.fm };
+  const wantsWebp =
+    params.fm === "webp" || (params.fm == null && negotiateFormat(props.accept) === "webp");
+  if (wantsWebp) {
+    return props.frames > 1
+      ? { native: "webp", final: "webp" }
+      : { native: "still", final: "webp" };
+  }
+  return { native: props.format, final: props.format };
+}
+
+interface OptimizedResponseProps {
+  body: Blob;
+  contentType: string;
+  config: PipelineConfig;
+}
+
+function optimizedResponse(props: OptimizedResponseProps): Response {
+  return new Response(props.body, {
+    headers: responseHeaders({
+      contentType: props.contentType,
+      outcome: { kind: "optimized" },
+      cacheTtlSeconds: props.config.cacheTtlSeconds,
     }),
   });
 }
@@ -323,13 +571,6 @@ function scaleToLongestEdge(props: ScaleProps): Dimensions {
     width: Math.max(1, Math.round(props.dimensions.width * scale)),
     height: Math.max(1, Math.round(props.dimensions.height * scale)),
   };
-}
-
-function shrinkToLongestEdge(props: ScaleProps): Dimensions {
-  if (Math.max(props.dimensions.width, props.dimensions.height) <= props.longestEdge) {
-    return props.dimensions;
-  }
-  return scaleToLongestEdge(props);
 }
 
 interface OrientationProps {

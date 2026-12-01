@@ -65,13 +65,15 @@ curl -o cat.jpg "https://<distribution>/assets/photos/cat.jpg?w=400&h=400&fit=ma
 curl "https://<distribution>/assets/photos/cat.jpg?placeholder=1"
 ```
 
-The first returns WebP, the second keeps JPEG because `Accept` does not list `image/webp`, the third returns a `data:image/png;base64,...` placeholder. Check `X-Image-Optimizer` in the response to see whether the image was `optimized`, a `placeholder`, or a `passthrough` of an unsupported format.
+The first returns WebP, the second keeps JPEG because `Accept` does not list `image/webp`, the third returns a `data:image/png;base64,...` placeholder. Check `X-Image-Optimizer` in the response to see whether the image was `optimized`, a `placeholder`, or a `passthrough` (SVG and other formats, or an image that is not smaller).
 
 ## Common Pitfalls
 
 - **Opening the URL in the address bar returns JPEG.** That is a document request without `image/webp` in `Accept`. `<img>` tags get WebP. Test with `curl -H "Accept: image/webp"`.
 - **404 for an existing object.** The object must be under the assets prefix (`assets/` by default), and the key is case-sensitive, also the extension.
-- **400 for `crop`, `blur` or `fit=crop`.** These imgix parameters are not supported yet and are rejected instead of returning a different image.
+- **400 for `blur`, `fill`, `fill-color` or `fit=min`.** These imgix parameters are not supported and are rejected instead of returning a different image. `crop`, `fit=crop`, `fit=fill` and `bg` are supported, see [Crop, pad and animations](./crop-pad-and-animations.md).
+- **GIF and animated WebP are passed through.** The native module is missing from `dist/handler`. It is built with Docker when the package is built, see the README section Native Module.
+- **Cap the concurrency in production.** Pass `reservedConcurrentExecutions` so a flood of distinct sizes cannot use all concurrency of the account.
 - **Region without the Bun runtime.** Synth fails for regions where the runtime is not published.
 - **Log group left after deleting the stack.** The intermediate bucket uses `autoDeleteObjects`, whose provider Lambda creates a log group that CloudFormation does not delete. Call `ownAutoDeleteObjectsLogGroup(this)` from `@beesolve/cdk-constructs` in the stack.
 - **Existing distribution.** Pass your own `Distribution` instead of one from `createImageOptimizerDistribution`. The construct only adds its behaviors, your default behavior keeps serving whatever it served before, and behaviors you added earlier win for overlapping path patterns.
@@ -79,4 +81,5 @@ The first returns WebP, the second keeps JPEG because `Accept` does not list `im
 ## See Also
 
 - [Generate URLs](./generate-urls.md)
+- [Crop, pad and animations](./crop-pad-and-animations.md)
 - [README](../../README.md) - props, parameters, headers and limits

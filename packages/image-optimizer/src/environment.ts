@@ -7,4 +7,6 @@ export const environmentNames = {
   maxSourceBytes: "MAX_SOURCE_BYTES",
   maxPixels: "MAX_PIXELS",
   minSourceToBucketRatio: "MIN_SOURCE_TO_BUCKET_RATIO",
+  maxAnimationFrames: "MAX_ANIMATION_FRAMES",
+  maxAnimationPixels: "MAX_ANIMATION_PIXELS",
 } as const;
