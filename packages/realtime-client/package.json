@@ -9,7 +9,8 @@
   "files": [
     "dist",
     "docs/how-to",
-    "DOCS.md"
+    "DOCS.md",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "sideEffects": false,

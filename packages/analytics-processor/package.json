@@ -14,8 +14,10 @@
     "analytics-watch-backfill": "./dist/command/watch-backfill/watch-backfill.mjs"
   },
   "files": [
+    "docs/how-to",
     "dist",
-    "DOCS.md"
+    "DOCS.md",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "exports": {

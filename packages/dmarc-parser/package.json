@@ -11,7 +11,8 @@
   "files": [
     "dist",
     "docs/how-to",
-    "DOCS.md"
+    "DOCS.md",
+    "CHANGELOG.md"
   ],
   "type": "module",
   "module": "./dist/index.js",

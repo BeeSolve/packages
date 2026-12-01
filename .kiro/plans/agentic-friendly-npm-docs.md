@@ -1,6 +1,6 @@
 # Agentic-Friendly NPM Documentation
 
-## Status: In Progress
+## Status: Complete. Verified against the published tarballs: every package ships `DOCS.md` and its how-to guides, `CHANGELOG.md` was not shipped although `DOCS.md` links it (fixed by adding it to `files`), and `analytics-processor` did not ship its how-to guides (fixed)
 
 ## Problem Statement
 
