@@ -1,6 +1,6 @@
 # Image Optimizer (`@beesolve/image-optimizer`)
 
-## Status: Tasks 1-15 done. 0.1.1 is on npm, the native module work (Tasks 11 to 15) is implemented and deployed to the sample stack, uncommitted and not released
+## Status: Complete. All 15 tasks shipped. `@beesolve/image-optimizer@0.2.0` is on npm with the native Rust module for GIF/WebP animation, crop, padding, and background fill. The sample stack is deployed and verified (39/39 checks pass).
 
 ## Problem Statement
 

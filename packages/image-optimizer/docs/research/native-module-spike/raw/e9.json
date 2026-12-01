@@ -1,4 +1,0 @@
-{
-  "statusCode": 200,
-  "body": "{\"bun\":\"1.4.5\",\"invocation\":4,\"moduleLoadMs\":7.11,\"memoryMB\":\"2048\",\"exports\":[\"pad\",\"pixel\",\"inspect\",\"transform\",\"alphaStats\"],\"case\":\"errors\",\"peakMB\":35,\"body\":[{\"label\":\"pad source larger than box\",\"outcome\":\"returned\",\"detail\":34}]}"
-}
