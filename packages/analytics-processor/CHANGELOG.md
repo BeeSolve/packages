@@ -1,5 +1,17 @@
 # @beesolve/analytics-processor
 
+## 1.2.1
+
+### Patch Changes
+
+- 1424ccc: The published package now includes `CHANGELOG.md`, which `DOCS.md` links to. `@beesolve/analytics-processor` also publishes its `docs/how-to` guides, which `DOCS.md` already referenced.
+- Updated dependencies [1424ccc]
+  - @beesolve/cdk-constructs@1.1.1
+  - @beesolve/dynamo-helpers@1.0.1
+  - @beesolve/helpers@1.0.1
+  - @beesolve/ip-info@1.0.1
+  - @beesolve/lambda-keep-active@2.2.2
+
 ## 1.2.0
 
 ### Minor Changes
