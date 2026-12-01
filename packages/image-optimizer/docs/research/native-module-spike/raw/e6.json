@@ -1,4 +1,0 @@
-{
-  "statusCode": 200,
-  "body": "{\"bun\":\"1.4.5\",\"invocation\":1,\"moduleLoadMs\":7.11,\"memoryMB\":\"2048\",\"exports\":[\"pad\",\"pixel\",\"inspect\",\"transform\",\"alphaStats\"],\"case\":\"errors\",\"peakMB\":31,\"body\":[{\"label\":\"inspect garbage\",\"outcome\":\"threw\",\"message\":\"malformed GIF header\"}]}"
-}
