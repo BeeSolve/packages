@@ -8,14 +8,14 @@
 
 This plan adds, in order:
 
-1. `rect` (explicit crop region, clamped like imgix).
+1. `rect` (explicit crop region, with a documented clamping rule).
 2. Order-aware mutation chains in the SDK (`generateUrl`), so a sequence is recomputed into one canonical URL.
 3. A way to serve the original file unchanged.
 4. Focal point (`fp-x`, `fp-y`, `fp-z`) as a crop anchor, and an optional automatic `crop=entropy`.
 
 Face and object detection is a separate service, see `.kiro/plans/focal-point-detection.md`. Quarantine and malware scan is a separate plan, see `.kiro/plans/file-storage-malware-scan.md`.
 
-## Current state (verified in the code, 2026-12-01)
+## Current state (verified in the code of `main` at `ebd78cf`, 2026-12-01)
 
 - `src/query.ts`: `supportedQueryKeys` are `bg, crop, dpr, fit, flip, fm, h, placeholder, q, rot, w`. Canonical query is sorted by key, so URL order never matters today.
 - `src/geometry.ts`: `computeGeometry` is a pure function returning `requested`, `resize`, `output`, optional `crop` (`CropRect`) and `pad`, and `requiredScale`. `coverGeometry` does the `fit=crop` math with `cropAnchor`.
@@ -28,8 +28,9 @@ Face and object detection is a separate service, see `.kiro/plans/focal-point-de
 
 ### 1. `rect=x,y,w,h` follows imgix
 
-- Four non-negative integers in pixels of the original (after EXIF orientation, before `rot` and `flip`). imgix applies `rect` before everything else, `w`, `h`, `fit` then apply to the cropped result.
-- Out-of-range values are clamped like imgix, not rejected: `x` and `y` are clamped into the image, `w` and `h` are cut to what remains. A rect with no pixels left after clamping (for example `x` at or beyond the width) answers 400.
+- imgix (verified, docs.imgix.com "Source Rectangle Region"): `rect` "selects a sub-region of the source image for processing before applying other resize operations". `x` and `y` accept integers, floats (fractions, `0.5` puts the edge at the centre) or keywords (`left`, `center`, `right` for `x`, `top`, `middle`, `bottom` for `y`). `w` and `h` accept integers, floats (fractions of the image) or `full`.
+- Phase 1 supports integers in pixels of the original (after EXIF orientation, before `rot` and `flip`). Floats and keywords are a later, additive step (they canonicalize to pixels only when the source size is known, so they stay in the URL as written). Decide in Task 1 whether to accept them from the start.
+- Out-of-range values are clamped: `x` and `y` are clamped into the image, `w` and `h` are cut to what remains. A rect with no pixels left (for example `x` at or beyond the width, or `w=0`) answers 400. The imgix docs do not describe what happens out of range, so this is our documented rule, not a copy of imgix behavior. The user asked for imgix-like clamping, Task 1 can probe a real imgix source to confirm, otherwise the rule above stands.
 - The clamping rule is documented in the README parameter table and in `docs/how-to/crop-pad-and-animations.md`, with an example for each clamped case.
 - Geometry stays pure: `computeGeometry` treats the clamped rect as the effective source (`oriented` becomes the rect size) and returns a `sourceRect`. The pipeline order becomes: source crop (`rect`), rotate, flip, resize, crop (`fit=crop`), pad, background.
 - `rect` needs the native module (Bun.Image has no crop), so it answers 501 without it, same as `fit=crop`.
@@ -57,22 +58,23 @@ The array of mutations stays the only data model. `generateUrl` already receives
   ```
 
   The array form and the builder must give identical URLs for identical input (tests assert it).
+
 - Worked example (the user's): original 1000x1000, resize to 500x500, crop, resize to 250x150 (a 2x downscale of a 500x300 result). The user wrote the rect as `0,100,500,400`, which with `x,y,w,h` is 500x400, not 500x300. With `rect` 0,100,500,300 on the 500x500 canvas the chain becomes `rect=0,200,1000,600&w=250&h=150` on the original (scale 2). This case is a mandatory test, and the tests also cover the 500x400 reading.
 
 ### 3. Serve the original
 
 - There is no flag today. Add `original=1` (own parameter, like `placeholder`). It short-circuits `processImage` before `sniff` and returns the bytes from S3 with the stored content type and the usual cache headers. All other parameters are ignored (or rejected with 400 when combined, decide in implementation, preferring 400 so mistakes are visible).
 - `generateUrl`: new `original` mutation in the output group, incompatible with every other mutation.
-- Stays subject to `maxSourceBytes`? The original is returned as a stream, so no. Confirm the 6 MB buffered limit does not apply (response streaming is in use, ADR-004).
+- Size: a streamed Lambda response can be up to 200 MB, with bandwidth uncapped for the first 6 MB and 2 MBps after that (Lambda quotas page, verified). A 100 MB original would take about 50 s through the Lambda, so `original=1` for large files is slow and the function timeout must allow it. Alternative to decide in Task 3: answer `original=1` with a redirect to the plain S3-backed path, or keep non-image originals on the extension-based S3 behaviors (ADR-004) as today. `maxSourceBytes` does not apply because nothing is decoded.
 - Document the difference to an empty mutation list (which re-encodes when smaller).
 
 ### 4. Focal point
 
-- `fp-x`, `fp-y` (0 to 1) and `fp-z` (zoom, 1 to 100 like imgix) with `fit=crop&crop=focalpoint`. They are supplied by the caller. The optimizer does not detect anything for them.
+- `fp-x`, `fp-y` (0 to 1) and `fp-z` with `fit=crop&crop=focalpoint`. Verified in the imgix docs: `fp-z` is a float from 1 to 100, default 1, each full step is 100 percent zoom (`fp-z=2` is 200 percent), suggested range 1 to 10, and the focal point needs `fit=crop` and `crop=focalpoint`. They are supplied by the caller. The optimizer does not detect anything for them.
 - `fp-x` and `fp-y` set where the `fit=crop` box is anchored (`cropAnchor` accepts a fraction instead of 0, 0.5, 1). `fp-z` narrows the cover scale around the point.
 - `generateUrl`: `focalPoint { x, y, zoom? }` as a position for `coverBox`. Detection and storage of the point is the job of the detection service.
-- Optional automatic `crop=entropy`: a function in `native/src/ops.rs` (about 50 to 80 lines, estimated 1 to 2 KB of machine code, not measured) that splits the already decoded pixels into a grid, scores each cell by edge density or entropy and returns the weighted centroid. It runs inside the optimizer on the fly because the pixels are already there. Intended progression for users: `fit=crop` alone, then `crop=entropy`, and when that is wrong use the detection service and pass `fp-x`/`fp-y`. Measure size and time on Lambda before accepting (ADR needed).
-- imgix `crop=faces`, `edges` and `facearea` stay unsupported (400). The optimizer never runs a model.
+- Optional automatic `crop=entropy` (imgix has the same value): a function in `native/src/ops.rs` (about 50 to 80 lines, estimated 1 to 2 KB of machine code, not measured) that splits the already decoded pixels into a grid, scores each cell by edge density or entropy and returns the weighted centroid. It runs inside the optimizer on the fly because the pixels are already there. Intended progression for users: `fit=crop` alone, then `crop=entropy`, and when that is wrong use the detection service and pass `fp-x`/`fp-y`. Measure size and time on Lambda before accepting (ADR needed).
+- imgix `crop=faces`, `crop=edges` and `fit=facearea` stay unsupported (400). The optimizer never runs a model.
 
 ## Open questions
 
@@ -90,7 +92,7 @@ Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gate
 ### Task 1: `rect` parameter, geometry and pipeline
 
 - [ ] Add `rect` to `supportedQueryKeys`, normalize to `x,y,w,h` integers, 400 for malformed values
-- [ ] Clamp like imgix in geometry, 400 when no pixels remain
+- [ ] Clamp in geometry as documented, 400 when no pixels remain
 - [ ] `computeGeometry` returns `sourceRect`, pipeline crops first through the native module
 - [ ] 501 without the native module
 - [ ] Skip size buckets for `rect` requests
