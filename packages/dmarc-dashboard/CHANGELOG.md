@@ -1,5 +1,14 @@
 # @beesolve/dmarc-dashboard
 
+## 1.0.3
+
+### Patch Changes
+
+- 58e032e: upgrade dependencies
+- Updated dependencies [58e032e]
+  - @beesolve/dmarc-parser@1.0.3
+  - @beesolve/lambda-keep-active@2.2.3
+
 ## 1.0.2
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @beesolve/dmarc-parser
 
+## 1.0.3
+
+### Patch Changes
+
+- 58e032e: upgrade dependencies
+
 ## 1.0.2
 
 ### Patch Changes

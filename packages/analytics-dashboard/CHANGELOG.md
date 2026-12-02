@@ -1,5 +1,13 @@
 # @beesolve/analytics-dashboard
 
+## 1.0.3
+
+### Patch Changes
+
+- 58e032e: upgrade dependencies
+- Updated dependencies [58e032e]
+  - @beesolve/lambda-keep-active@2.2.3
+
 ## 1.0.2
 
 ### Patch Changes

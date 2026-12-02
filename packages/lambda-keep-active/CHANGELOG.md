@@ -1,5 +1,11 @@
 # @beesolve/lambda-keep-active
 
+## 2.2.3
+
+### Patch Changes
+
+- 58e032e: upgrade dependencies
+
 ## 2.2.2
 
 ### Patch Changes
