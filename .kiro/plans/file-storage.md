@@ -1,6 +1,6 @@
 # File Storage (`@beesolve/file-storage`)
 
-## Status: Tasks 1 to 10 done and verified. Task 11 open: publish the `0.0.0` placeholder (needs the user's npm access)
+## Status: All tasks done. `@beesolve/file-storage@0.0.0` is published and the Trusted Publisher is registered (trust id d256ce28-5346-4f7f-a5f2-19b650f07e17)
 
 Verified 2026-12-01 in `shared-dev`: `SamplesFileStorage` deployed in two passes (placeholder `SAMPLES_FILE_STORAGE_FRONTEND_URI`, then the real CloudFront URL), `verify:fileStorage` 18 of 18 passed, `verify:fileStorage:browser` passed (single and 17 MiB multipart upload from Chrome, ETag readable, status "uploaded and confirmed"), stack destroyed. The `edge-lambda-stack-c8d80118...` stack in us-east-1 is in `DELETE_FAILED` (replicated Lambda@Edge function, CloudFront needs hours to drop the replicas), rerun `bun run integ:fileStorage:destroy` later and delete the `/aws/lambda/us-east-1.edge-lambda-stack-...` log groups by hand. No public keys or key groups were left in the account.
 
@@ -444,7 +444,7 @@ Extends `packages/image-optimizer` (unpublished, `0.0.0`). The exact edge-functi
 
 ### Task 11: Reserve the package name and finish
 
-- [ ] Follow `.kiro/skills/publish-placeholder-package/SKILL.md` to publish the `0.0.0` placeholder and configure the npm Trusted Publisher. This needs the user's npm access, so stop and hand the exact steps to the user instead of running them.
+- [x] Follow `.kiro/skills/publish-placeholder-package/SKILL.md` to publish the `0.0.0` placeholder and configure the npm Trusted Publisher. This needs the user's npm access, so stop and hand the exact steps to the user instead of running them.
 - [x] Final full run: `bun run build`, `bun run check`, `bun run type-check`, `bun test`.
 - [x] Update the `Status` line of this plan to reflect the completed tasks.
 
