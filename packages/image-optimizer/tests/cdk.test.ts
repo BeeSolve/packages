@@ -18,7 +18,6 @@ import { Bucket } from "aws-cdk-lib/aws-s3";
 import { buildAll } from "../build";
 import { createImageOptimizerDistribution, ImageOptimizer } from "../dist/cdk.js";
 import type { ImageOptimizerProps } from "../dist/cdk.js";
-import { supportedQueryKeys } from "../src/query";
 
 const env = { account: "123456789012", region: "eu-central-1" };
 
@@ -81,14 +80,16 @@ describe("ImageOptimizer", () => {
       "/assets/*.PNG",
       "/assets/*.webp",
       "/assets/*.WEBP",
+      "/assets/*.gif",
+      "/assets/*.GIF",
       "/assets/*",
     ]);
-    for (const behavior of behaviors.slice(0, 8)) {
+    for (const behavior of behaviors.slice(0, 10)) {
       expect(behavior.FunctionAssociations?.map((association) => association.EventType)).toEqual([
         "viewer-request",
       ]);
     }
-    expect(behaviors[8]?.FunctionAssociations).toBeUndefined();
+    expect(behaviors[10]?.FunctionAssociations).toBeUndefined();
   });
 
   it("answers 404 outside the assets prefix of a distribution from createImageOptimizerDistribution", () => {
@@ -125,7 +126,7 @@ describe("ImageOptimizer", () => {
     });
   });
 
-  it("keys the cache on the supported query parameters and Accept only", () => {
+  it("keys the cache on the canonical query string and Accept only", () => {
     template.hasResourceProperties("AWS::CloudFront::CachePolicy", {
       CachePolicyConfig: Match.objectLike({
         DefaultTTL: 31536000,
@@ -136,10 +137,7 @@ describe("ImageOptimizer", () => {
           EnableAcceptEncodingGzip: false,
           CookiesConfig: { CookieBehavior: "none" },
           HeadersConfig: { HeaderBehavior: "whitelist", Headers: ["Accept"] },
-          QueryStringsConfig: {
-            QueryStringBehavior: "whitelist",
-            QueryStrings: [...supportedQueryKeys],
-          },
+          QueryStringsConfig: { QueryStringBehavior: "all" },
         },
       }),
     });
@@ -167,6 +165,8 @@ describe("ImageOptimizer", () => {
           MAX_SOURCE_BYTES: "52428800",
           MAX_PIXELS: "50000000",
           MIN_SOURCE_TO_BUCKET_RATIO: "1.5",
+          MAX_ANIMATION_FRAMES: "300",
+          MAX_ANIMATION_PIXELS: "300000000",
           SOURCE_BUCKET: Match.anyValue(),
           INTERMEDIATE_BUCKET: Match.anyValue(),
         }),
@@ -238,8 +238,12 @@ describe("ImageOptimizer options", () => {
       intermediateRetentionDays: 30,
       memorySize: 1024,
       timeout: Duration.seconds(10),
+      reservedConcurrentExecutions: 25,
     }).template;
 
+    custom.hasResourceProperties("AWS::Lambda::Function", {
+      ReservedConcurrentExecutions: 25,
+    });
     custom.hasResourceProperties("AWS::Lambda::Function", {
       MemorySize: 1024,
       Timeout: 10,
@@ -297,7 +301,7 @@ describe("ImageOptimizer options", () => {
     const resources = existing.findResources("AWS::CloudFront::Distribution");
     expect(Object.keys(resources)).toHaveLength(1);
     const behaviors = Object.values(resources)[0]?.Properties.DistributionConfig.CacheBehaviors;
-    expect(behaviors).toHaveLength(9);
+    expect(behaviors).toHaveLength(11);
   });
 });
 
@@ -339,7 +343,7 @@ describe("ImageOptimizer prefixes", () => {
   it("creates the behaviors of every prefix with the restriction only on the restricted one", () => {
     const behaviors = behaviorsOf(createRestricted());
 
-    expect(behaviors).toHaveLength(18);
+    expect(behaviors).toHaveLength(22);
     const publicBehaviors = behaviors.filter((behavior) =>
       behavior.PathPattern.startsWith("/public/"),
     );
@@ -348,8 +352,8 @@ describe("ImageOptimizer prefixes", () => {
     );
     expect(publicBehaviors.map((behavior) => behavior.PathPattern).at(-1)).toBe("/public/*");
     expect(privateBehaviors.map((behavior) => behavior.PathPattern).at(-1)).toBe("/private/*");
-    expect(publicBehaviors).toHaveLength(9);
-    expect(privateBehaviors).toHaveLength(9);
+    expect(publicBehaviors).toHaveLength(11);
+    expect(privateBehaviors).toHaveLength(11);
     for (const behavior of publicBehaviors) {
       expect(behavior.TrustedKeyGroups).toBeUndefined();
       expect(behavior.ResponseHeadersPolicyId).toBeUndefined();
@@ -369,7 +373,7 @@ describe("ImageOptimizer prefixes", () => {
   it("keeps assetsPathPrefix as the shorthand for one unrestricted prefix", () => {
     const behaviors = behaviorsOf(create({ assetsPathPrefix: "img" }).template);
 
-    expect(behaviors).toHaveLength(9);
+    expect(behaviors).toHaveLength(11);
     expect(behaviors.every((behavior) => behavior.TrustedKeyGroups == null)).toBe(true);
   });
 
@@ -388,7 +392,7 @@ describe("ImageOptimizer prefixes", () => {
       create({ prefixes: [{ pathPrefix: "a" }, { pathPrefix: "ab" }] }).template,
     );
 
-    expect(behaviors).toHaveLength(18);
+    expect(behaviors).toHaveLength(22);
   });
 
   it("rejects empty prefix lists, empty prefixes and wildcards", () => {
@@ -415,6 +419,9 @@ describe("ImageOptimizer validation", () => {
     throws({ maxPixels: 0 });
     throws({ maxSourceBytes: -1 });
     throws({ memorySize: 0 });
+    throws({ maxAnimationFrames: 0 });
+    throws({ maxAnimationPixels: -1 });
+    throws({ reservedConcurrentExecutions: 0 });
     throws({ minSourceToBucketRatio: 0.5 });
   });
 

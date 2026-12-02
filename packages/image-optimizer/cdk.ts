@@ -29,10 +29,9 @@ import { Construct } from "constructs";
 
 import { defaultMinSourceToBucketRatio, defaultSizeBuckets } from "./src/buckets";
 import { environmentNames } from "./src/environment";
-import { supportedQueryKeys } from "./src/query";
 
 const here = `${fileURLToPath(new URL(".", import.meta.url))}`;
-const imageExtensions = ["jpg", "jpeg", "png", "webp"];
+const imageExtensions = ["jpg", "jpeg", "png", "webp", "gif"];
 
 const notFoundFunctionCode = `function handler() {
   return {
@@ -123,11 +122,33 @@ export interface ImageOptimizerProps {
    */
   readonly maxPixels?: number;
   /**
+   * Animated images with more frames are not processed (HTTP 422).
+   *
+   * @default 300
+   */
+  readonly maxAnimationFrames?: number;
+  /**
+   * Animated images with more frames times pixels per frame than this are not processed (HTTP 422).
+   * Decoding costs about 25 ms and 5.6 bytes of memory per million frame pixels,
+   * so the default stays well inside the default memory and timeout.
+   *
+   * @default 300000000
+   */
+  readonly maxAnimationPixels?: number;
+  /**
    * An intermediate is only created when the original is at least this many times larger.
    *
    * @default 1.5
    */
   readonly minSourceToBucketRatio?: number;
+  /**
+   * Caps how many image function instances run at once. Limits the cost of a flood of requests
+   * for distinct sizes, at the price of throttled (HTTP 429/502) responses for cache misses while
+   * the cap is reached. The value is taken from the account's unreserved concurrency.
+   *
+   * @default undefined (no reserved concurrency, the account limit applies)
+   */
+  readonly reservedConcurrentExecutions?: number;
   /** @default 2048 */
   readonly memorySize?: number;
   /** @default Duration.seconds(30) */
@@ -179,6 +200,7 @@ export class ImageOptimizer extends Construct {
       entrypoint: `${here}handler/handler.js`,
       memorySize: settings.memorySize,
       timeout: settings.timeout,
+      reservedConcurrentExecutions: settings.reservedConcurrentExecutions,
       environment: {
         [environmentNames.sourceBucket]: props.bucket.bucketName,
         [environmentNames.intermediateBucket]: this.intermediateBucket.bucketName,
@@ -190,6 +212,8 @@ export class ImageOptimizer extends Construct {
         [environmentNames.maxSourceBytes]: String(settings.maxSourceBytes),
         [environmentNames.maxPixels]: String(settings.maxPixels),
         [environmentNames.minSourceToBucketRatio]: String(settings.minSourceToBucketRatio),
+        [environmentNames.maxAnimationFrames]: String(settings.maxAnimationFrames),
+        [environmentNames.maxAnimationPixels]: String(settings.maxAnimationPixels),
       },
     });
     props.bucket.grantRead(this.handler);
@@ -212,11 +236,13 @@ export class ImageOptimizer extends Construct {
     });
 
     const imageCachePolicy = new CachePolicy(this, "CachePolicy", {
-      comment: "Image optimizer: supported query parameters and Accept",
+      comment: "Image optimizer: canonical query string and Accept",
       defaultTtl: settings.cacheTtl,
       minTtl: Duration.seconds(0),
       maxTtl: settings.cacheTtl,
-      queryStringBehavior: CacheQueryStringBehavior.allowList(...supportedQueryKeys),
+      // A cache policy allows 10 query strings, there are 11 parameters. The viewer request function
+      // already drops everything else, so the cache key only ever sees the canonical query.
+      queryStringBehavior: CacheQueryStringBehavior.all(),
       headerBehavior: CacheHeaderBehavior.allowList("Accept"),
       cookieBehavior: CacheCookieBehavior.none(),
       enableAcceptEncodingGzip: false,
@@ -297,8 +323,11 @@ interface Settings {
   maxSourceBytes: number;
   maxPixels: number;
   minSourceToBucketRatio: number;
+  maxAnimationFrames: number;
+  maxAnimationPixels: number;
   memorySize: number;
   timeout: Duration;
+  reservedConcurrentExecutions?: number;
 }
 
 function resolveSettings(props: ImageOptimizerProps): Settings {
@@ -310,8 +339,11 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
     maxSourceBytes: props.maxSourceBytes ?? 50 * 1024 * 1024,
     maxPixels: props.maxPixels ?? 50_000_000,
     minSourceToBucketRatio: props.minSourceToBucketRatio ?? defaultMinSourceToBucketRatio,
+    maxAnimationFrames: props.maxAnimationFrames ?? 300,
+    maxAnimationPixels: props.maxAnimationPixels ?? 300_000_000,
     memorySize: props.memorySize ?? 2048,
     timeout: props.timeout ?? Duration.seconds(30),
+    reservedConcurrentExecutions: props.reservedConcurrentExecutions,
   };
 
   assertPrefixes(settings.prefixes);
@@ -328,6 +360,14 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
   assertPositiveInteger({ name: "maxSourceBytes", value: settings.maxSourceBytes });
   assertPositiveInteger({ name: "maxPixels", value: settings.maxPixels });
   assertPositiveInteger({ name: "memorySize", value: settings.memorySize });
+  assertPositiveInteger({ name: "maxAnimationFrames", value: settings.maxAnimationFrames });
+  assertPositiveInteger({ name: "maxAnimationPixels", value: settings.maxAnimationPixels });
+  if (settings.reservedConcurrentExecutions != null) {
+    assertPositiveInteger({
+      name: "reservedConcurrentExecutions",
+      value: settings.reservedConcurrentExecutions,
+    });
+  }
   if (!(settings.minSourceToBucketRatio >= 1)) {
     throw new Error("ImageOptimizer: minSourceToBucketRatio must be at least 1");
   }

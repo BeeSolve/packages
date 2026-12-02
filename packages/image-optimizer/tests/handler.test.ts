@@ -19,6 +19,8 @@ describe("handler", () => {
       MAX_SOURCE_BYTES: "1000000",
       MAX_PIXELS: "1000000",
       MIN_SOURCE_TO_BUCKET_RATIO: "1.5",
+      MAX_ANIMATION_FRAMES: "300",
+      MAX_ANIMATION_PIXELS: "300000000",
     });
     return (await import("../src/handler")).handler;
   }

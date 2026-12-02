@@ -42,6 +42,8 @@ const environmentSchema = v.object({
     v.number(),
     v.minValue(1),
   ),
+  [environmentNames.maxAnimationFrames]: positiveInteger,
+  [environmentNames.maxAnimationPixels]: positiveInteger,
 });
 
 export interface ImageOptimizerConfig {
@@ -53,6 +55,8 @@ export interface ImageOptimizerConfig {
   maxSourceBytes: number;
   maxPixels: number;
   minSourceToBucketRatio: number;
+  maxAnimationFrames: number;
+  maxAnimationPixels: number;
 }
 
 /** Parses the environment of the image Lambda. Throws with all invalid variables listed. */
@@ -71,5 +75,7 @@ export function parseConfig(env: Record<string, string | undefined>): ImageOptim
     maxSourceBytes: parsed.MAX_SOURCE_BYTES,
     maxPixels: parsed.MAX_PIXELS,
     minSourceToBucketRatio: parsed.MIN_SOURCE_TO_BUCKET_RATIO,
+    maxAnimationFrames: parsed.MAX_ANIMATION_FRAMES,
+    maxAnimationPixels: parsed.MAX_ANIMATION_PIXELS,
   };
 }

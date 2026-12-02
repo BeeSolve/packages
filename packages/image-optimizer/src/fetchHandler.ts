@@ -1,5 +1,6 @@
 import type { ImageOptimizerConfig } from "./config";
 import type { IntermediateStore } from "./intermediates";
+import type { Native } from "./native";
 import { parseParams } from "./params";
 import type { ImageParams } from "./params";
 import { processImage } from "./pipeline";
@@ -10,6 +11,7 @@ export interface FetchHandlerProps {
   config: ImageOptimizerConfig;
   source: ImageSource;
   store: IntermediateStore;
+  native?: Native | undefined;
 }
 
 export function createFetchHandler(
@@ -34,6 +36,7 @@ export function createFetchHandler(
       params: params.params,
       accept: request.headers.get("accept") ?? undefined,
       config: props.config,
+      native: props.native,
     });
   };
 }

@@ -11,6 +11,8 @@ const valid = {
   MAX_SOURCE_BYTES: "52428800",
   MAX_PIXELS: "50000000",
   MIN_SOURCE_TO_BUCKET_RATIO: "1.5",
+  MAX_ANIMATION_FRAMES: "300",
+  MAX_ANIMATION_PIXELS: "300000000",
 };
 
 describe("parseConfig", () => {
@@ -24,6 +26,8 @@ describe("parseConfig", () => {
       maxSourceBytes: 52428800,
       maxPixels: 50000000,
       minSourceToBucketRatio: 1.5,
+      maxAnimationFrames: 300,
+      maxAnimationPixels: 300000000,
     });
   });
 
