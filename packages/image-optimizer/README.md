@@ -40,12 +40,12 @@ new ImageOptimizer(this, "ImageOptimizer", {
 
 Upload `assets/photos/cat.jpg` to the bucket and request `https://{distribution.distributionDomainName}/assets/photos/cat.jpg?w=400`.
 
-The distribution always comes from the caller. `createImageOptimizerDistribution` creates one whose default behavior answers 404 from a CloudFront Function, so only `/{assetsPathPrefix}/*` is served. Pass `distributionProps` for `domainNames`, `certificate`, `priceClass` and other settings. To use a distribution you already have, pass it instead: the construct only adds its behaviors and does not change the default behavior. The behaviors are appended, so behaviors you added earlier take precedence for overlapping path patterns.
+The distribution always comes from the caller. `createImageOptimizerDistribution` creates one whose default behavior answers 404 from a CloudFront Function, so only the configured prefixes are served. Pass `distributionProps` for `domainNames`, `certificate`, `priceClass` and other settings. To use a distribution you already have, pass it instead: the construct only adds its behaviors and does not change the default behavior. The behaviors are appended, so behaviors you added earlier take precedence for overlapping path patterns.
 
 ## What Gets Created
 
 - One behavior per image extension, in lowercase and uppercase (`jpg`, `jpeg`, `png`, `webp`, `gif`), routed to the image function through a viewer-request CloudFront Function that canonicalizes the query string and normalizes `Accept`.
-- A `/{assetsPathPrefix}/*` behavior that serves everything else under the prefix (PDF, SVG, ...) straight from the bucket.
+- A `/{prefix}/*` behavior per prefix that serves everything else under the prefix (PDF, SVG, ...) straight from the bucket.
 - A Bun Lambda behind a Function URL (`AWS_IAM`, response streaming) protected by origin access control. It has read access to the source bucket only.
 - A private bucket for intermediate copies with an expiration lifecycle rule. It uses `autoDeleteObjects`, so CDK adds its stack-wide provider Lambda. Lambda creates that provider's log group itself and it outlives the stack. Call `ownAutoDeleteObjectsLogGroup(stack)` from `@beesolve/cdk-constructs` to have the stack own and delete it.
 
@@ -55,7 +55,8 @@ The distribution always comes from the caller. `createImageOptimizerDistribution
 | ------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `bucket`                       | required                              | Bucket with the originals. The S3 key of `/assets/photos/cat.jpg` is `assets/photos/cat.jpg`      |
 | `distribution`                 | required                              | Distribution to add the behaviors to. Its default behavior is not changed                         |
-| `assetsPathPrefix`             | `"assets"`                            | Path prefix the distribution serves                                                               |
+| `assetsPathPrefix`             | `"assets"`                            | Shorthand for one unrestricted prefix. Cannot be combined with `prefixes`                         |
+| `prefixes`                     | `[{ pathPrefix: "assets" }]`          | Several `ImageOptimizerPrefix` entries, see below. Cannot be combined with `assetsPathPrefix`     |
 | `cacheTtl`                     | `Duration.days(365)`                  | `Cache-Control` max-age and the CloudFront TTLs of processed images                               |
 | `sizeBuckets`                  | `[500, 1000, 1500, 2000, 2500, 3000]` | Longest edge of the intermediate copies, ascending and unique                                     |
 | `intermediateRetentionDays`    | `180`                                 | Days until intermediate copies expire                                                             |
@@ -74,6 +75,26 @@ The distribution always comes from the caller. `createImageOptimizerDistribution
 CloudFront caches error responses (400, 404, 422) from the function for its error caching minimum TTL (10 seconds by default), and the function sends `Cache-Control: no-store` on them. The function does not set `Access-Control-Expose-Headers`, so scripts on another origin cannot read `X-Image-Optimizer`.
 
 The native module is built when the package is built (see [Native Module](#native-module)). Without it the function still starts and everything except animated images, crop and padding works.
+
+## Multiple Prefixes and Restricted Viewers
+
+One optimizer can serve several path prefixes. Each `ImageOptimizerPrefix` has its own viewer restriction:
+
+| Field                   | Description                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pathPrefix`            | Path prefix, for example `public` or `private/users`. Must not be empty, contain wildcards or commas        |
+| `trustedKeyGroups`      | CloudFront key groups. Viewers need a signed URL or signed cookies for one of them. Default: no restriction |
+| `responseHeadersPolicy` | Response headers policy of the behaviors of this prefix                                                     |
+
+```ts
+new ImageOptimizer(this, "ImageOptimizer", {
+  bucket,
+  distribution,
+  prefixes: [{ pathPrefix: "public" }, { pathPrefix: "private", trustedKeyGroups: [keyGroup] }],
+});
+```
+
+Both the image behaviors and the bucket behavior of a restricted prefix require the signature. CloudFront validates it before the viewer-request function runs, and the function drops `Policy`, `Signature`, `Key-Pair-Id` and `Expires` from the cache key, so signed requests share cached images. Equal prefixes and prefixes that are a path prefix of another (`a` and `a/b`) are rejected. The Lambda receives the prefixes as `ASSETS_PREFIXES` (comma separated) and returns 404 for paths outside all of them.
 
 The construct exposes `handler`, `intermediateBucket` and `edgeFunction`.
 
@@ -146,7 +167,7 @@ Without `fm`, the response is WebP when the request's `Accept` header lists `ima
 | `X-Content-Type-Options` | `nosniff`                                                                       |
 | `X-Image-Optimizer`      | `optimized`, `placeholder`, or `passthrough; reason={reason}; format={sniffed}` |
 
-`reason` is `unsupported-format` (SVG and other formats, or an animation without the native module) or `not-smaller` (see [Animated Images](#animated-images)). `X-Image-Optimizer` is cached with the response. It is absent on errors and on files served from the bucket by the `/{assetsPathPrefix}/*` behavior, so its absence means the optimizer did not process the request.
+`reason` is `unsupported-format` (SVG and other formats, or an animation without the native module) or `not-smaller` (see [Animated Images](#animated-images)). `X-Image-Optimizer` is cached with the response. It is absent on errors and on files served from the bucket by the `/{prefix}/*` behavior, so its absence means the optimizer did not process the request.
 
 ## Status Codes
 
@@ -211,6 +232,8 @@ Animated images, `crop`, padding and `bg` need a native module (`dist/handler/na
 
 - `w`, `h`: 1 to 8192, `dpr`: 1 to 3, `q`: 1 to 100
 - Animated images: `maxAnimationFrames` and `maxAnimationPixels`, see above
-- There is no URL signing. Anyone who knows the distribution can request any supported transformation of any object under the prefix
+- The optimizer does not sign URLs itself. Anyone who knows the distribution can request any supported transformation of any object under an unrestricted prefix. Restrict a prefix with `trustedKeyGroups` to require CloudFront signed URLs or cookies
+
+Pair with `@beesolve/file-storage` for user uploads: it adds presigned uploads and signed URLs for private files on top of this construct.
 
 See [DOCS.md](./DOCS.md) for how-to guides.

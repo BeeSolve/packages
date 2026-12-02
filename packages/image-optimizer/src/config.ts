@@ -22,10 +22,16 @@ const sizeBuckets = v.pipe(
   ),
 );
 
+const assetsPrefixes = v.pipe(
+  v.string(),
+  v.transform((value) => value.split(",")),
+  v.array(v.pipe(v.string(), v.minLength(1))),
+);
+
 const environmentSchema = v.object({
   [environmentNames.sourceBucket]: v.pipe(v.string(), v.minLength(1)),
   [environmentNames.intermediateBucket]: v.pipe(v.string(), v.minLength(1)),
-  [environmentNames.assetsPrefix]: v.string(),
+  [environmentNames.assetsPrefixes]: assetsPrefixes,
   [environmentNames.cacheTtlSeconds]: positiveInteger,
   [environmentNames.sizeBuckets]: sizeBuckets,
   [environmentNames.maxSourceBytes]: positiveInteger,
@@ -43,7 +49,7 @@ const environmentSchema = v.object({
 export interface ImageOptimizerConfig {
   sourceBucket: string;
   intermediateBucket: string;
-  assetsPrefix: string;
+  assetsPrefixes: ReadonlyArray<string>;
   cacheTtlSeconds: number;
   sizeBuckets: ReadonlyArray<number>;
   maxSourceBytes: number;
@@ -63,7 +69,7 @@ export function parseConfig(env: Record<string, string | undefined>): ImageOptim
   return {
     sourceBucket: parsed.SOURCE_BUCKET,
     intermediateBucket: parsed.INTERMEDIATE_BUCKET,
-    assetsPrefix: parsed.ASSETS_PREFIX,
+    assetsPrefixes: parsed.ASSETS_PREFIXES,
     cacheTtlSeconds: parsed.CACHE_TTL_SECONDS,
     sizeBuckets: parsed.SIZE_BUCKETS,
     maxSourceBytes: parsed.MAX_SOURCE_BYTES,

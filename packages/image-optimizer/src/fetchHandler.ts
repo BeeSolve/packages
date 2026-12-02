@@ -23,7 +23,7 @@ export function createFetchHandler(
     }
     const url = new URL(request.url);
 
-    const key = pathToKey({ pathname: url.pathname, assetsPrefix: props.config.assetsPrefix });
+    const key = pathToKey({ pathname: url.pathname, assetsPrefixes: props.config.assetsPrefixes });
     if ("error" in key) return textResponse(key.status, key.error);
 
     const params = tryParseParams(url.search);
@@ -43,22 +43,21 @@ export function createFetchHandler(
 
 export interface PathToKeyProps {
   pathname: string;
-  assetsPrefix: string;
+  assetsPrefixes: ReadonlyArray<string>;
 }
 
 export type PathToKeyResult = { key: string } | { error: string; status: 400 | 404 };
 
 /**
  * Maps a request path to the S3 key of the original. The key is the decoded path, so the same
- * object is addressed with and without transformation parameters. Only keys below the assets
- * prefix are served. Rejects traversal and empty segments.
+ * object is addressed with and without transformation parameters. Only keys below one of the
+ * assets prefixes are served, the longest matching prefix wins. Rejects traversal and empty
+ * segments.
  */
 export function pathToKey(props: PathToKeyProps): PathToKeyResult {
-  const prefixSegments = props.assetsPrefix.split("/").filter((segment) => segment !== "");
   const segments = props.pathname.replace(/^\//, "").split("/");
-
-  const prefixMatches = prefixSegments.every((segment, index) => segments[index] === segment);
-  if (!prefixMatches) return { error: "Not Found", status: 404 };
+  const prefixSegments = findPrefixSegments({ prefixes: props.assetsPrefixes, segments });
+  if (prefixSegments == null) return { error: "Not Found", status: 404 };
 
   const keySegments = segments.slice(prefixSegments.length);
   if (keySegments.length === 1 && keySegments[0] === "") return { error: "Not Found", status: 404 };
@@ -73,6 +72,20 @@ export function pathToKey(props: PathToKeyProps): PathToKeyResult {
     decoded.push(value);
   }
   return { key: [...prefixSegments, ...decoded].join("/") };
+}
+
+interface FindPrefixSegmentsProps {
+  prefixes: ReadonlyArray<string>;
+  segments: ReadonlyArray<string>;
+}
+
+function findPrefixSegments(props: FindPrefixSegmentsProps): Array<string> | undefined {
+  return props.prefixes
+    .map((prefix) => prefix.split("/").filter((segment) => segment !== ""))
+    .toSorted((first, second) => second.length - first.length)
+    .find((prefixSegments) =>
+      prefixSegments.every((segment, index) => props.segments[index] === segment),
+    );
 }
 
 function tryParseParams(search: string): { params: ImageParams } | { error: string } {

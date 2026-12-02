@@ -3,7 +3,11 @@ import { fileURLToPath } from "node:url";
 import { BunFunction } from "@beesolve/lambda-bun-runtime";
 import type { LambdaKeepActive } from "@beesolve/lambda-keep-active";
 import { Duration, RemovalPolicy } from "aws-cdk-lib";
-import type { DistributionProps } from "aws-cdk-lib/aws-cloudfront";
+import type {
+  DistributionProps,
+  IKeyGroup,
+  IResponseHeadersPolicy,
+} from "aws-cdk-lib/aws-cloudfront";
 import {
   AllowedMethods,
   CacheCookieBehavior,
@@ -42,6 +46,27 @@ const notFoundFunctionCode = `function handler() {
 }
 `;
 
+export interface ImageOptimizerPrefix {
+  /**
+   * Path prefix under which images are served, `/{pathPrefix}/photos/cat.jpg?w=400`. Must not
+   * be empty, contain wildcards, repeat or overlap with another prefix.
+   */
+  readonly pathPrefix: string;
+  /**
+   * Viewers must present a CloudFront signed URL or signed cookies for one of these key groups.
+   * Applies to the image behaviors and the bucket behavior of this prefix.
+   *
+   * @default no restriction
+   */
+  readonly trustedKeyGroups?: ReadonlyArray<IKeyGroup>;
+  /**
+   * Response headers policy of the image behaviors and the bucket behavior of this prefix.
+   *
+   * @default none
+   */
+  readonly responseHeadersPolicy?: IResponseHeadersPolicy;
+}
+
 export interface ImageOptimizerProps {
   /**
    * Bucket with the original images. The image function gets read access, CloudFront reads
@@ -49,12 +74,21 @@ export interface ImageOptimizerProps {
    */
   readonly bucket: IBucket;
   /**
-   * Path prefix under which images are served, `/{assetsPathPrefix}/photos/cat.jpg?w=400`.
+   * Shorthand for a single unrestricted prefix, `/{assetsPathPrefix}/photos/cat.jpg?w=400`.
    * Requests under the prefix that are not JPEG, PNG or WebP are served from the bucket as they are.
+   * Cannot be combined with `prefixes`.
    *
-   * @default "assets"
+   * @default "assets" when `prefixes` is not given
    */
   readonly assetsPathPrefix?: string;
+  /**
+   * Path prefixes served by this optimizer, each with its own viewer restriction and response
+   * headers policy. Requests under a prefix that are not JPEG, PNG or WebP are served from the
+   * bucket as they are. Cannot be combined with `assetsPathPrefix`.
+   *
+   * @default [{ pathPrefix: "assets" }]
+   */
+  readonly prefixes?: ReadonlyArray<ImageOptimizerPrefix>;
   /**
    * How long CloudFront and browsers cache a processed image (`Cache-Control` max-age and the
    * CloudFront TTLs).
@@ -170,7 +204,9 @@ export class ImageOptimizer extends Construct {
       environment: {
         [environmentNames.sourceBucket]: props.bucket.bucketName,
         [environmentNames.intermediateBucket]: this.intermediateBucket.bucketName,
-        [environmentNames.assetsPrefix]: settings.assetsPathPrefix,
+        [environmentNames.assetsPrefixes]: settings.prefixes
+          .map((prefix) => prefix.pathPrefix)
+          .join(","),
         [environmentNames.cacheTtlSeconds]: String(settings.cacheTtl.toSeconds()),
         [environmentNames.sizeBuckets]: settings.sizeBuckets.join(","),
         [environmentNames.maxSourceBytes]: String(settings.maxSourceBytes),
@@ -213,22 +249,31 @@ export class ImageOptimizer extends Construct {
       enableAcceptEncodingBrotli: false,
     });
 
-    for (const pattern of imagePathPatterns(settings.assetsPathPrefix)) {
-      props.distribution.addBehavior(pattern, imageOrigin, {
+    for (const prefix of settings.prefixes) {
+      const restriction = {
+        trustedKeyGroups:
+          prefix.trustedKeyGroups == null ? undefined : [...prefix.trustedKeyGroups],
+        responseHeadersPolicy: prefix.responseHeadersPolicy,
+      };
+      for (const pattern of imagePathPatterns(prefix.pathPrefix)) {
+        props.distribution.addBehavior(pattern, imageOrigin, {
+          viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
+          cachePolicy: imageCachePolicy,
+          compress: false,
+          functionAssociations: [
+            { function: this.edgeFunction, eventType: FunctionEventType.VIEWER_REQUEST },
+          ],
+          ...restriction,
+        });
+      }
+      props.distribution.addBehavior(`/${prefix.pathPrefix}/*`, bucketOrigin, {
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
-        cachePolicy: imageCachePolicy,
-        compress: false,
-        functionAssociations: [
-          { function: this.edgeFunction, eventType: FunctionEventType.VIEWER_REQUEST },
-        ],
+        cachePolicy: CachePolicy.CACHING_OPTIMIZED,
+        ...restriction,
       });
     }
-    props.distribution.addBehavior(`/${settings.assetsPathPrefix}/*`, bucketOrigin, {
-      viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-      allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
-      cachePolicy: CachePolicy.CACHING_OPTIMIZED,
-    });
   }
 }
 
@@ -271,7 +316,7 @@ export function createImageOptimizerDistribution(
 }
 
 interface Settings {
-  assetsPathPrefix: string;
+  prefixes: ReadonlyArray<ImageOptimizerPrefix>;
   cacheTtl: Duration;
   sizeBuckets: ReadonlyArray<number>;
   intermediateRetentionDays: number;
@@ -287,7 +332,7 @@ interface Settings {
 
 function resolveSettings(props: ImageOptimizerProps): Settings {
   const settings: Settings = {
-    assetsPathPrefix: (props.assetsPathPrefix ?? "assets").replace(/^\/+/, "").replace(/\/+$/, ""),
+    prefixes: resolvePrefixes(props),
     cacheTtl: props.cacheTtl ?? Duration.days(365),
     sizeBuckets: props.sizeBuckets ?? defaultSizeBuckets,
     intermediateRetentionDays: props.intermediateRetentionDays ?? 180,
@@ -301,12 +346,7 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
     reservedConcurrentExecutions: props.reservedConcurrentExecutions,
   };
 
-  if (settings.assetsPathPrefix === "") {
-    throw new Error("ImageOptimizer: assetsPathPrefix must not be empty");
-  }
-  if (settings.assetsPathPrefix.includes("*") || settings.assetsPathPrefix.includes("?")) {
-    throw new Error("ImageOptimizer: assetsPathPrefix must not contain wildcards");
-  }
+  assertPrefixes(settings.prefixes);
   if (settings.cacheTtl.toSeconds() < 1) {
     throw new Error("ImageOptimizer: cacheTtl must be at least one second");
   }
@@ -333,6 +373,52 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
   }
   assertSizeBuckets(settings.sizeBuckets);
   return settings;
+}
+
+function resolvePrefixes(props: ImageOptimizerProps): ReadonlyArray<ImageOptimizerPrefix> {
+  if (props.prefixes != null && props.assetsPathPrefix != null) {
+    throw new Error("ImageOptimizer: pass either prefixes or assetsPathPrefix, not both");
+  }
+  const prefixes = props.prefixes ?? [{ pathPrefix: props.assetsPathPrefix ?? "assets" }];
+  return prefixes.map((prefix) => ({
+    ...prefix,
+    pathPrefix: prefix.pathPrefix.replace(/^\/+/, "").replace(/\/+$/, ""),
+  }));
+}
+
+function assertPrefixes(prefixes: ReadonlyArray<ImageOptimizerPrefix>): void {
+  if (prefixes.length === 0) {
+    throw new Error("ImageOptimizer: prefixes must not be empty");
+  }
+  for (const prefix of prefixes) {
+    if (prefix.pathPrefix === "") {
+      throw new Error("ImageOptimizer: pathPrefix must not be empty");
+    }
+    if (prefix.pathPrefix.includes("*") || prefix.pathPrefix.includes("?")) {
+      throw new Error("ImageOptimizer: pathPrefix must not contain wildcards");
+    }
+    if (prefix.pathPrefix.includes(",")) {
+      throw new Error("ImageOptimizer: pathPrefix must not contain commas");
+    }
+    if (prefix.trustedKeyGroups?.length === 0) {
+      throw new Error(
+        `ImageOptimizer: trustedKeyGroups of prefix "${prefix.pathPrefix}" must not be empty`,
+      );
+    }
+  }
+  prefixes.forEach((prefix, index) => {
+    for (const other of prefixes.slice(index + 1)) {
+      if (isSameOrNested(prefix.pathPrefix, other.pathPrefix)) {
+        throw new Error(
+          `ImageOptimizer: prefixes "${prefix.pathPrefix}" and "${other.pathPrefix}" are equal or overlap`,
+        );
+      }
+    }
+  });
+}
+
+function isSameOrNested(first: string, second: string): boolean {
+  return first === second || first.startsWith(`${second}/`) || second.startsWith(`${first}/`);
 }
 
 interface PositiveIntegerProps {

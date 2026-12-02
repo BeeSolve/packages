@@ -10,6 +10,7 @@ import { AuthWithEmailStack } from "./authWithEmail/stack.ts";
 import { AuthWithPasskeysStack } from "./authWithPasskeys/stack.ts";
 import { DmarcReportsStack } from "./dmarcReports/stack.ts";
 import { EmailVerifyStack } from "./emailVerify/stack.ts";
+import { FileStorageStack } from "./fileStorage/stack.ts";
 import { ImageOptimizerStack } from "./imageOptimizer/stack.ts";
 import { RealtimeStack } from "./realtime/stack.ts";
 
@@ -63,6 +64,10 @@ new AnalyticsStack(app, "SamplesAnalytics", {
 });
 
 new ImageOptimizerStack(app, "SamplesImageOptimizer", {
+  env: { account, region },
+});
+
+new FileStorageStack(app, "SamplesFileStorage", {
   env: { account, region },
 });
 

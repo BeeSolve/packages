@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { LambdaKeepActive } from "@beesolve/lambda-keep-active";
 import { App, Duration, Stack } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { Distribution, PriceClass } from "aws-cdk-lib/aws-cloudfront";
+import {
+  Distribution,
+  KeyGroup,
+  PriceClass,
+  PublicKey,
+  ResponseHeadersPolicy,
+} from "aws-cdk-lib/aws-cloudfront";
 import { S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import { Bucket } from "aws-cdk-lib/aws-s3";
 
@@ -153,7 +159,7 @@ describe("ImageOptimizer", () => {
       Timeout: 30,
       Environment: {
         Variables: Match.objectLike({
-          ASSETS_PREFIX: "assets",
+          ASSETS_PREFIXES: "assets",
           CACHE_TTL_SECONDS: "31536000",
           SIZE_BUCKETS: "500,1000,1500,2000,2500,3000",
           MAX_SOURCE_BYTES: "52428800",
@@ -243,7 +249,7 @@ describe("ImageOptimizer options", () => {
       Timeout: 10,
       Environment: {
         Variables: Match.objectLike({
-          ASSETS_PREFIX: "img",
+          ASSETS_PREFIXES: "img",
           CACHE_TTL_SECONDS: "604800",
           SIZE_BUCKETS: "400,800",
         }),
@@ -296,6 +302,104 @@ describe("ImageOptimizer options", () => {
     expect(Object.keys(resources)).toHaveLength(1);
     const behaviors = Object.values(resources)[0]?.Properties.DistributionConfig.CacheBehaviors;
     expect(behaviors).toHaveLength(11);
+  });
+});
+
+describe("ImageOptimizer prefixes", () => {
+  interface Behavior {
+    PathPattern: string;
+    TrustedKeyGroups?: Array<unknown>;
+    ResponseHeadersPolicyId?: unknown;
+  }
+
+  function createRestricted(): Template {
+    const { stack, bucket, distribution } = createFixture();
+    const keyGroup = new KeyGroup(stack, "KeyGroup", {
+      items: [
+        new PublicKey(stack, "PublicKey", {
+          encodedKey: "-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----",
+        }),
+      ],
+    });
+    const responseHeadersPolicy = new ResponseHeadersPolicy(stack, "Headers", {
+      securityHeadersBehavior: { contentTypeOptions: { override: true } },
+    });
+    new ImageOptimizer(stack, "Images", {
+      bucket,
+      distribution,
+      prefixes: [
+        { pathPrefix: "public" },
+        { pathPrefix: "/private/", trustedKeyGroups: [keyGroup], responseHeadersPolicy },
+      ],
+    });
+    return Template.fromStack(stack);
+  }
+
+  function behaviorsOf(target: Template): Array<Behavior> {
+    const distribution = Object.values(target.findResources("AWS::CloudFront::Distribution"))[0];
+    return distribution?.Properties.DistributionConfig.CacheBehaviors;
+  }
+
+  it("creates the behaviors of every prefix with the restriction only on the restricted one", () => {
+    const behaviors = behaviorsOf(createRestricted());
+
+    expect(behaviors).toHaveLength(22);
+    const publicBehaviors = behaviors.filter((behavior) =>
+      behavior.PathPattern.startsWith("/public/"),
+    );
+    const privateBehaviors = behaviors.filter((behavior) =>
+      behavior.PathPattern.startsWith("/private/"),
+    );
+    expect(publicBehaviors.map((behavior) => behavior.PathPattern).at(-1)).toBe("/public/*");
+    expect(privateBehaviors.map((behavior) => behavior.PathPattern).at(-1)).toBe("/private/*");
+    expect(publicBehaviors).toHaveLength(11);
+    expect(privateBehaviors).toHaveLength(11);
+    for (const behavior of publicBehaviors) {
+      expect(behavior.TrustedKeyGroups).toBeUndefined();
+      expect(behavior.ResponseHeadersPolicyId).toBeUndefined();
+    }
+    for (const behavior of privateBehaviors) {
+      expect(behavior.TrustedKeyGroups).toHaveLength(1);
+      expect(behavior.ResponseHeadersPolicyId).toBeDefined();
+    }
+  });
+
+  it("passes all prefixes to the function", () => {
+    createRestricted().hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: Match.objectLike({ ASSETS_PREFIXES: "public,private" }) },
+    });
+  });
+
+  it("keeps assetsPathPrefix as the shorthand for one unrestricted prefix", () => {
+    const behaviors = behaviorsOf(create({ assetsPathPrefix: "img" }).template);
+
+    expect(behaviors).toHaveLength(11);
+    expect(behaviors.every((behavior) => behavior.TrustedKeyGroups == null)).toBe(true);
+  });
+
+  it("rejects both prefixes and assetsPathPrefix", () => {
+    throws({ assetsPathPrefix: "assets", prefixes: [{ pathPrefix: "public" }] });
+  });
+
+  it("rejects duplicate and overlapping prefixes", () => {
+    throws({ prefixes: [{ pathPrefix: "a" }, { pathPrefix: "/a/" }] });
+    throws({ prefixes: [{ pathPrefix: "a" }, { pathPrefix: "a/b" }] });
+    throws({ prefixes: [{ pathPrefix: "a/b" }, { pathPrefix: "a" }] });
+  });
+
+  it("allows prefixes that only share a string prefix", () => {
+    const behaviors = behaviorsOf(
+      create({ prefixes: [{ pathPrefix: "a" }, { pathPrefix: "ab" }] }).template,
+    );
+
+    expect(behaviors).toHaveLength(22);
+  });
+
+  it("rejects empty prefix lists, empty prefixes and wildcards", () => {
+    throws({ prefixes: [] });
+    throws({ prefixes: [{ pathPrefix: "" }] });
+    throws({ prefixes: [{ pathPrefix: "a/*" }] });
+    throws({ prefixes: [{ pathPrefix: "a,b" }] });
   });
 });
 
