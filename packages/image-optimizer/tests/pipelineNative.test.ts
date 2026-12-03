@@ -7,7 +7,7 @@ import type { PipelineConfig } from "../src/pipeline";
 import { createAnimatedWebp, createGif, createSolidGif } from "./animations";
 import { createFakeSource, createFakeStore } from "./fakes";
 import type { FakeFile } from "./fakes";
-import { createPixelPng, createRgbaPng, decodePng, rgbaAt } from "./fixtures";
+import { createImage, createPixelPng, createRgbaPng, decodePng, rgbaAt } from "./fixtures";
 import { native } from "./nativeFixture";
 
 beforeAll(() => {
@@ -375,6 +375,464 @@ describe("crop, pad and background", () => {
     it("still resizes and ignores the background of an image it cannot flatten", async () => {
       const response = await stillRun("w=2&bg=00ff00&fm=png", false);
       expect(response.status).toBe(200);
+    });
+  });
+});
+
+describe("rect", () => {
+  const quadrants = createPixelPng({
+    width: 4,
+    height: 4,
+    pixel: ({ x, y }) => {
+      if (y < 2) return x < 2 ? [255, 0, 0] : [0, 255, 0];
+      return x < 2 ? [0, 0, 255] : [255, 255, 0];
+    },
+  });
+
+  async function rectRun(query: string, withNative = true) {
+    return run({
+      bytes: quadrants,
+      contentType: "image/png",
+      query: `${query}&fm=png`,
+      withNative,
+    });
+  }
+
+  it("answers 501 without the native module", async () => {
+    const response = await rectRun("rect=0,0,2,2", false);
+    expect(response.status).toBe(501);
+  });
+
+  it("answers 400 when no pixels remain, before the native module is needed", async () => {
+    for (const query of ["rect=4,0,2,2", "rect=0,4,2,2", "rect=9,9,1,1"]) {
+      const withNative = await rectRun(query);
+      expect(withNative.status).toBe(400);
+      expect(await withNative.text()).toContain("4x4");
+      expect((await rectRun(query, false)).status).toBe(400);
+    }
+  });
+
+  describe.skipIf(native == null)("with the native module and fractions", () => {
+    it("cuts a fraction region equal to the same pixel region", async () => {
+      const fraction = await pixelsOf(await rectRun("rect=0.5,0.5,0.5,0.5"));
+      const pixel = await pixelsOf(await rectRun("rect=2,2,2,2"));
+      expect(fraction).toEqual(pixel);
+      expect(rgbaAt({ pixels: fraction, x: 1, y: 1 })).toEqual([255, 255, 0, 255]);
+    });
+
+    it("places the region with the position keywords", async () => {
+      const corners: Array<[string, Array<number>]> = [
+        ["rect=left,top,2,2", [255, 0, 0, 255]],
+        ["rect=right,top,2,2", [0, 255, 0, 255]],
+        ["rect=left,bottom,2,2", [0, 0, 255, 255]],
+        ["rect=right,bottom,2,2", [255, 255, 0, 255]],
+      ];
+      for (const [query, color] of corners) {
+        const pixels = await pixelsOf(await rectRun(query));
+        expect([pixels.width, pixels.height]).toEqual([2, 2]);
+        expect(rgbaAt({ pixels, x: 0, y: 0 })).toEqual(color);
+      }
+      const centered = await pixelsOf(await rectRun("rect=center,middle,2,2"));
+      expect(centered).toEqual(await pixelsOf(await rectRun("rect=1,1,2,2")));
+      const strip = await pixelsOf(await rectRun("rect=center,top,0.5,full"));
+      expect([strip.width, strip.height]).toEqual([2, 4]);
+      expect(rgbaAt({ pixels: strip, x: 0, y: 0 })).toEqual([255, 0, 0, 255]);
+      expect(rgbaAt({ pixels: strip, x: 1, y: 3 })).toEqual([255, 255, 0, 255]);
+    });
+
+    it("uses full for the rest of the image", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=0.25,0,full,0.5"));
+      expect([pixels.width, pixels.height]).toEqual([3, 2]);
+      expect(rgbaAt({ pixels, x: 0, y: 0 })).toEqual([255, 0, 0, 255]);
+      expect(rgbaAt({ pixels, x: 2, y: 1 })).toEqual([0, 255, 0, 255]);
+    });
+
+    it("mixes pixels and fractions and cuts fractions that overflow", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=2,0.5,3.0,3.0"));
+      expect([pixels.width, pixels.height]).toEqual([2, 2]);
+      expect(rgbaAt({ pixels, x: 0, y: 0 })).toEqual([255, 255, 0, 255]);
+    });
+
+    it("answers 400 for an empty fraction region", async () => {
+      for (const query of ["rect=1.0,0,0.5,0.5", "rect=0,0,0.01,0.5"]) {
+        expect((await rectRun(query)).status).toBe(400);
+      }
+    });
+
+    it("works with rot", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=0.0,0.0,0.5,1.0&rot=90"));
+      expect([pixels.width, pixels.height]).toEqual([4, 2]);
+    });
+  });
+
+  describe.skipIf(native == null)("with the native module", () => {
+    it("cuts a region that is inside the image", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=2,0,2,2"));
+      expect([pixels.width, pixels.height]).toEqual([2, 2]);
+      expect(rgbaAt({ pixels, x: 0, y: 0 })).toEqual([0, 255, 0, 255]);
+      expect(rgbaAt({ pixels, x: 1, y: 1 })).toEqual([0, 255, 0, 255]);
+    });
+
+    it("cuts w and h to what remains", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=2,2,10,10"));
+      expect([pixels.width, pixels.height]).toEqual([2, 2]);
+      expect(rgbaAt({ pixels, x: 0, y: 0 })).toEqual([255, 255, 0, 255]);
+    });
+
+    it("keeps a one pixel region at the last row and column", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=3,3,5,5"));
+      expect([pixels.width, pixels.height]).toEqual([1, 1]);
+      expect(rgbaAt({ pixels, x: 0, y: 0 })).toEqual([255, 255, 0, 255]);
+    });
+
+    it("cuts only the overflowing axis", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=0,0,10,2"));
+      expect([pixels.width, pixels.height]).toEqual([4, 2]);
+    });
+
+    it("works on the region when combined with fit=crop", async () => {
+      const left = await pixelsOf(await rectRun("rect=0,0,4,2&fit=crop&w=2&h=2&crop=left"));
+      expect([left.width, left.height]).toEqual([2, 2]);
+      expect(rgbaAt({ pixels: left, x: 0, y: 0 })).toEqual([255, 0, 0, 255]);
+      const right = await pixelsOf(await rectRun("rect=0,0,4,2&fit=crop&w=2&h=2&crop=right"));
+      expect(rgbaAt({ pixels: right, x: 0, y: 0 })).toEqual([0, 255, 0, 255]);
+    });
+
+    it("rotates the region", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=0,0,4,2&rot=90"));
+      expect([pixels.width, pixels.height]).toEqual([2, 4]);
+      expect(rgbaAt({ pixels, x: 1, y: 0 })).toEqual([255, 0, 0, 255]);
+      expect(rgbaAt({ pixels, x: 1, y: 3 })).toEqual([0, 255, 0, 255]);
+    });
+
+    it("flips the region", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=0,0,4,2&flip=h"));
+      expect(rgbaAt({ pixels, x: 0, y: 0 })).toEqual([0, 255, 0, 255]);
+      expect(rgbaAt({ pixels, x: 3, y: 0 })).toEqual([255, 0, 0, 255]);
+    });
+
+    it("multiplies the output box by dpr", async () => {
+      const pixels = await pixelsOf(await rectRun("rect=0,0,2,2&w=2&dpr=2"));
+      expect([pixels.width, pixels.height]).toEqual([4, 4]);
+      expect(rgbaAt({ pixels, x: 3, y: 3 })).toEqual([255, 0, 0, 255]);
+    });
+
+    it("returns a placeholder for a region", async () => {
+      const response = await run({
+        bytes: quadrants,
+        contentType: "image/png",
+        query: "rect=0,0,2,2&placeholder=1",
+      });
+      expect(response.headers.get("X-Image-Optimizer")).toBe("placeholder");
+    });
+
+    it("skips size buckets and cuts from the original", async () => {
+      const bytes = await createImage({ width: 1800, height: 1200, format: "jpeg" });
+      const fake = createFakeSource({
+        photo: { bytes, contentType: "image/jpeg", etag: '"etag-1"' },
+      });
+      const fakeStore = createFakeStore();
+      const response = await processImage({
+        source: fake.source,
+        store: fakeStore.store,
+        key: "photo",
+        params: parseParams("rect=0,0,900,600&w=250"),
+        accept: undefined,
+        config,
+        native,
+      });
+      expect(response.status).toBe(200);
+      const metadata = await new Bun.Image(new Uint8Array(await response.arrayBuffer())).metadata();
+      expect([metadata.width, metadata.height]).toEqual([250, 167]);
+      expect(fakeStore.stats.get).toBe(0);
+      expect(fakeStore.stats.put).toBe(0);
+    });
+
+    it("answers 400 for animated images", async () => {
+      const response = await run({
+        bytes: threeFrameGif(),
+        contentType: "image/gif",
+        query: "rect=0,0,4,4",
+      });
+      expect(response.status).toBe(400);
+    });
+  });
+});
+
+describe("focal point", () => {
+  const wide = createPixelPng({
+    width: 8,
+    height: 4,
+    pixel: ({ x, y }) => [x * 32, y * 60, 0],
+  });
+  const tall = createPixelPng({
+    width: 4,
+    height: 8,
+    pixel: ({ x, y }) => [x * 60, y * 32, 0],
+  });
+
+  async function focalRun(props: { bytes: Uint8Array; query: string; withNative?: boolean }) {
+    return run({
+      bytes: props.bytes,
+      contentType: "image/png",
+      query: `${props.query}&fm=png`,
+      withNative: props.withNative,
+    });
+  }
+
+  async function redAtLeft(query: string): Promise<number> {
+    const pixels = await pixelsOf(await focalRun({ bytes: wide, query }));
+    expect([pixels.width, pixels.height]).toEqual([4, 4]);
+    return rgbaAt({ pixels, x: 0, y: 0 })[0] ?? -1;
+  }
+
+  async function greenAtTop(query: string): Promise<number> {
+    const pixels = await pixelsOf(await focalRun({ bytes: tall, query }));
+    expect([pixels.width, pixels.height]).toEqual([4, 4]);
+    return rgbaAt({ pixels, x: 0, y: 0 })[1] ?? -1;
+  }
+
+  const focal = "fit=crop&w=4&h=4&crop=focalpoint";
+
+  it("answers 501 without the native module", async () => {
+    const response = await focalRun({
+      bytes: wide,
+      query: `${focal}&fp-x=0.2`,
+      withNative: false,
+    });
+    expect(response.status).toBe(501);
+  });
+
+  describe.skipIf(native == null)("with the native module", () => {
+    it("anchors at the left and right corner and the centre", async () => {
+      expect(await redAtLeft(`${focal}&fp-x=0`)).toBe(0);
+      expect(await redAtLeft(`${focal}&fp-x=1`)).toBe(128);
+      expect(await redAtLeft(`${focal}&fp-x=0.5`)).toBe(64);
+      expect(await redAtLeft(focal)).toBe(64);
+    });
+
+    it("anchors on the vertical axis", async () => {
+      expect(await greenAtTop(`${focal}&fp-y=0`)).toBe(0);
+      expect(await greenAtTop(`${focal}&fp-y=1`)).toBe(128);
+      expect(await greenAtTop(`${focal}&fp-y=0.5`)).toBe(64);
+    });
+
+    it("centres the window on an inner point", async () => {
+      expect(await redAtLeft(`${focal}&fp-x=0.625`)).toBe(96);
+      expect(await redAtLeft(`${focal}&fp-x=0.375`)).toBe(32);
+    });
+
+    it("clamps the window at the image edges", async () => {
+      expect(await redAtLeft(`${focal}&fp-x=0.05`)).toBe(0);
+      expect(await redAtLeft(`${focal}&fp-x=0.95`)).toBe(128);
+      expect(await greenAtTop(`${focal}&fp-y=0.97`)).toBe(128);
+    });
+
+    it("matches the centre crop when no point is given", async () => {
+      const centre = await focalRun({ bytes: wide, query: "fit=crop&w=4&h=4" });
+      const point = await focalRun({ bytes: wide, query: focal });
+      expect(new Uint8Array(await point.arrayBuffer())).toEqual(
+        new Uint8Array(await centre.arrayBuffer()),
+      );
+    });
+
+    it("zooms into the part around the point", async () => {
+      const response = await focalRun({
+        bytes: wide,
+        query: `${focal}&fp-x=0.25&fp-y=0.5&fp-z=2`,
+      });
+      const pixels = await pixelsOf(response);
+      expect([pixels.width, pixels.height]).toEqual([4, 4]);
+      const red = (x: number): number => rgbaAt({ pixels, x, y: 0 })[0] ?? -1;
+      expect(red(0)).toBeGreaterThan(20);
+      expect(red(0)).toBeLessThan(56);
+      expect(red(3)).toBeGreaterThan(64);
+      expect(red(3)).toBeLessThan(112);
+      const far = await pixelsOf(
+        await focalRun({ bytes: wide, query: `${focal}&fp-x=1&fp-y=1&fp-z=2` }),
+      );
+      expect(rgbaAt({ pixels: far, x: 3, y: 3 })[0]).toBeGreaterThan(200);
+    });
+
+    it("answers 400 when the zoomed image would exceed the pixel limit", async () => {
+      const response = await run({
+        bytes: wide,
+        contentType: "image/png",
+        query: `${focal}&fp-z=50&fm=png`,
+        settings: { maxPixels: 1000 },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain("fp-z");
+    });
+
+    it("cuts every frame of an animation", async () => {
+      const response = await run({
+        bytes: threeFrameGif(),
+        contentType: "image/gif",
+        query: `${focal}&fp-x=0&fp-z=1.5`,
+      });
+      expect(response.status).toBe(200);
+      const info = native?.inspect(new Uint8Array(await response.arrayBuffer()));
+      expect(info).toMatchObject({ width: 4, height: 4, frames: 3 });
+    });
+
+    it("keeps working with rot and rect", async () => {
+      const rotated = await pixelsOf(
+        await focalRun({ bytes: wide, query: "fit=crop&w=4&h=4&crop=focalpoint&fp-x=0&rot=90" }),
+      );
+      expect([rotated.width, rotated.height]).toEqual([4, 4]);
+      const region = await pixelsOf(
+        await focalRun({ bytes: wide, query: `rect=4,0,4,4&${focal}&fp-x=0` }),
+      );
+      expect(rgbaAt({ pixels: region, x: 0, y: 0 })[0]).toBe(128);
+    });
+
+    it("selects a bucket that keeps enough pixels for the zoom", async () => {
+      const bytes = await createImage({ width: 1800, height: 1200, format: "png" });
+      async function bucketsFor(query: string): Promise<Array<string>> {
+        const fakeStore = createFakeStore();
+        const response = await processImage({
+          source: createFakeSource({
+            photo: { bytes, contentType: "image/png", etag: '"etag-1"' },
+          }).source,
+          store: fakeStore.store,
+          key: "photo",
+          params: parseParams(query),
+          accept: undefined,
+          config,
+          native,
+        });
+        expect(response.status).toBe(200);
+        return Object.keys(fakeStore.items);
+      }
+
+      expect(await bucketsFor("fit=crop&w=250&h=250")).toEqual(["v1/photo/etag-1/500"]);
+      expect(await bucketsFor(`${focal.replace("w=4&h=4", "w=250&h=250")}&fp-z=1.2`)).toEqual([
+        "v1/photo/etag-1/500",
+      ]);
+      expect(await bucketsFor(`${focal.replace("w=4&h=4", "w=250&h=250")}&fp-z=2`)).toEqual([
+        "v1/photo/etag-1/1000",
+      ]);
+      expect(await bucketsFor(`${focal.replace("w=4&h=4", "w=250&h=250")}&fp-z=3`)).toEqual([]);
+    });
+  });
+});
+
+describe("crop=entropy", () => {
+  const flat = [200, 0, 0] as const;
+
+  interface DetailProps {
+    width: number;
+    height: number;
+    detail: { x: number; y: number; width: number; height: number };
+  }
+
+  function withDetail(props: DetailProps): Uint8Array {
+    return createPixelPng({
+      width: props.width,
+      height: props.height,
+      pixel: ({ x, y }) => {
+        const { detail } = props;
+        const inside =
+          x >= detail.x &&
+          x < detail.x + detail.width &&
+          y >= detail.y &&
+          y < detail.y + detail.height;
+        if (!inside) return [flat[0], flat[1], flat[2]];
+        return (Math.floor(x / 2) + Math.floor(y / 2)) % 2 === 0 ? [0, 0, 0] : [255, 255, 255];
+      },
+    });
+  }
+
+  async function entropyRun(props: { bytes: Uint8Array; query?: string; withNative?: boolean }) {
+    return run({
+      bytes: props.bytes,
+      contentType: "image/png",
+      query: props.query ?? "fit=crop&w=40&h=40&crop=entropy&fm=png",
+      withNative: props.withNative,
+    });
+  }
+
+  function isFlat(pixel: ReadonlyArray<number>): boolean {
+    return pixel[0] === flat[0] && pixel[1] === flat[1] && pixel[2] === flat[2];
+  }
+
+  it("answers 501 without the native module", async () => {
+    const bytes = withDetail({
+      width: 80,
+      height: 40,
+      detail: { x: 60, y: 0, width: 20, height: 40 },
+    });
+    expect((await entropyRun({ bytes, withNative: false })).status).toBe(501);
+  });
+
+  describe.skipIf(native == null)("with the native module", () => {
+    const cases = [
+      { name: "right", width: 80, height: 40, detail: { x: 60, y: 0, width: 20, height: 40 } },
+      { name: "left", width: 80, height: 40, detail: { x: 0, y: 0, width: 20, height: 40 } },
+      { name: "bottom", width: 40, height: 80, detail: { x: 0, y: 60, width: 40, height: 20 } },
+      { name: "top", width: 40, height: 80, detail: { x: 0, y: 0, width: 40, height: 20 } },
+    ] as const;
+
+    for (const { name, ...image } of cases) {
+      it(`keeps the window over detail at the ${name}`, async () => {
+        const response = await entropyRun({ bytes: withDetail(image) });
+        const pixels = await pixelsOf(response);
+        expect([pixels.width, pixels.height]).toEqual([40, 40]);
+        const corners = [
+          rgbaAt({ pixels, x: 0, y: 0 }),
+          rgbaAt({ pixels, x: 39, y: 0 }),
+          rgbaAt({ pixels, x: 0, y: 39 }),
+          rgbaAt({ pixels, x: 39, y: 39 }),
+        ];
+        const detailCorners = corners.filter((corner) => !isFlat(corner)).length;
+        expect(detailCorners).toBe(2);
+        const nearDetail =
+          name === "right"
+            ? [corners[1], corners[3]]
+            : name === "left"
+              ? [corners[0], corners[2]]
+              : name === "bottom"
+                ? [corners[2], corners[3]]
+                : [corners[0], corners[1]];
+        expect(nearDetail.every((corner) => corner != null && !isFlat(corner))).toBe(true);
+      });
+    }
+
+    it("is deterministic", async () => {
+      const bytes = withDetail(cases[0]);
+      const first = new Uint8Array(await (await entropyRun({ bytes })).arrayBuffer());
+      const second = new Uint8Array(await (await entropyRun({ bytes })).arrayBuffer());
+      expect(second).toEqual(first);
+    });
+
+    it("answers 400 for animated images", async () => {
+      const response = await run({
+        bytes: threeFrameGif(),
+        contentType: "image/gif",
+        query: "fit=crop&w=4&h=4&crop=entropy",
+      });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain("entropy");
+    });
+
+    it("works with rot and rect", async () => {
+      const bytes = withDetail({
+        width: 80,
+        height: 40,
+        detail: { x: 60, y: 0, width: 20, height: 40 },
+      });
+      const rotated = await pixelsOf(
+        await entropyRun({ bytes, query: "fit=crop&w=40&h=40&crop=entropy&rot=90&fm=png" }),
+      );
+      expect([rotated.width, rotated.height]).toEqual([40, 40]);
+      const region = await pixelsOf(
+        await entropyRun({
+          bytes,
+          query: "rect=40,0,40,40&fit=crop&w=20&h=20&crop=entropy&fm=png",
+        }),
+      );
+      expect([region.width, region.height]).toEqual([20, 20]);
     });
   });
 });

@@ -32,6 +32,7 @@ pub struct Steps {
     pub flip: Option<String>,
     pub resize: Option<(u32, u32)>,
     pub crop: Option<Rect>,
+    pub entropy: bool,
     pub pad: Option<Pad>,
     pub background: Option<u32>,
 }
@@ -111,7 +112,8 @@ pub fn apply(steps: &Steps, source: &[u8], width: u32, height: u32) -> Result<Pi
         }
     }
     if let Some(crop) = &steps.crop {
-        current = crop_pixels(&current, crop);
+        let placed = if steps.entropy { entropy_crop(&current, crop) } else { crop.clone() };
+        current = crop_pixels(&current, &placed);
     }
     let background = steps.background.map(|value| value.to_be_bytes());
     if let Some(pad) = &steps.pad {
@@ -237,6 +239,121 @@ fn over(source: [u8; 4], destination: [u8; 4]) -> [u8; 4] {
     out
 }
 
+const ENTROPY_GRID: usize = 16;
+const ENTROPY_MAX_SAMPLES: u64 = 1_000_000;
+
+/// Detail centre of the image as fractions of its width and height. The image is split into a
+/// grid, each cell is scored by its mean luma gradient (edge density), and the result is the
+/// centroid of the cell centres weighted by the squared score. A flat image gives (0.5, 0.5).
+pub fn entropy_focal_point(rgba: &[u8], width: u32, height: u32) -> (f64, f64) {
+    let (width, height) = (width as usize, height as usize);
+    let cells_x = ENTROPY_GRID.min(width);
+    let cells_y = ENTROPY_GRID.min(height);
+    let step = (((width * height) as f64 / ENTROPY_MAX_SAMPLES as f64).sqrt().ceil() as usize).max(1);
+    let luma = |x: usize, y: usize| {
+        let at = (y * width + x) * 4;
+        77 * rgba[at] as i32 + 150 * rgba[at + 1] as i32 + 29 * rgba[at + 2] as i32
+    };
+    let mut sums = vec![0u64; cells_x * cells_y];
+    let mut counts = vec![0u64; cells_x * cells_y];
+    for y in (0..height).step_by(step) {
+        let cell_row = y * cells_y / height * cells_x;
+        for x in (0..width).step_by(step) {
+            let here = luma(x, y);
+            let right = if x + step < width { luma(x + step, y) } else { here };
+            let below = if y + step < height { luma(x, y + step) } else { here };
+            let cell = cell_row + x * cells_x / width;
+            sums[cell] += ((here - right).abs() + (here - below).abs()) as u64;
+            counts[cell] += 1;
+        }
+    }
+    let (mut total, mut weighted_x, mut weighted_y) = (0.0, 0.0, 0.0);
+    for cell in 0..sums.len() {
+        if counts[cell] == 0 {
+            continue;
+        }
+        let score = sums[cell] as f64 / counts[cell] as f64;
+        let weight = score * score;
+        total += weight;
+        weighted_x += weight * ((cell % cells_x) as f64 + 0.5) / cells_x as f64;
+        weighted_y += weight * ((cell / cells_x) as f64 + 0.5) / cells_y as f64;
+    }
+    if total == 0.0 {
+        return (0.5, 0.5);
+    }
+    (weighted_x / total, weighted_y / total)
+}
+
+fn entropy_crop(source: &Pixels, window: &Rect) -> Rect {
+    let (point_x, point_y) = entropy_focal_point(&source.rgba, source.width, source.height);
+    Rect {
+        x: window_offset(point_x, source.width, window.width),
+        y: window_offset(point_y, source.height, window.height),
+        width: window.width,
+        height: window.height,
+    }
+}
+
+fn window_offset(point: f64, size: u32, window: u32) -> u32 {
+    let free = size.saturating_sub(window) as f64;
+    (point * size as f64 - window as f64 / 2.0).clamp(0.0, free).round() as u32
+}
+
 pub fn is_opaque(rgba: &[u8]) -> bool {
     rgba.chunks_exact(4).all(|pixel| pixel[3] == 255)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image_with_detail(width: u32, height: u32, detail: Rect) -> Vec<u8> {
+        let mut rgba = vec![128u8; (width * height * 4) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let at = ((y * width + x) * 4) as usize;
+                rgba[at + 3] = 255;
+                let inside = x >= detail.x
+                    && x < detail.x + detail.width
+                    && y >= detail.y
+                    && y < detail.y + detail.height;
+                if inside && (x + y) % 2 == 0 {
+                    rgba[at..at + 3].copy_from_slice(&[0, 0, 0]);
+                }
+            }
+        }
+        rgba
+    }
+
+    #[test]
+    fn flat_image_has_its_point_in_the_centre() {
+        let rgba = image_with_detail(64, 48, Rect { x: 0, y: 0, width: 0, height: 0 });
+        assert_eq!(entropy_focal_point(&rgba, 64, 48), (0.5, 0.5));
+    }
+
+    #[test]
+    fn detail_in_a_corner_pulls_the_point_there() {
+        for (corner_x, corner_y) in [(0, 0), (160, 0), (0, 90), (160, 90)] {
+            let detail = Rect { x: corner_x, y: corner_y, width: 40, height: 30 };
+            let rgba = image_with_detail(200, 120, detail);
+            let (x, y) = entropy_focal_point(&rgba, 200, 120);
+            assert_eq!(x < 0.5, corner_x == 0, "x was {x}");
+            assert_eq!(y < 0.5, corner_y == 0, "y was {y}");
+        }
+    }
+
+    #[test]
+    fn tiny_images_do_not_panic() {
+        assert_eq!(entropy_focal_point(&[0, 0, 0, 255], 1, 1), (0.5, 0.5));
+        let rgba = vec![200u8; 3 * 1 * 4];
+        entropy_focal_point(&rgba, 3, 1);
+    }
+
+    #[test]
+    fn window_follows_the_point_and_stays_inside() {
+        assert_eq!(window_offset(0.0, 100, 40), 0);
+        assert_eq!(window_offset(1.0, 100, 40), 60);
+        assert_eq!(window_offset(0.5, 100, 40), 30);
+        assert_eq!(window_offset(0.5, 100, 100), 0);
+    }
 }

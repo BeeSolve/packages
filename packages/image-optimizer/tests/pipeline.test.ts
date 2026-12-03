@@ -465,10 +465,100 @@ describe("size buckets", () => {
   });
 });
 
+describe("original", () => {
+  it("streams the stored bytes with the stored content type and cache headers", async () => {
+    const bytes = await createImage({ width: 200, height: 100, format: "jpeg" });
+    const { response, fake } = await run({
+      files: { photo: file({ bytes, contentType: "image/jpeg" }) },
+      query: "original=1",
+      accept: "image/webp",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("X-Image-Optimizer")).toBe("original");
+    expect(response.headers.get("Vary")).toBeNull();
+    expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(true);
+    expect(fake.stats.readRange).toBe(0);
+    expect(fake.stats.read).toBe(0);
+    expect(fake.stats.stream).toBe(1);
+  });
+
+  it("returns bytes that are not smaller or not an image unchanged", async () => {
+    const gif = await run({
+      files: { photo: file({ bytes: gifBytes, contentType: "image/png" }) },
+      query: "original=1",
+    });
+    expect(gif.response.headers.get("Content-Type")).toBe("image/png");
+    expect(Buffer.from(await gif.response.arrayBuffer()).equals(gifBytes)).toBe(true);
+
+    const text = new TextEncoder().encode("not an image");
+    const other = await run({
+      files: { photo: file({ bytes: text, contentType: "application/pdf" }) },
+      query: "original=1",
+    });
+    expect(other.response.status).toBe(200);
+    expect(other.response.headers.get("Content-Type")).toBe("application/pdf");
+    expect(Buffer.from(await other.response.arrayBuffer()).equals(text)).toBe(true);
+  });
+
+  it("serves a file above maxSourceBytes without reading it into memory", async () => {
+    const bytes = new Uint8Array(25 * 1024 * 1024);
+    const { response, fake } = await run({
+      files: { photo: file({ bytes, contentType: "video/mp4" }) },
+      query: "original=1",
+      settings: { maxSourceBytes: 1_000 },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("video/mp4");
+    expect((await response.arrayBuffer()).byteLength).toBe(bytes.length);
+    expect(fake.stats.rangeBytes).toBe(0);
+    expect(fake.stats.read).toBe(0);
+  });
+
+  it("does not store an intermediate", async () => {
+    const bytes = await createImage({ width: 3000, height: 1500, format: "jpeg" });
+    const { fakeStore } = await run({
+      files: { photo: file({ bytes, contentType: "image/jpeg" }) },
+      query: "original=1",
+    });
+
+    expect(Object.keys(fakeStore.items)).toEqual([]);
+  });
+
+  it("returns 404 for a missing key without the outcome header", async () => {
+    const { response } = await run({ files: {}, query: "original=1" });
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("X-Image-Optimizer")).toBeNull();
+  });
+
+  it("answers 400 when combined with another parameter", () => {
+    expect(() => parseParams("original=1&w=100")).toThrow(
+      'Parameter "original" can not be combined with other parameters, remove w',
+    );
+    expect(() => parseParams("original=1&placeholder=1")).toThrow("remove placeholder");
+  });
+
+  it("differs from an empty mutation list, which re-encodes when smaller", async () => {
+    const bytes = await createImage({ width: 400, height: 400, format: "png" });
+    const reencoded = await run({
+      files: { photo: file({ bytes, contentType: "image/png" }) },
+      accept: "image/webp",
+    });
+    expect(reencoded.response.headers.get("Content-Type")).toBe("image/webp");
+    expect(reencoded.response.headers.get("X-Image-Optimizer")).toBe("optimized");
+  });
+});
+
 describe("outcomeHeader", () => {
   it("builds the header values", () => {
     expect(outcomeHeader({ kind: "optimized" })).toBe("optimized");
     expect(outcomeHeader({ kind: "placeholder" })).toBe("placeholder");
+    expect(outcomeHeader({ kind: "original" })).toBe("original");
     expect(
       outcomeHeader({ kind: "passthrough", reason: "unsupported-format", format: "gif" }),
     ).toBe("passthrough; reason=unsupported-format; format=gif");

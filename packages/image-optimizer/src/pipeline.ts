@@ -1,12 +1,13 @@
 import { negotiateFormat } from "./accept";
 import { selectBucket } from "./buckets";
-import { computeGeometry, rotateDimensions } from "./geometry";
+import { clampRect, computeGeometry, rotateDimensions } from "./geometry";
 import type { Dimensions, Geometry } from "./geometry";
 import { intermediateKey } from "./intermediates";
 import type { IntermediateStore } from "./intermediates";
 import { nativeErrorKind, nativeErrorMessage } from "./native";
 import type { Native, NativeSteps } from "./native";
 import type { ImageParams } from "./params";
+import { entropyCrop } from "./query";
 import type { FlipMode, OutputFormat } from "./query";
 import { textResponse } from "./responses";
 import type { ImageSource, SourceStat } from "./source";
@@ -38,6 +39,7 @@ export type PassthroughReason = (typeof passthroughReasons)[number];
 export type Outcome =
   | { kind: "optimized" }
   | { kind: "placeholder" }
+  | { kind: "original" }
   | { kind: "passthrough"; reason: PassthroughReason; format: string };
 
 export const outcomeHeaderName = "X-Image-Optimizer";
@@ -68,6 +70,7 @@ const passthroughContentTypes: Record<string, string> = {
 export function outcomeHeader(outcome: Outcome): string {
   if (outcome.kind === "optimized") return "optimized";
   if (outcome.kind === "placeholder") return "placeholder";
+  if (outcome.kind === "original") return "original";
   if (outcome.kind === "passthrough") {
     return `passthrough; reason=${outcome.reason}; format=${outcome.format.replace(/[^a-z0-9-]/g, "")}`;
   }
@@ -82,6 +85,7 @@ export async function processImage(props: ProcessImageProps): Promise<Response> 
   const { source, key, config } = props;
   const stat = await source.stat(key);
   if (stat == null) return textResponse(404, "Not Found");
+  if (props.params.original) return originalResponse({ source, key, stat, config });
 
   const sniffed = await sniff({ source, key, stat, maxPixels: config.maxPixels });
   if (sniffed.kind === "rejected") return textResponse(422, sniffed.message);
@@ -219,6 +223,28 @@ interface PassthroughProps {
   config: PipelineConfig;
 }
 
+interface OriginalProps {
+  source: ImageSource;
+  key: string;
+  stat: SourceStat;
+  config: PipelineConfig;
+}
+
+/**
+ * Streams the stored bytes with the stored content type. Nothing is sniffed or decoded, so no
+ * source limit applies and the response does not depend on `Accept`.
+ */
+function originalResponse(props: OriginalProps): Response {
+  return new Response(props.source.stream(props.key), {
+    headers: {
+      "Content-Type": props.stat.contentType,
+      "Cache-Control": `public, max-age=${props.config.cacheTtlSeconds}`,
+      "X-Content-Type-Options": "nosniff",
+      [outcomeHeaderName]: outcomeHeader({ kind: "original" }),
+    },
+  });
+}
+
 interface BytesPassthroughProps {
   bytes: Uint8Array;
   format: "gif" | "webp";
@@ -273,15 +299,26 @@ interface RenderProps extends ProcessImageProps {
 async function renderImage(props: RenderProps): Promise<Response> {
   const { params, config, original, native } = props;
   const sourceDimensions = { width: original.width, height: original.height };
+  if (params.rect != null && clampRect({ rect: params.rect, source: sourceDimensions }) == null) {
+    return textResponse(
+      400,
+      `Parameter "rect" has no pixels inside the image, which is ${sourceDimensions.width}x${sourceDimensions.height}`,
+    );
+  }
   const geometry = previewGeometry({ source: sourceDimensions, params });
+  const tooLarge = zoomedTooLarge({ geometry, params, maxPixels: config.maxPixels });
+  if (tooLarge != null) return tooLarge;
 
   const format = outputFormat({ params, accept: props.accept, original: original.format });
   const background = params.bg ?? (format === "jpg" ? whiteBackground : undefined);
   const flatten = background != null && original.alpha && native != null;
   const padBackground = geometry.pad == null ? undefined : background;
   const needsCompose = geometry.crop != null || geometry.pad != null || flatten;
-  if (needsCompose && native == null) {
-    return textResponse(501, "Crop and fill need the native image module, which is not available");
+  if ((needsCompose || geometry.sourceRect != null) && native == null) {
+    return textResponse(
+      501,
+      "Crop, rect and fill need the native image module, which is not available",
+    );
   }
 
   const input = await selectInput({
@@ -292,9 +329,19 @@ async function renderImage(props: RenderProps): Promise<Response> {
   });
   if (input.kind === "rejected") return textResponse(422, input.message);
 
-  const image = new Bun.Image(input.bytes, { maxPixels: config.maxPixels });
+  const decoded = new Bun.Image(input.bytes, { maxPixels: config.maxPixels });
+  const image =
+    geometry.sourceRect != null && native != null
+      ? await compose({
+          image: decoded,
+          native,
+          maxPixels: config.maxPixels,
+          steps: { crop: geometry.sourceRect },
+        })
+      : decoded;
+  const imageDimensions = geometry.sourceRect ?? input.dimensions;
   applyOrientation({ image, geometry });
-  const rotated = rotateDimensions({ source: input.dimensions, rotation: geometry.rotate });
+  const rotated = rotateDimensions({ source: imageDimensions, rotation: geometry.rotate });
   if (rotated.width !== geometry.resize.width || rotated.height !== geometry.resize.height) {
     image.resize(geometry.resize.width, geometry.resize.height, { fit: "fill" });
   }
@@ -307,6 +354,7 @@ async function renderImage(props: RenderProps): Promise<Response> {
           maxPixels: config.maxPixels,
           steps: {
             crop: geometry.crop,
+            entropy: params.crop === entropyCrop ? true : undefined,
             pad: geometry.pad,
             background: flatten ? background : padBackground,
           },
@@ -351,6 +399,22 @@ function previewGeometry(props: PreviewGeometryProps): Geometry {
       h: Math.max(1, Math.round(geometry.output.height * factor)),
     },
   });
+}
+
+interface ZoomedTooLargeProps {
+  geometry: Geometry;
+  params: ImageParams;
+  maxPixels: number;
+}
+
+function zoomedTooLarge(props: ZoomedTooLargeProps): Response | undefined {
+  const { geometry, params } = props;
+  if (params.crop !== "focalpoint") return undefined;
+  if (geometry.resize.width * geometry.resize.height <= props.maxPixels) return undefined;
+  return textResponse(
+    400,
+    `Parameter "fp-z" is too large for this image, the zoomed image would have more than ${props.maxPixels} pixels`,
+  );
 }
 
 interface ComposeProps {
@@ -406,7 +470,15 @@ async function renderAnimation(props: RenderAnimationProps): Promise<Response> {
     return textResponse(422, "Image has too many pixels");
   }
 
+  if (params.rect != null) {
+    return textResponse(400, 'Parameter "rect" is not supported for animated images');
+  }
+  if (params.crop === entropyCrop) {
+    return textResponse(400, 'Parameter "crop=entropy" is not supported for animated images');
+  }
   const geometry = previewGeometry({ source: info, params });
+  const tooLarge = zoomedTooLarge({ geometry, params, maxPixels: config.maxPixels });
+  if (tooLarge != null) return tooLarge;
   const output = animationOutput({
     params,
     accept: props.accept,
@@ -507,6 +579,12 @@ type Input =
 
 async function selectInput(props: SelectInputProps): Promise<Input> {
   const { source, key, config, sourceDimensions, target } = props;
+  if (props.geometry.sourceRect != null) {
+    const bytes = await readOriginal({ source, key, maxSourceBytes: config.maxSourceBytes });
+    if (bytes == null) return oversized(config.maxSourceBytes);
+    return { kind: "input", bytes, dimensions: sourceDimensions };
+  }
+
   const rotatedSource = rotateDimensions({
     source: sourceDimensions,
     rotation: props.geometry.rotate,

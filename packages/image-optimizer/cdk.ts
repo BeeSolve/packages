@@ -97,6 +97,17 @@ export interface ImageOptimizerProps {
    */
   readonly cacheTtl?: Duration;
   /**
+   * How long CloudFront caches responses that carry no `Cache-Control`, which are the errors
+   * the Lambda platform produces itself (timeout answered as HTTP 200 `Sandbox.Timedout`, runtime
+   * errors, out-of-memory kills). It repeats of one failing URL per edge location, not distinct
+   * URLs. Whole seconds, `Duration.seconds(0)` disables it, must not exceed `cacheTtl`. Becomes
+   * the `DefaultTTL` of the image cache policy. 4xx and 5xx statuses are governed by CloudFront
+   * error caching instead.
+   *
+   * @default Duration.minutes(5)
+   */
+  readonly failureCacheTtl?: Duration;
+  /**
    * Longest edge, in pixels, of the intermediate copies that bound the cost of requests for many
    * different sizes. Ascending and unique.
    *
@@ -237,7 +248,7 @@ export class ImageOptimizer extends Construct {
 
     const imageCachePolicy = new CachePolicy(this, "CachePolicy", {
       comment: "Image optimizer: canonical query string and Accept",
-      defaultTtl: settings.cacheTtl,
+      defaultTtl: settings.failureCacheTtl,
       minTtl: Duration.seconds(0),
       maxTtl: settings.cacheTtl,
       // A cache policy allows 10 query strings, there are 11 parameters. The viewer request function
@@ -318,6 +329,7 @@ export function createImageOptimizerDistribution(
 interface Settings {
   prefixes: ReadonlyArray<ImageOptimizerPrefix>;
   cacheTtl: Duration;
+  failureCacheTtl: Duration;
   sizeBuckets: ReadonlyArray<number>;
   intermediateRetentionDays: number;
   maxSourceBytes: number;
@@ -334,6 +346,7 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
   const settings: Settings = {
     prefixes: resolvePrefixes(props),
     cacheTtl: props.cacheTtl ?? Duration.days(365),
+    failureCacheTtl: props.failureCacheTtl ?? Duration.minutes(5),
     sizeBuckets: props.sizeBuckets ?? defaultSizeBuckets,
     intermediateRetentionDays: props.intermediateRetentionDays ?? 180,
     maxSourceBytes: props.maxSourceBytes ?? 50 * 1024 * 1024,
@@ -350,6 +363,10 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
   if (settings.cacheTtl.toSeconds() < 1) {
     throw new Error("ImageOptimizer: cacheTtl must be at least one second");
   }
+  assertFailureCacheTtl({
+    failureCacheTtl: settings.failureCacheTtl,
+    cacheTtl: settings.cacheTtl,
+  });
   if (settings.timeout.toSeconds() < 1) {
     throw new Error("ImageOptimizer: timeout must be at least one second");
   }
@@ -429,6 +446,23 @@ interface PositiveIntegerProps {
 function assertPositiveInteger(props: PositiveIntegerProps): void {
   if (!Number.isInteger(props.value) || props.value < 1) {
     throw new Error(`ImageOptimizer: ${props.name} must be a positive integer`);
+  }
+}
+
+interface FailureCacheTtlProps {
+  failureCacheTtl: Duration;
+  cacheTtl: Duration;
+}
+
+function assertFailureCacheTtl(props: FailureCacheTtlProps): void {
+  const seconds = props.failureCacheTtl.toSeconds({ integral: false });
+  if (!Number.isInteger(seconds) || seconds < 0) {
+    throw new Error(
+      "ImageOptimizer: failureCacheTtl must be a non-negative whole number of seconds",
+    );
+  }
+  if (seconds > props.cacheTtl.toSeconds()) {
+    throw new Error("ImageOptimizer: failureCacheTtl must not exceed cacheTtl");
   }
 }
 

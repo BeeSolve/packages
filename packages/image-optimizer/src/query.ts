@@ -5,9 +5,14 @@ export const supportedQueryKeys = [
   "fit",
   "flip",
   "fm",
+  "fp-x",
+  "fp-y",
+  "fp-z",
   "h",
+  "original",
   "placeholder",
   "q",
+  "rect",
   "rot",
   "w",
 ] as const;
@@ -34,6 +39,14 @@ export const cropPositions = [
 ] as const;
 export type CropPosition = (typeof cropPositions)[number];
 
+export const rectXKeywords = ["left", "center", "right"] as const;
+export type RectXKeyword = (typeof rectXKeywords)[number];
+export const rectYKeywords = ["top", "middle", "bottom"] as const;
+export type RectYKeyword = (typeof rectYKeywords)[number];
+
+export const focalPointCrop = "focalpoint";
+export const entropyCrop = "entropy";
+
 export const rotations = [0, 90, 180, 270] as const;
 export type Rotation = (typeof rotations)[number];
 
@@ -46,10 +59,26 @@ export const queryDefaults = {
   fit: "clip",
   q: 75,
   rot: 0,
+  original: "0",
   placeholder: "0",
 } as const;
 
 export type CanonicalQueryResult = { query: string } | { error: string };
+
+export const focalPointRanges = {
+  "fp-x": { min: 0, max: 1, defaultValue: 0.5 },
+  "fp-y": { min: 0, max: 1, defaultValue: 0.5 },
+  "fp-z": { min: 1, max: 100, defaultValue: 1 },
+} as const;
+const focalPointKeys = ["fp-x", "fp-y", "fp-z"] as const;
+
+/**
+ * Rounds a fraction or zoom to at most 4 decimals and drops trailing zeros, the canonical form of
+ * `fp-x`, `fp-y` and `fp-z` in the cache key and in generated URLs.
+ */
+export function formatFraction(value: number): string {
+  return String(Number(value.toFixed(4)));
+}
 
 const unsupportedQueryKeys = ["blur", "fill", "fill-color"];
 const unsupportedFitModes = ["min", "clamp", "facearea"];
@@ -75,6 +104,18 @@ export function canonicalizeQuery(query: string): CanonicalQueryResult {
     if (result.value != null) normalized[key] = result.value;
   }
 
+  if (normalized.original != null) {
+    const others = Object.keys(normalized).filter((key) => key !== "original");
+    if (others.length > 0) {
+      return {
+        error: `Parameter "original" can not be combined with other parameters, remove ${others.join(", ")}`,
+      };
+    }
+  }
+
+  const focal = focalPointError({ raw: parsed.values, normalized });
+  if (focal != null) return { error: focal };
+
   const shaped = needsBox(normalized.fit);
   if (shaped && (normalized.w == null || normalized.h == null)) {
     return { error: `Parameter "fit=${normalized.fit}" needs both "w" and "h"` };
@@ -87,6 +128,27 @@ export function canonicalizeQuery(query: string): CanonicalQueryResult {
     .sort()
     .map((key) => `${key}=${normalized[key]}`);
   return { query: pairs.join("&") };
+}
+
+interface FocalPointProps {
+  raw: Record<string, string>;
+  normalized: Record<string, string>;
+}
+
+function focalPointError(props: FocalPointProps): string | undefined {
+  const raw = props.raw;
+  const normalized = props.normalized;
+  const given = focalPointKeys.filter((key) => raw[key] != null && raw[key] !== "");
+  if (given.length > 0 && normalized.crop !== focalPointCrop) {
+    return `"${given[0]}" needs crop=focalpoint`;
+  }
+  if (normalized.crop === entropyCrop && normalized.fit !== "crop") {
+    return '"crop=entropy" needs fit=crop';
+  }
+  if (normalized.crop !== focalPointCrop) return undefined;
+  if (normalized.fit !== "crop") return '"crop=focalpoint" needs fit=crop';
+  if (focalPointKeys.every((key) => normalized[key] == null)) delete normalized.crop;
+  return undefined;
 }
 
 function needsBox(fit: string | undefined): boolean {
@@ -132,9 +194,12 @@ function normalizeValue(props: NormalizeProps): NormalizeResult {
   if (key === "fit") return normalizeFit(value);
   if (key === "bg") return normalizeColor(value);
   if (key === "crop") return normalizeCrop(value);
-  if (key === "fm") return normalizeEnum({ key, value, allowed: outputFormats });
-  if (key === "flip") return normalizeEnum({ key, value, allowed: flipModes });
-  if (key === "placeholder") return normalizePlaceholder(value);
+  if (key === "fp-x" || key === "fp-y" || key === "fp-z") return normalizeFocal({ key, value });
+  if (key === "fm" || key === "flip") {
+    return normalizeEnum({ key, value, allowed: key === "fm" ? outputFormats : flipModes });
+  }
+  if (key === "original" || key === "placeholder") return normalizeFlag({ key, value });
+  if (key === "rect") return normalizeRect(value);
   if (key === "rot") return normalizeRotation(value);
   if (key === "dpr") {
     return normalizeNumber({ key, value, integer: false, defaultValue: queryDefaults.dpr });
@@ -165,6 +230,7 @@ function normalizeColor(raw: string): NormalizeResult {
 }
 
 function normalizeCrop(value: string): NormalizeResult {
+  if (value === focalPointCrop || value === entropyCrop) return { value };
   const tokens = value.split(",");
   let vertical = "";
   let horizontal = "";
@@ -186,7 +252,7 @@ function normalizeCrop(value: string): NormalizeResult {
 }
 
 const cropError: { error: string } = {
-  error: 'Parameter "crop" supports top, bottom, left, right and center, once per axis',
+  error: 'Parameter "crop" supports top, bottom, left, right, center, focalpoint and entropy',
 };
 
 function normalizeFit(value: string): NormalizeResult {
@@ -213,10 +279,59 @@ function normalizeEnum(props: EnumProps): NormalizeResult {
   return { value: props.value };
 }
 
-function normalizePlaceholder(value: string): NormalizeResult {
-  if (value === "0") return { value: undefined };
-  if (value === "1") return { value };
-  return { error: 'Parameter "placeholder" must be 0 or 1' };
+interface FlagProps {
+  key: SupportedQueryKey;
+  value: string;
+}
+
+function normalizeFlag(props: FlagProps): NormalizeResult {
+  if (props.value === "0") return { value: undefined };
+  if (props.value === "1") return { value: props.value };
+  return { error: `Parameter "${props.key}" must be 0 or 1` };
+}
+
+interface FocalProps {
+  key: (typeof focalPointKeys)[number];
+  value: string;
+}
+
+function normalizeFocal(props: FocalProps): NormalizeResult {
+  const range = focalPointRanges[props.key];
+  const parsed = Number(props.value);
+  if (!/^\d{1,9}(\.\d{1,9})?$/.test(props.value) || parsed < range.min || parsed > range.max) {
+    return { error: `"${props.key}" must be ${range.min} to ${range.max}` };
+  }
+  const canonical = formatFraction(parsed);
+  return { value: canonical === String(range.defaultValue) ? undefined : canonical };
+}
+
+const rectError: { error: string } = {
+  error:
+    'Parameter "rect" must be x,y,w,h: integers, decimals, left|center|right (x), top|middle|bottom (y), full (w, h)',
+};
+
+function normalizeRect(value: string): NormalizeResult {
+  const tokens = value.split(",").map((token, index) => normalizeRectToken({ token, index }));
+  if (tokens.length !== 4 || tokens.some((token) => token == null)) return rectError;
+  return { value: tokens.join(",") };
+}
+
+interface RectTokenProps {
+  token: string;
+  index: number;
+}
+
+function normalizeRectToken(props: RectTokenProps): string | undefined {
+  const token = props.token.trim();
+  const size = props.index > 1;
+  const number = Number(token);
+  if (token === "full") return size ? token : undefined;
+  const keywords: ReadonlyArray<string> = props.index === 0 ? rectXKeywords : rectYKeywords;
+  if (!size && keywords.indexOf(token) !== -1) return token;
+  if (/^\d{1,9}$/.test(token)) return size && number < 1 ? undefined : String(number);
+  if (!/^\d{1,3}\.\d{1,9}$/.test(token)) return undefined;
+  const fraction = number.toFixed(4).replace(/(\.\d)(\d*?)0*$/, "$1$2");
+  return size && fraction === "0.0" ? undefined : fraction;
 }
 
 function normalizeRotation(value: string): NormalizeResult {
@@ -255,7 +370,7 @@ function normalizeNumber(props: NumberProps): NormalizeResult {
   return { value: String(parsed) };
 }
 
-function safeDecode(value: string): string | undefined {
+export function safeDecode(value: string): string | undefined {
   try {
     return decodeURIComponent(value);
   } catch {

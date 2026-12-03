@@ -9,6 +9,7 @@ describe("parseParams", () => {
       fit: "clip",
       q: 75,
       rot: 0,
+      original: false,
       placeholder: false,
     });
   });
@@ -35,8 +36,10 @@ describe("parseParams", () => {
       fm: "jpg",
       rot: 90,
       flip: "hv",
+      original: false,
       placeholder: true,
     });
+    expect(parseParams("original=1")).toMatchObject({ original: true });
   });
 
   it("accepts the limits", () => {
@@ -73,5 +76,25 @@ describe("parseParams", () => {
 
   it("lists the offending parameter in an invalid parameters error", () => {
     expect(() => parseParams("w=9999")).toThrow("Invalid image parameters");
+  });
+});
+
+describe("parseParams focal point", () => {
+  it("parses the hyphenated keys and the crop value", () => {
+    expect(
+      parseParams("fit=crop&w=10&h=10&crop=focalpoint&fp-x=0.25&fp-y=0.75&fp-z=2.5"),
+    ).toMatchObject({ crop: "focalpoint", "fp-x": 0.25, "fp-y": 0.75, "fp-z": 2.5 });
+  });
+
+  it("leaves the keys out when they are defaults", () => {
+    const params = parseParams("fit=crop&w=10&h=10&crop=focalpoint&fp-x=0.5&fp-z=1");
+    expect(params.crop).toBeUndefined();
+    expect(params["fp-x"]).toBeUndefined();
+    expect(params["fp-z"]).toBeUndefined();
+  });
+
+  it("throws the canonicalization error for fp-* without crop=focalpoint", () => {
+    expect(() => parseParams("fit=crop&w=10&h=10&fp-x=0.2")).toThrow("needs crop=focalpoint");
+    expect(() => parseParams("fit=crop&w=10&h=10&crop=focalpoint&fp-z=101")).toThrow("fp-z");
   });
 });

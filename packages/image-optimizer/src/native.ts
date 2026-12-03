@@ -33,6 +33,8 @@ export interface NativeSteps {
   resizeWidth?: number;
   resizeHeight?: number;
   crop?: NativeCrop;
+  /** Moves the `crop` window to the detail centre of the image the crop is cut from. */
+  entropy?: boolean;
   pad?: NativePad;
   background?: number;
 }

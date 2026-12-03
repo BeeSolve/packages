@@ -1,5 +1,5 @@
 import { negotiateFormat } from "./accept";
-import { canonicalizeQuery } from "./query";
+import { canonicalizeQuery, safeDecode } from "./query";
 
 export interface CloudFrontQueryValue {
   value: string;
@@ -89,12 +89,4 @@ function hasTraversal(uri: string): boolean {
     if (decoded == null) return true;
     return decoded === "." || decoded === ".." || decoded.indexOf("/") !== -1;
   });
-}
-
-function safeDecode(value: string): string | undefined {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return undefined;
-  }
 }

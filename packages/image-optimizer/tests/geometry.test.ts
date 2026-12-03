@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 
-import { computeGeometry } from "../src/geometry";
-import type { Dimensions } from "../src/geometry";
+import { clampRect, computeGeometry } from "../src/geometry";
+import type { Dimensions, RectValue } from "../src/geometry";
 import { parseParams } from "../src/params";
 import { createImage } from "./fixtures";
 
@@ -286,5 +286,268 @@ describe("computeGeometry crop and pad", () => {
   it("keeps the output equal to the resize for the other fit modes", () => {
     expect(geometry("w=100&h=100").output).toEqual({ width: 100, height: 50 });
     expect(geometry("w=100&h=100&fit=scale").output).toEqual({ width: 100, height: 100 });
+  });
+});
+
+describe("computeGeometry rect", () => {
+  const source = { width: 400, height: 200 };
+
+  function geometry(query: string) {
+    return computeGeometry({ source, params: parseParams(query) });
+  }
+
+  it("uses the region as the source of every other step", () => {
+    const result = geometry("rect=100,50,200,100&w=100");
+    expect(result.sourceRect).toEqual({ x: 100, y: 50, width: 200, height: 100 });
+    expect(result.output).toEqual({ width: 100, height: 50 });
+    expect(result.requiredScale).toBe(0.5);
+  });
+
+  it("returns no sourceRect without the parameter", () => {
+    expect(geometry("w=100").sourceRect).toBeUndefined();
+  });
+
+  it("swaps the region size for a quarter turn", () => {
+    expect(geometry("rect=0,0,200,100&rot=90").output).toEqual({ width: 100, height: 200 });
+  });
+
+  it("covers the box from the region", () => {
+    const result = geometry("rect=0,0,200,100&fit=crop&w=50&h=50");
+    expect(result.resize).toEqual({ width: 100, height: 50 });
+    expect(result.crop).toEqual({ x: 25, y: 0, width: 50, height: 50 });
+  });
+
+  it("clamps the region to the image", () => {
+    expect(geometry("rect=300,100,500,500").sourceRect).toEqual({
+      x: 300,
+      y: 100,
+      width: 100,
+      height: 100,
+    });
+  });
+
+  it("throws when no pixel is left", () => {
+    expect(() => geometry("rect=400,0,10,10")).toThrow("rect");
+  });
+});
+
+describe("clampRect", () => {
+  const source = { width: 10, height: 8 };
+
+  it("keeps a region that fits", () => {
+    expect(clampRect({ rect: { x: 1, y: 2, width: 3, height: 4 }, source })).toEqual({
+      x: 1,
+      y: 2,
+      width: 3,
+      height: 4,
+    });
+  });
+
+  it("cuts w and h to the remaining pixels", () => {
+    expect(clampRect({ rect: { x: 9, y: 7, width: 5, height: 5 }, source })).toEqual({
+      x: 9,
+      y: 7,
+      width: 1,
+      height: 1,
+    });
+  });
+
+  it("returns undefined for x or y at or beyond the edge", () => {
+    expect(clampRect({ rect: { x: 10, y: 0, width: 1, height: 1 }, source })).toBeUndefined();
+    expect(clampRect({ rect: { x: 0, y: 8, width: 1, height: 1 }, source })).toBeUndefined();
+  });
+
+  it("returns undefined for an empty region", () => {
+    expect(clampRect({ rect: { x: 0, y: 0, width: 0, height: 1 }, source })).toBeUndefined();
+  });
+});
+
+describe("rect fractions", () => {
+  const source = { width: 400, height: 200 };
+
+  function geometry(query: string) {
+    return computeGeometry({ source, params: parseParams(query) });
+  }
+
+  it("resolves fractions against the oriented source and rounds to pixels", () => {
+    expect(geometry("rect=0.25,0.5,0.5,0.5").sourceRect).toEqual({
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 100,
+    });
+    expect(geometry("rect=0.3333,0,0.3333,1.0").sourceRect).toEqual({
+      x: 133,
+      y: 0,
+      width: 133,
+      height: 200,
+    });
+  });
+
+  it("resolves full to the whole size and clamps it at the edge", () => {
+    expect(geometry("rect=0,0,full,full").sourceRect).toEqual({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 200,
+    });
+    expect(geometry("rect=100,0.5,full,full").sourceRect).toEqual({
+      x: 100,
+      y: 100,
+      width: 300,
+      height: 100,
+    });
+  });
+
+  it("cuts fraction sizes that overflow", () => {
+    expect(geometry("rect=0.5,0.5,2.0,5.5").sourceRect).toEqual({
+      x: 200,
+      y: 100,
+      width: 200,
+      height: 100,
+    });
+  });
+
+  it("treats 1 as a pixel and 1.0 as the whole width", () => {
+    expect(geometry("rect=0,0,1,1").sourceRect).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    expect(geometry("rect=0,0,1.0,1.0").sourceRect).toEqual({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 200,
+    });
+  });
+
+  it("answers an error when no pixel remains", () => {
+    expect(() => geometry("rect=1.0,0,0.5,0.5")).toThrow("rect");
+    expect(() => geometry("rect=0,1.0,0.5,0.5")).toThrow("rect");
+    expect(() => geometry("rect=0,0,0.001,0.5")).toThrow("rect");
+    expect(
+      clampRect({ rect: { x: { fraction: 0.5 }, y: 0, width: "full", height: 1 }, source }),
+    ).toEqual({
+      x: 200,
+      y: 0,
+      width: 200,
+      height: 1,
+    });
+  });
+
+  it("resolves the position keywords like imgix against the free space", () => {
+    const rect = (x: RectValue, y: RectValue, width: RectValue, height: RectValue) =>
+      clampRect({ rect: { x, y, width, height }, source });
+    expect(rect("left", "top", 100, 50)).toEqual({ x: 0, y: 0, width: 100, height: 50 });
+    expect(rect("center", "middle", 100, 50)).toEqual({ x: 150, y: 75, width: 100, height: 50 });
+    expect(rect("right", "bottom", 100, 50)).toEqual({ x: 300, y: 150, width: 100, height: 50 });
+    expect(rect("center", "middle", { fraction: 0.5 }, { fraction: 0.5 })).toEqual({
+      x: 100,
+      y: 50,
+      width: 200,
+      height: 100,
+    });
+    expect(rect("right", "bottom", "full", "full")).toEqual({
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 200,
+    });
+    expect(rect("center", 0, 101, 10)).toEqual({ x: 150, y: 0, width: 101, height: 10 });
+    expect(rect("right", "bottom", 999, 999)).toEqual({ x: 0, y: 0, width: 400, height: 200 });
+  });
+
+  it("resolves keywords from the query against the oriented source", () => {
+    expect(geometry("rect=center,bottom,100,40").sourceRect).toEqual({
+      x: 150,
+      y: 160,
+      width: 100,
+      height: 40,
+    });
+    expect(geometry("rect=right,middle,0.25,0.5&w=50").sourceRect).toEqual({
+      x: 300,
+      y: 50,
+      width: 100,
+      height: 100,
+    });
+  });
+
+  it("works on the region when combined with a resize", () => {
+    const result = geometry("rect=0.25,0,0.5,1.0&w=100");
+    expect(result.output).toEqual({ width: 100, height: 100 });
+  });
+});
+
+describe("computeGeometry focal point", () => {
+  const source = { width: 400, height: 200 };
+
+  function geometry(query: string) {
+    return computeGeometry({ source, params: parseParams(`fit=crop&w=100&h=100&${query}`) });
+  }
+
+  it("matches the centre anchor without fp-* and at zoom 1", () => {
+    const centre = geometry("");
+    expect(geometry("crop=focalpoint&fp-x=0.5&fp-y=0.5")).toEqual(centre);
+    expect(geometry("crop=focalpoint&fp-x=0.5&fp-y=0.5").crop).toEqual({
+      x: 50,
+      y: 0,
+      width: 100,
+      height: 100,
+    });
+  });
+
+  it("places the window at the corners and the centre", () => {
+    expect(geometry("crop=focalpoint&fp-x=0&fp-y=0").crop).toMatchObject({ x: 0, y: 0 });
+    expect(geometry("crop=focalpoint&fp-x=1&fp-y=1").crop).toMatchObject({ x: 100, y: 0 });
+    expect(geometry("crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=2").crop).toMatchObject({
+      x: 150,
+      y: 50,
+    });
+  });
+
+  it("centres the window on the point when it fits", () => {
+    const result = geometry("crop=focalpoint&fp-x=0.75&fp-y=0.5");
+    expect(result.resize).toEqual({ width: 200, height: 100 });
+    expect(result.crop).toMatchObject({ x: 100 });
+    expect(geometry("crop=focalpoint&fp-x=0.6&fp-z=2").crop).toMatchObject({ x: 190 });
+  });
+
+  it("zooms around the point", () => {
+    const result = geometry("crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=2");
+    expect(result.resize).toEqual({ width: 400, height: 200 });
+    expect(result.output).toEqual({ width: 100, height: 100 });
+    expect(geometry("crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=1.5").resize).toEqual({
+      width: 300,
+      height: 150,
+    });
+    expect(geometry("crop=focalpoint&fp-x=0.5&fp-y=0.5&fp-z=10").resize).toEqual({
+      width: 2000,
+      height: 1000,
+    });
+  });
+
+  it("computes requiredScale from the zoomed cover scale", () => {
+    expect(geometry("").requiredScale).toBe(0.5);
+    expect(geometry("crop=focalpoint&fp-x=0.2&fp-z=2").requiredScale).toBe(1);
+    expect(geometry("crop=focalpoint&fp-x=0.2&fp-z=4").requiredScale).toBe(2);
+  });
+
+  it("keeps the window inside the image for every point and zoom", () => {
+    for (const zoom of [1, 1.3, 2, 7.77, 100]) {
+      for (let step = 0; step <= 20; step++) {
+        const fraction = step / 20;
+        const result = geometry(`crop=focalpoint&fp-x=${fraction}&fp-y=${fraction}&fp-z=${zoom}`);
+        const { crop, resize } = result;
+        if (crop == null) throw new Error("Expected a crop");
+        expect(crop.x).toBeGreaterThanOrEqual(0);
+        expect(crop.y).toBeGreaterThanOrEqual(0);
+        expect(crop.x + crop.width).toBeLessThanOrEqual(resize.width);
+        expect(crop.y + crop.height).toBeLessThanOrEqual(resize.height);
+      }
+    }
+  });
+
+  it("works on the rect region and after rotation", () => {
+    const result = geometry("rect=0,0,200,100&crop=focalpoint&fp-x=1&fp-y=0");
+    expect(result.crop).toEqual({ x: 100, y: 0, width: 100, height: 100 });
+    const rotated = geometry("rot=90&crop=focalpoint&fp-y=1&fp-x=0");
+    expect(rotated.crop).toMatchObject({ x: 0, y: 100 });
   });
 });

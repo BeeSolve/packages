@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { imageUrl } from "../src/imageUrl";
 import { imageLimits } from "../src/limits";
 import { canonicalizeQuery } from "../src/query";
 import { generateUrl } from "../src/url";
@@ -152,6 +153,56 @@ describe("generateUrl mutations", () => {
   });
 });
 
+describe("generateUrl focal point", () => {
+  const box = { type: "coverBox", width: 300, height: 200 } as const;
+
+  it("adds the focal point parameters in canonical form", () => {
+    expect(url([{ ...box, position: { x: 0.25, y: 0.75 } }])).toBe(
+      `${root}?crop=focalpoint&fit=crop&fp-x=0.25&fp-y=0.75&h=200&w=300`,
+    );
+    expect(url([{ ...box, position: { x: 0.33333, y: 1, zoom: 2.5 } }])).toBe(
+      `${root}?crop=focalpoint&fit=crop&fp-x=0.3333&fp-y=1&fp-z=2.5&h=200&w=300`,
+    );
+  });
+
+  it("omits the default zoom and equals the centre at the default point", () => {
+    expect(url([{ ...box, position: { x: 0.25, y: 0.75, zoom: 1 } }])).toBe(
+      url([{ ...box, position: { x: 0.25, y: 0.75 } }]),
+    );
+    expect(url([{ ...box, position: { x: 0.5, y: 0.5 } }])).toBe(
+      url([{ ...box, position: "center" }]),
+    );
+  });
+
+  it("produces URLs the edge keeps unchanged", () => {
+    const generated = url([{ ...box, position: { x: 0.1, y: 0.9, zoom: 3 } }]);
+    const query = generated.slice(generated.indexOf("?") + 1);
+    expect(canonicalizeQuery(query)).toEqual({ query });
+  });
+
+  it("rejects values outside the ranges", () => {
+    for (const position of [
+      { x: -0.1, y: 0.5 },
+      { x: 1.1, y: 0.5 },
+      { x: 0.5, y: Number.NaN },
+      { x: 0.5, y: 0.5, zoom: 0.5 },
+      { x: 0.5, y: 0.5, zoom: 101 },
+      { x: 0.5, y: 0.5, zoom: Number.POSITIVE_INFINITY },
+    ]) {
+      expect(() => url([{ ...box, position }])).toThrow("coverBox.position");
+    }
+  });
+
+  it("works in a chain after the last rect", () => {
+    expect(
+      url([
+        { type: "rect", x: 0, y: 0, width: 400, height: 300 },
+        { ...box, position: { x: 0.2, y: 0.4 } },
+      ]),
+    ).toBe(`${root}?crop=focalpoint&fit=crop&fp-x=0.2&fp-y=0.4&h=200&rect=0,0,400,300&w=300`);
+  });
+});
+
 describe("generateUrl crop, pad and background", () => {
   it("covers a box and keeps the part at the position", () => {
     expect(url([{ type: "coverBox", width: 300, height: 200, position: "center" }])).toBe(
@@ -246,6 +297,37 @@ describe("generateUrl validation", () => {
         { type: "rotate", degrees: 180 },
       ]),
     ).toThrow('"rotate" and "rotate" both set the rotation');
+  });
+
+  it("builds original=1 alone", () => {
+    expect(url([{ type: "original" }])).toBe(`${root}?original=1`);
+    expect(() => url([{ type: "original" }, { type: "original" }])).toThrow(
+      '"original" and "original" both set the output',
+    );
+  });
+
+  it("rejects original combined with any other mutation", () => {
+    const others: Array<Mutation> = [
+      { type: "fitBox", width: 100, height: 100, enlarge: true },
+      { type: "rect", x: 0, y: 0, width: 10, height: 10 },
+      { type: "toWebp" },
+      { type: "auto" },
+      { type: "placeholder" },
+      { type: "rotate", degrees: 90 },
+      { type: "background", color: "fff" },
+    ];
+    for (const other of others) {
+      const message = `"original" can not be combined with other mutations, remove "${other.type}"`;
+      expect(() => url([{ type: "original" }, other])).toThrow(message);
+      expect(() => url([other, { type: "original" }])).toThrow(message);
+    }
+    expect(() =>
+      url([
+        { type: "fitBox", width: 500, height: 500, enlarge: true },
+        { type: "rect", x: 0, y: 0, width: 10, height: 10 },
+        { type: "original" },
+      ]),
+    ).toThrow('"original" can not be combined');
   });
 
   it("requires a size for a pixel ratio", () => {
@@ -364,5 +446,25 @@ describe("generateUrl path", () => {
     expect(() => plain({ path: "../secret.jpg" })).toThrow("..");
     expect(() => plain({ path: "a/./b.jpg" })).toThrow(".");
     expect(() => plain({ path: "a.jpg", assetsPathPrefix: "../x" })).toThrow("..");
+  });
+});
+
+describe("generateUrl entropy", () => {
+  const box = { type: "coverBox", width: 300, height: 200 } as const;
+
+  it("adds crop=entropy", () => {
+    expect(url([{ ...box, position: "entropy" }])).toBe(
+      `${root}?crop=entropy&fit=crop&h=200&w=300`,
+    );
+  });
+
+  it("builds the same URL with the builder and passes the canonicalizer", () => {
+    const built = imageUrl({ baseUrl, path, assetsPathPrefix })
+      .coverBox({ width: 300, height: 200, position: "entropy" })
+      .url();
+    expect(built).toBe(url([{ ...box, position: "entropy" }]));
+    expect(canonicalizeQuery(built.split("?")[1] ?? "")).toEqual({
+      query: "crop=entropy&fit=crop&h=200&w=300",
+    });
   });
 });

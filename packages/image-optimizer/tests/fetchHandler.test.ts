@@ -62,6 +62,16 @@ describe("createFetchHandler", () => {
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
+  it("serves the original and answers 400 when original=1 is combined", async () => {
+    const original = await handle({ path: "/assets/photos/cat.jpg?original=1" });
+    expect(original.status).toBe(200);
+    expect(original.headers.get("X-Image-Optimizer")).toBe("original");
+
+    const combined = await handle({ path: "/assets/photos/cat.jpg?original=1&w=100" });
+    expect(combined.status).toBe(400);
+    expect(await combined.text()).toContain('"original" can not be combined');
+  });
+
   it("serves images under every configured prefix", async () => {
     expect((await handle({ path: "/private/u1/cat.jpg?w=100" })).status).toBe(200);
   });
@@ -116,6 +126,100 @@ describe("createFetchHandler", () => {
 
   it("returns 405 for other methods", async () => {
     expect((await handle({ path: "/assets/photos/cat.jpg", method: "POST" })).status).toBe(405);
+  });
+});
+
+describe("Cache-Control on every response", () => {
+  const cacheable = "public, max-age=60";
+  const cases: Array<{
+    name: string;
+    path: string;
+    headers?: Record<string, string>;
+    status: number;
+    cacheControl: string;
+  }> = [
+    {
+      name: "optimized",
+      path: "/assets/photos/cat.jpg?w=100",
+      status: 200,
+      cacheControl: cacheable,
+    },
+    {
+      name: "not smaller than the original",
+      path: "/assets/photos/cat.jpg?w=100&q=100&fm=jpg",
+      status: 200,
+      cacheControl: cacheable,
+    },
+    {
+      name: "original",
+      path: "/assets/photos/cat.jpg?original=1",
+      status: 200,
+      cacheControl: cacheable,
+    },
+    {
+      name: "placeholder",
+      path: "/assets/photos/cat.jpg?placeholder=1",
+      status: 200,
+      cacheControl: cacheable,
+    },
+    {
+      name: "invalid parameter",
+      path: "/assets/photos/cat.jpg?w=abc",
+      status: 400,
+      cacheControl: "no-store",
+    },
+    { name: "traversal", path: "/assets//photos/cat.jpg", status: 400, cacheControl: "no-store" },
+    {
+      name: "missing object",
+      path: "/assets/photos/none.jpg?w=100",
+      status: 404,
+      cacheControl: "no-store",
+    },
+    {
+      name: "outside the prefixes",
+      path: "/secret/cat.jpg",
+      status: 404,
+      cacheControl: "no-store",
+    },
+    {
+      name: "native module missing",
+      path: "/assets/photos/cat.jpg?rect=0,0,10,10",
+      status: 501,
+      cacheControl: "no-store",
+    },
+    {
+      name: "method not allowed",
+      path: "/assets/photos/cat.jpg",
+      status: 405,
+      cacheControl: "no-store",
+    },
+  ];
+
+  for (const entry of cases) {
+    it(`sets ${entry.cacheControl} on ${entry.name}`, async () => {
+      const method = entry.status === 405 ? "POST" : "GET";
+      const response = await handle({ path: entry.path, method, headers: entry.headers });
+
+      expect(response.status).toBe(entry.status);
+      expect(response.headers.get("Cache-Control")).toBe(entry.cacheControl);
+    });
+  }
+
+  it("sets no-store on an unprocessable image", async () => {
+    const valid = await createImage({ width: 200, height: 100, format: "jpeg" });
+    const fake = createFakeSource({
+      "assets/bad.jpg": { bytes: valid.slice(0, 40), etag: '"e"', contentType: "image/jpeg" },
+    });
+    const handler = createFetchHandler({
+      config,
+      source: fake.source,
+      store: createFakeStore().store,
+    });
+
+    const response = await handler(new Request("https://cdn.example.com/assets/bad.jpg?w=100"));
+
+    expect(response.status).toBe(422);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 });
 

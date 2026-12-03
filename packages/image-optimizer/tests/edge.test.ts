@@ -61,6 +61,47 @@ describe("handler", () => {
     expect(request.querystring).toBe("w=300");
   });
 
+  it("keeps hyphenated focal point keys and canonicalizes them", () => {
+    const request = requestOf(
+      handler(
+        event({
+          querystring: {
+            w: { value: "100" },
+            h: { value: "100" },
+            fit: { value: "crop" },
+            crop: { value: "focalpoint" },
+            "FP-X": { value: "0.250" },
+            "fp-y": { value: "0.5" },
+            "fp-z": { value: "2.0" },
+          },
+        }),
+      ),
+    );
+
+    expect(request.querystring).toBe("crop=focalpoint&fit=crop&fp-x=0.25&fp-z=2&h=100&w=100");
+  });
+
+  it("keeps crop=entropy and answers 400 for entropy with fp-* or without fit=crop", () => {
+    const entropy = { w: { value: "100" }, h: { value: "100" }, crop: { value: "entropy" } };
+    const request = requestOf(
+      handler(event({ querystring: { ...entropy, fit: { value: "crop" } } })),
+    );
+    expect(request.querystring).toBe("crop=entropy&fit=crop&h=100&w=100");
+    const withoutFit = handler(event({ querystring: entropy }));
+    expect("statusCode" in withoutFit && withoutFit.statusCode).toBe(400);
+    const withPoint = handler(
+      event({ querystring: { ...entropy, fit: { value: "crop" }, "fp-x": { value: "0.2" } } }),
+    );
+    expect("statusCode" in withPoint && withPoint.statusCode).toBe(400);
+  });
+
+  it("answers 400 for focal point parameters without crop=focalpoint", () => {
+    const response = handler(
+      event({ querystring: { w: { value: "1" }, h: { value: "1" }, "fp-x": { value: "0.2" } } }),
+    );
+    expect("statusCode" in response && response.statusCode).toBe(400);
+  });
+
   it("rewrites the query string in canonical order", () => {
     const request = requestOf(
       handler(event({ querystring: { w: { value: "300" }, h: { value: "200" } } })),
@@ -124,6 +165,46 @@ describe("handler", () => {
     const request = requestOf(handler(event()));
 
     expect(request.querystring).toEqual({});
+  });
+
+  it("keeps and normalizes rect, and answers 400 for a malformed one", () => {
+    const kept = requestOf(
+      handler(event({ querystring: { rect: { value: "0,010,200,100" }, w: { value: "100" } } })),
+    );
+    expect(kept.querystring).toBe("rect=0,10,200,100&w=100");
+    const bad = responseOf(handler(event({ querystring: { rect: { value: "0.5,0,10,0.0" } } })));
+    expect(bad.statusCode).toBe(400);
+    expect(bad.body).toContain("rect");
+  });
+
+  it("keeps fractions and full, and canonicalizes their decimals", () => {
+    const kept = requestOf(
+      handler(
+        event({ querystring: { rect: { value: "0.250,0.5,FULL,1.00" }, w: { value: "100" } } }),
+      ),
+    );
+    expect(kept.querystring).toBe("rect=0.25,0.5,full,1.0&w=100");
+  });
+
+  it("keeps the rect position keywords and rejects them on the wrong axis", () => {
+    const kept = requestOf(
+      handler(event({ querystring: { rect: { value: "Right,MIDDLE,0.5,1.0" } } })),
+    );
+    expect(kept.querystring).toBe("rect=right,middle,0.5,1.0");
+    const bad = responseOf(handler(event({ querystring: { rect: { value: "top,left,5,5" } } })));
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it("keeps original=1 and answers 400 when it is combined", () => {
+    const kept = requestOf(
+      handler(event({ querystring: { original: { value: "1" }, utm: { value: "x" } } })),
+    );
+    expect(kept.querystring).toBe("original=1");
+    const bad = responseOf(
+      handler(event({ querystring: { original: { value: "1" }, w: { value: "100" } } })),
+    );
+    expect(bad.statusCode).toBe(400);
+    expect(bad.body).toContain("original");
   });
 
   it("answers 400 for unsupported parameters", () => {
@@ -251,6 +332,19 @@ describe("built function", () => {
         querystring: { w: { value: "1", multiValue: [{ value: "1" }, { value: "9" }] } },
       }),
       event({ querystring: { crop: { value: "faces" } } }),
+      event({
+        querystring: {
+          w: { value: "9" },
+          h: { value: "9" },
+          fit: { value: "crop" },
+          crop: { value: "focalpoint" },
+          "fp-x": { value: "0.33333" },
+          "fp-z": { value: "1.50004" },
+        },
+      }),
+      event({ querystring: { "fp-z": { value: "5" } } }),
+      event({ querystring: { rect: { value: "CENTER,middle,0.50,full" } } }),
+      event({ querystring: { rect: { value: "middle,center,1,1" } } }),
       event({ querystring: { w: { value: "abc" } } }),
       event({ uri: "/assets/%2e%2e/x.jpg" }),
       event({ headers: { accept: { value: chromeAccept } } }),

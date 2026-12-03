@@ -45,7 +45,9 @@ if (import.meta.main) {
  * CloudFront Functions (JavaScript runtime 2.0) have no module system and support only ES5.1
  * plus a few ES6+ features, so esbuild lowers everything else (destructuring, `for...of`,
  * spread, shorthand properties, optional catch binding, `?.`, `??`, default parameters).
- * esbuild fails the build for syntax it cannot lower.
+ * esbuild fails the build for syntax it cannot lower. The bundle is fully minified (ADR-021),
+ * identifier mangling renames the exported handler, so a `handler` wrapper keeps the name
+ * that CloudFront calls.
  */
 export async function buildEdgeFunction(): Promise<string> {
   const result = await build({
@@ -57,19 +59,16 @@ export async function buildEdgeFunction(): Promise<string> {
     target: "es2022",
     supported: cloudFrontFunctionSyntax,
     legalComments: "none",
-    minifyWhitespace: true,
-    minifySyntax: false,
-    minifyIdentifiers: false,
+    minify: true,
     charset: "ascii",
   });
   const [output] = result.outputFiles;
   if (output == null) throw new Error("Edge function bundle has no output");
 
-  return output.text
-    .replace(/export\s*\{[^}]*\};?/g, "")
-    .replace(/\n{2,}/g, "\n")
-    .trim()
-    .concat("\n");
+  const exported = /export\s*\{\s*(\w+)\s+as\s+handler\s*\};?/.exec(output.text);
+  if (exported == null) throw new Error("Edge function bundle does not export handler");
+  const body = output.text.replace(exported[0], "").trim();
+  return `${body}function handler(e){return ${exported[1]}(e)}\n`;
 }
 
 export type NativeBuildResult = "built" | "copied" | "skipped";

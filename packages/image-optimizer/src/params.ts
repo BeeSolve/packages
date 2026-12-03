@@ -1,12 +1,17 @@
 import * as v from "valibot";
 
+import type { RectValue, SourceRect } from "./geometry";
 import { imageLimits } from "./limits";
 import {
   canonicalizeQuery,
   cropPositions,
+  entropyCrop,
   fitModes,
   flipModes,
+  focalPointCrop,
   outputFormats,
+  rectXKeywords,
+  rectYKeywords,
   queryDefaults,
   rotations,
 } from "./query";
@@ -37,9 +42,33 @@ const pixelRatio = v.pipe(
   v.maxValue(imageLimits.maxDpr),
 );
 
+const sourceRect = v.pipe(
+  v.string(),
+  v.regex(
+    /^(\d+(\.\d+)?|left|center|right),(\d+(\.\d+)?|top|middle|bottom),(\d+(\.\d+)?|full),(\d+(\.\d+)?|full)$/,
+  ),
+  v.transform(toRect),
+);
+
+const focalFraction = v.pipe(
+  v.string(),
+  v.regex(/^\d(\.\d{1,4})?$/),
+  v.transform(Number),
+  v.minValue(0),
+  v.maxValue(1),
+);
+
+const focalZoom = v.pipe(
+  v.string(),
+  v.regex(/^\d{1,3}(\.\d{1,4})?$/),
+  v.transform(Number),
+  v.minValue(1),
+  v.maxValue(100),
+);
+
 const rotation = v.pipe(v.string(), v.transform(Number), v.picklist(rotations));
 
-const placeholder = v.pipe(
+const flag = v.pipe(
   v.picklist(["0", "1"]),
   v.transform((value) => value === "1"),
 );
@@ -53,11 +82,24 @@ const imageParamsSchema = v.object({
   fit: v.optional(v.picklist(fitModes), queryDefaults.fit),
   q: v.optional(quality, String(queryDefaults.q)),
   fm: v.optional(v.picklist(outputFormats)),
+  /**
+   * Region of the oriented original, `x,y,w,h`. Integers are pixels, values with a decimal point
+   * are fractions of the width or height, `full` (w and h only) is the whole size. Clamped to the image.
+   */
+  rect: v.optional(sourceRect),
   rot: v.optional(rotation, String(queryDefaults.rot)),
   flip: v.optional(v.picklist(flipModes)),
-  crop: v.optional(v.picklist(cropPositions)),
+  crop: v.optional(v.picklist([...cropPositions, focalPointCrop, entropyCrop])),
+  /** Focal point `x` as a fraction of the width, with `crop=focalpoint`. Default 0.5. */
+  "fp-x": v.optional(focalFraction),
+  /** Focal point `y` as a fraction of the height, with `crop=focalpoint`. Default 0.5. */
+  "fp-y": v.optional(focalFraction),
+  /** Zoom around the focal point, 1 to 100, every full step is 100 percent (imgix semantics). Default 1. */
+  "fp-z": v.optional(focalZoom),
   bg: v.optional(background),
-  placeholder: v.optional(placeholder, queryDefaults.placeholder),
+  /** Serves the stored bytes unchanged. Can not be combined with other parameters. */
+  original: v.optional(flag, queryDefaults.original),
+  placeholder: v.optional(flag, queryDefaults.placeholder),
 });
 
 export type ImageParams = v.InferOutput<typeof imageParamsSchema>;
@@ -92,4 +134,22 @@ function toRgba(hex: string): number {
   const alpha = hex.length === 8 ? hex.slice(0, 2) : "ff";
   const color = hex.length === 8 ? hex.slice(2) : hex;
   return Number.parseInt(color + alpha, 16) >>> 0;
+}
+
+function toRect(value: string): SourceRect {
+  const [x = "0", y = "0", width = "0", height = "0"] = value.split(",");
+  return {
+    x: toRectValue(x),
+    y: toRectValue(y),
+    width: toRectValue(width),
+    height: toRectValue(height),
+  };
+}
+
+const rectKeywords = [...rectXKeywords, ...rectYKeywords, "full"] as const;
+
+function toRectValue(token: string): RectValue {
+  const keyword = rectKeywords.find((candidate) => candidate === token);
+  if (keyword != null) return keyword;
+  return token.includes(".") ? { fraction: Number(token) } : Number(token);
 }

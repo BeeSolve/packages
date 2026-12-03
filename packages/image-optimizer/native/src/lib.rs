@@ -45,6 +45,7 @@ pub struct StepOptions {
     pub resize_width: Option<u32>,
     pub resize_height: Option<u32>,
     pub crop: Option<CropRect>,
+    pub entropy: Option<bool>,
     pub pad: Option<PadCanvas>,
     pub background: Option<u32>,
 }
@@ -163,6 +164,7 @@ fn to_steps(options: &StepOptions) -> Steps {
             width: crop.width,
             height: crop.height,
         }),
+        entropy: options.entropy.unwrap_or(false),
         pad: options.pad.as_ref().map(|pad| ops::Pad {
             width: pad.width,
             height: pad.height,

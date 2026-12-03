@@ -129,7 +129,7 @@ describe("ImageOptimizer", () => {
   it("keys the cache on the canonical query string and Accept only", () => {
     template.hasResourceProperties("AWS::CloudFront::CachePolicy", {
       CachePolicyConfig: Match.objectLike({
-        DefaultTTL: 31536000,
+        DefaultTTL: 300,
         MaxTTL: 31536000,
         MinTTL: 0,
         ParametersInCacheKeyAndForwardedToOrigin: {
@@ -259,12 +259,36 @@ describe("ImageOptimizer options", () => {
       LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: 30 })] },
     });
     custom.hasResourceProperties("AWS::CloudFront::CachePolicy", {
-      CachePolicyConfig: Match.objectLike({ DefaultTTL: 604800, MaxTTL: 604800 }),
+      CachePolicyConfig: Match.objectLike({ DefaultTTL: 300, MinTTL: 0, MaxTTL: 604800 }),
     });
     const distribution = Object.values(custom.findResources("AWS::CloudFront::Distribution"))[0];
     expect(distribution?.Properties.DistributionConfig.CacheBehaviors[0].PathPattern).toBe(
       "/img/*.jpg",
     );
+  });
+
+  it("uses a custom failure cache TTL as the cache policy default TTL", () => {
+    const custom = create({ failureCacheTtl: Duration.seconds(60) }).template;
+    custom.hasResourceProperties("AWS::CloudFront::CachePolicy", {
+      CachePolicyConfig: Match.objectLike({ DefaultTTL: 60, MinTTL: 0, MaxTTL: 31536000 }),
+    });
+  });
+
+  it("disables the failure cache with zero", () => {
+    const disabled = create({ failureCacheTtl: Duration.seconds(0) }).template;
+    disabled.hasResourceProperties("AWS::CloudFront::CachePolicy", {
+      CachePolicyConfig: Match.objectLike({ DefaultTTL: 0, MinTTL: 0, MaxTTL: 31536000 }),
+    });
+  });
+
+  it("accepts a failure cache TTL equal to cacheTtl", () => {
+    const equal = create({
+      cacheTtl: Duration.minutes(5),
+      failureCacheTtl: Duration.minutes(5),
+    }).template;
+    equal.hasResourceProperties("AWS::CloudFront::CachePolicy", {
+      CachePolicyConfig: Match.objectLike({ DefaultTTL: 300, MaxTTL: 300 }),
+    });
   });
 
   it("tags the function for keep-active when asked", () => {
@@ -415,6 +439,8 @@ describe("ImageOptimizer validation", () => {
   it("rejects invalid numbers and durations", () => {
     throws({ intermediateRetentionDays: 0 });
     throws({ cacheTtl: Duration.seconds(0) });
+    throws({ failureCacheTtl: Duration.millis(1500) });
+    throws({ failureCacheTtl: Duration.days(2), cacheTtl: Duration.days(1) });
     throws({ timeout: Duration.seconds(0) });
     throws({ maxPixels: 0 });
     throws({ maxSourceBytes: -1 });
