@@ -4,18 +4,19 @@ import { join } from "node:path";
 import { generateUrl } from "@beesolve/image-optimizer";
 import type { Mutation } from "@beesolve/image-optimizer";
 
+import { focalSections, originalSections, rectSections } from "./featurePages.ts";
 import { fixturesDirectory } from "./fixtures.ts";
 
 export const testPagesPrefix = "assets/test";
 
-interface TestCase {
+export interface TestCase {
   name: string;
   expected: string;
   url: string;
   placeholder?: boolean;
 }
 
-interface Section {
+export interface Section {
   title: string;
   description: string;
   checkerboard?: boolean;
@@ -36,6 +37,15 @@ export function testPages(): Record<string, string> {
   });
   pages["animated.html"] = render({ title: "Animated GIF and WebP", sections: animatedSections() });
   pages["alpha.html"] = render({ title: "Transparency", sections: alphaSections() });
+  pages["rect.html"] = render({
+    title: "Source rectangle (rect) and chains",
+    sections: rectSections(),
+  });
+  pages["focal.html"] = render({
+    title: "Focal point and entropy crop",
+    sections: focalSections(),
+  });
+  pages["original.html"] = render({ title: "Serve the original", sections: originalSections() });
   pages["index.html"] = index(Object.keys(pages));
   return pages;
 }

@@ -6,7 +6,11 @@ Deploys `@beesolve/image-optimizer` with a private source bucket, the four sampl
 
 ```sh
 mise exec -- bun run deploy:imageOptimizer
+mise exec -- bun run verify:imageOptimizer
+mise exec -- bun run destroy:imageOptimizer
 ```
+
+The scripts run `imageOptimizer/app.ts`, a CDK app with only this stack, using the `shared-dev` profile. Only `AWS_ACCOUNT` and `AWS_REGION` from `mise.toml` are needed, not the `SAMPLES_*` variables of the other samples. `deploy:imageOptimizer` writes the stack outputs to `image-optimizer-outputs.json`, and `verify:imageOptimizer` reads the distribution URL from there (pass a URL to check another deployment). `bun run cdk:imageOptimizer synth` and `diff` work the same way.
 
 The stack owns the log groups of the CDK custom resource Lambdas (`BucketDeployment` and, through `ownAutoDeleteObjectsLogGroup` from `@beesolve/cdk-constructs`, the `autoDeleteObjects` provider), so deleting it leaves no log group behind.
 
@@ -14,15 +18,16 @@ Stack outputs: the distribution URL, the source and intermediate bucket names an
 
 ## Integration tests
 
-| File             | Purpose                                                                                                                                            |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app.ts`         | CDK app with only this stack, used by CI (`IMAGE_OPTIMIZER_STACK_NAME` sets the stack name)                                                        |
-| `fixtures.ts`    | Generates the animation and transparency fixtures in `fixtures/` (`bun run fixtures:imageOptimizer`), committed so no third-party files are needed |
-| `testPages.ts`   | Generates the visual test pages with `generateUrl`, deployed to `/assets/test/`                                                                    |
-| `verify.ts`      | Automated checks against a deployed stack (`bun run verify:imageOptimizer <url>`)                                                                  |
-| `screenshots.ts` | Full-page screenshots of every test page with `Bun.WebView` and Chrome (`bun run screenshots:imageOptimizer <url> <dir>`)                          |
+| File              | Purpose                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.ts`          | CDK app with only this stack, used by CI (`IMAGE_OPTIMIZER_STACK_NAME` sets the stack name)                                                                 |
+| `fixtures.ts`     | Generates the animation and transparency fixtures in `fixtures/` (`bun run fixtures:imageOptimizer`), committed so no third-party files are needed          |
+| `testPages.ts`    | Generates the visual test pages with `generateUrl`, deployed to `/assets/test/`                                                                             |
+| `featurePages.ts` | Cases for `rect`, chains (`imageUrl`), `original=1`, focal point and entropy, shared by the test pages and `verify.ts` (URL and expected size in one place) |
+| `verify.ts`       | Automated checks against a deployed stack (`bun run verify:imageOptimizer <url>`)                                                                           |
+| `screenshots.ts`  | Full-page screenshots of every test page with `Bun.WebView` and Chrome (`bun run screenshots:imageOptimizer <url> <dir>`)                                   |
 
-Test pages: `/assets/test/index.html` links `photo-01` to `photo-04` (every mutation on each photo), `animated` (animated WebP and GIF) and `alpha` (PNG and WebP with transparency on a checkerboard). Every image shows its expected result and, below the link, the `Content-Type`, size and `X-Image-Optimizer` of the response.
+Test pages: `/assets/test/index.html` links `photo-01` to `photo-04` (every mutation on each photo), `animated` (animated WebP and GIF), `alpha` (PNG and WebP with transparency on a checkerboard), `rect` (pixel, fraction and `full` rectangles, clamped cases, SDK chains built with `imageUrl` from the real photo sizes), `focal` (`fp-x`, `fp-y`, `fp-z`, `coverBox` focal point, `crop=entropy` against the centre crop) and `original` (`original=1` next to the re-encoded default). `screenshots.ts` takes every page of `testPages()`, so the new pages are included. Every image shows its expected result and, below the link, the `Content-Type`, size and `X-Image-Optimizer` of the response.
 
 `.github/workflows/image-optimizer-integration.yml` runs on pull requests that touch the image optimizer, `lambda-keep-active` or this sample, and on demand:
 
@@ -127,11 +132,34 @@ Issues found during the run:
 
 - The cache policy failed to create: CloudFront allows 10 query strings in an allow list, there are 11 parameters now. The policy forwards all query strings, the viewer request function still drops everything unsupported before the cache key is built.
 
-Clean up with `bun run cdk destroy SamplesImageOptimizer`.
+## rect, chains, original, focal point and entropy
+
+Run on 2026-12-02 against `SamplesImageOptimizer` in `eu-central-1` (shared-dev, 2048 MB arm64, native module built in Docker on Amazon Linux 2023, edge function 10,229 bytes), `bun imageOptimizer/verify.ts`: 106 of 106 checks pass (the 39 earlier checks plus 67 new ones). Deployed with `bun run deploy:imageOptimizer`.
+
+| Feature                   | Request                                                                                                                                                                       | Result                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `rect` pixels             | `01.jpeg?rect=100,100,800,600`, `rect=1000,500,2000,1500&w=400`, `04.jpeg?rect=1000,1500,500,800`                                                                             | 800x600, 400x300, 500x800 (oriented 3024x4032)                                                                        |
+| `rect` clamped            | `rect=3500,2500,2000,2000`, `rect=3000,0,5000,1000`, `rect=0,3000,100,100`                                                                                                    | 532x524, 1032x1000, 100x24                                                                                            |
+| `rect` empty or malformed | `rect=4032,0,100,100`, `0,3024,100,100`, `1.0,0,0.5,0.5` (Lambda), `0,0,0,100`, `0,0,0.5,0.0`, three values, `top` as `x` (wrong axis), `1/2`, negative (CloudFront Function) | 400, the last six at the edge                                                                                         |
+| `rect` with others        | `fit=crop`, `rot=90`, animated GIF                                                                                                                                            | 300x200, 200x400, 400                                                                                                 |
+| `rect` content            | region `1000,500,400,300` against the same area of `rect=0,0,2000,1500`                                                                                                       | identical pixels                                                                                                      |
+| Fractions and `full`      | `rect=0.25,0.25,0.5,0.5&w=400`, `0.5,0,full,full&w=300`, `0,0,full,0.5&w=400`, `100,200,0.5,0.5` mixed, `0.5,0.5,1.0,1.0` clamped                                             | 400x300, 300x450, 400x150, 300x300, 400x300                                                                           |
+| Chains (SDK)              | ten chains from `imageUrl` with `source` (worked example: `fitBox 500`, `rect 0,50,500,250`, `fitBox 250x150` on photo 01 gives `rect=0,403,4032,2016&w=250&h=125`)           | every response has the size the chain computes (250x125, 300x300, 400x300, 300x225, 300x450, 200x400, 300x200, ...)   |
+| `original=1`              | photo 01, `alpha.png`, `animated-large.gif`                                                                                                                                   | `X-Image-Optimizer: original`, stored content type, size and SHA-256 equal to the uploaded file                       |
+| `original=1` combined     | `&w=100`, `fm=png`, `rect=...`                                                                                                                                                | 400 at the edge                                                                                                       |
+| Focal point               | `crop=focalpoint&fp-x=0` against `fp-x=1` (300x300 PNG), `fp-z=3` against `fp-z=1`, `fp-x=0.5&fp-y=0.5`                                                                       | 300x300 each, 89,942 and 89,976 of 90,000 pixels differ, the centre point equals the plain `fit=crop` pixel for pixel |
+| Focal point rejected      | `fp-x`, `fp-z` without `crop=focalpoint`, `crop=focalpoint` without `fit=crop`, `fp-x=1.5`, `fp-z=0.5`                                                                        | 400 at the edge                                                                                                       |
+| `crop=entropy`            | photos 01 to 04, `fit=crop&w=400&h=400`; `02.jpeg` 800x300                                                                                                                    | 400x400 and 800x300, 200 (no 501), WebP, `optimized`; differs from the centre crop on all four photos                 |
+| `crop=entropy` rejected   | with `fp-x`, without `fit=crop`, animated GIF                                                                                                                                 | 400                                                                                                                   |
+
+Screenshots (`rect.png`, `focal.png`, `original.png`) were reviewed: rect cuts show the expected parts of the photos (clamped cases show the bottom right corner and the edge strips, `rot=90` turns the cut, fraction and pixel variants of the same region look the same), focal points move the window left and right on the landscape photo and up and down on the portrait, `fp-z=3` shows a magnified part around the tree, entropy crops move toward foliage and texture away from the centre and are not subject detection (ADR-019), and `original=1` shows the same pictures as the default with a size change of 0%.
+
+Clean up with `bun run destroy:imageOptimizer`.
 
 ## Scripts
 
-| Script                            | Purpose                                                                                                                                                                       |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/compareIntermediates.ts` | Local visual comparison of direct resizes and resizes through intermediates (`bun imageOptimizer/scripts/compareIntermediates.ts`), the evidence behind the package's ADR-003 |
-| `scripts/stripJpegMetadata.ts`    | Removes EXIF and other metadata segments from JPEGs without re-encoding, used for the photos in `photos/`                                                                     |
+| Script                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `scripts/compareIntermediates.ts` | Local visual comparison of direct resizes and resizes through intermediates (`bun imageOptimizer/scripts/compareIntermediates.ts`), the evidence behind the package's ADR-003                                                                                                                                                                                                              |
+| `scripts/stripJpegMetadata.ts`    | Removes EXIF and other metadata segments from JPEGs without re-encoding, used for the photos in `photos/`                                                                                                                                                                                                                                                                                  |
+| `scripts/measure.ts`              | Measures cache miss and hit latency and the Lambda `REPORT` figures per operation on a deployed stack (`bun imageOptimizer/scripts/measure.ts`, needs the `aws` CLI and the `shared-dev` profile). Copies the photos under `assets/measure/` of the source bucket and removes them and the intermediates they created afterwards. Results are the basis of ADR-022 of the image optimizer. |

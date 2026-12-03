@@ -2,6 +2,8 @@
 
 ## Status: Complete. All 15 tasks shipped. `@beesolve/image-optimizer@0.2.0` is on npm with the native Rust module for GIF/WebP animation, crop, padding, and background fill. The sample stack is deployed and verified (39/39 checks pass).
 
+Update 2026-12-03: `rect` (pixels, fractions, keywords), chained mutations, `original=1`, focal point (`fp-x`, `fp-y`, `fp-z`) and `crop=entropy` were added after this plan was completed. They are planned, decided and recorded in `.kiro/plans/image-optimizer-rect-and-chain.md` (ADR-015 to ADR-022 of the package). The CloudFront Function bundle is now 6767 bytes (limit 10240) after full minification (ADR-021), so the sizes of 7.4 KB and 7.8 KB in the task notes below are history. Measured cost per operation on the deployed sample stack is in ADR-022 and `docs/how-to/performance.md` of the package.
+
 ## Problem Statement
 
 Teams that keep images in S3 behind CloudFront want to change an image by changing URL parameters, for example `https://xyz.cloudfront.net/assets/photos/cat.jpg?w=400&fit=max`, without running a separate image service. The result must be served in the best format the browser accepts (WebP, falling back to the original format) and cached by CloudFront.
@@ -475,6 +477,8 @@ After each task, the user reviews changes and signals "continue" to proceed.
 - CloudFront caches error responses from the function for its error caching minimum TTL (10 seconds by default). The function sends `Cache-Control: no-store` on them. Not verified on a deployed stack.
 - No `Access-Control-Expose-Headers`, so scripts on another origin cannot read `X-Image-Optimizer`.
 - Without `reservedConcurrentExecutions` a flood of distinct sizes can use the account's Lambda concurrency.
+- The CloudFront Function limit is 10240 bytes and the bundle is 6767 bytes after ADR-021. Every new URL parameter has to fit in the remaining 3473 bytes. New parameters since this plan: `rect`, `original`, `fp-x`, `fp-y`, `fp-z`, `crop=focalpoint`, `crop=entropy`. They are documented in the package README, `docs/how-to/generate-urls.md` and `docs/how-to/crop-pad-and-animations.md`.
+- Size buckets are skipped for `rect` and animations, so a `rect` on a large original decodes the whole original on every cache miss, see ADR-022 for the measured cost.
 
 ## Future Work (out of scope)
 

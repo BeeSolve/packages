@@ -6,12 +6,12 @@ import { applyPalette, GIFEncoder, quantize } from "gifenc";
 
 export const fixturesDirectory = join(import.meta.dirname, "fixtures");
 
-interface Size {
+export interface Size {
   width: number;
   height: number;
 }
 
-interface FrameProps extends Size {
+export interface FrameProps extends Size {
   index: number;
   count: number;
 }
@@ -45,7 +45,7 @@ async function write(name: string, bytes: Uint8Array): Promise<void> {
  * A ball moving on a transparent background over a half-transparent stripe, so animation,
  * per-frame timing, full transparency and partial transparency are all visible.
  */
-function frame(props: FrameProps): Uint8Array {
+export function frame(props: FrameProps): Uint8Array {
   const { width, height } = props;
   const rgba = new Uint8Array(width * height * 4);
   const radius = Math.round(height / 5);
@@ -67,11 +67,11 @@ function frame(props: FrameProps): Uint8Array {
   return rgba;
 }
 
-interface AnimationProps extends Size {
+export interface AnimationProps extends Size {
   count: number;
 }
 
-function animatedGif(props: AnimationProps): Uint8Array {
+export function animatedGif(props: AnimationProps): Uint8Array {
   const encoder = GIFEncoder();
   for (let index = 0; index < props.count; index++) {
     const rgba = frame({ ...props, index });
@@ -161,11 +161,11 @@ function uint32(value: number): Uint8Array {
   return bytes;
 }
 
-interface RgbaPngProps extends Size {
+export interface RgbaPngProps extends Size {
   rgba: Uint8Array;
 }
 
-function rgbaPng(props: RgbaPngProps): Uint8Array {
+export function rgbaPng(props: RgbaPngProps): Uint8Array {
   const stride = props.width * 4;
   const raw = new Uint8Array((stride + 1) * props.height);
   for (let row = 0; row < props.height; row++) {

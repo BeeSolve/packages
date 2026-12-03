@@ -1,6 +1,6 @@
 # Image Optimizer: `rect`, chained mutations, original, focal point (`@beesolve/image-optimizer`)
 
-## Status: Not started. Investigation done, decisions below are agreed with the user unless listed under Open questions
+## Status: Complete (2026-12-03). Tasks 1 to 8 are done, uncommitted in the working tree for the user's review. Deployed to `SamplesImageOptimizer` (shared-dev, eu-central-1) and verified with 114 checks. Decisions below were agreed with the user, the sections "Outcome and deviations" and "What is not verified" record what changed after the plan was written.
 
 ## Problem Statement
 
@@ -83,6 +83,54 @@ The array of mutations stays the only data model. `generateUrl` already receives
 - Is `crop=entropy` worth shipping before real-world feedback, or only `fp-*` first.
 - Does the viewer request function (10 KB limit, ADR-004) still fit after `rect`, `fp-*` and `original` are added. Measure the bundled size.
 
+## Outcome and deviations (2026-12-03)
+
+### ADR numbers actually used
+
+The plan expected ADR-014 for `rect`. ADR-014 was taken by multiple prefixes (file-storage work), so the numbers shifted. All are in `packages/image-optimizer/docs/`:
+
+| ADR | Topic                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------------------- |
+| 015 | `rect` source rectangle (pixels, fractions, `full`), clamping, 501 without the native module            |
+| 016 | Mutation chains in `generateUrl`, `source`, the `imageUrl` builder                                      |
+| 017 | `original=1` (stream through the Lambda, 400 when combined)                                             |
+| 018 | Focal point `fp-x`, `fp-y`, `fp-z` with `crop=focalpoint`                                               |
+| 019 | `crop=entropy` (shipped)                                                                                |
+| 020 | `rect` fractions (the `rectFraction` mutation)                                                          |
+| 021 | Full minification of the edge function and `rect` keywords (supersedes the keyword decision of ADR-020) |
+| 022 | Performance measurements on the deployed sample stack                                                   |
+
+### Additions that were not in the plan
+
+- `rect` fractions and keywords. `rect` accepts fractions (a value with a decimal point), `full`, and the imgix keywords (`left`, `center`, `right` for `x`, `top`, `middle`, `bottom` for `y`). The SDK got the `rectFraction` mutation (`imageUrl(...).rectFraction(...)`) that keeps fractions in the URL when no `source` is needed. ADR-020 and ADR-021.
+- `readImageDimensions` in `@beesolve/file-storage` (ADR-007 there) so a consumer can get `source` for chains. S3 object metadata is immutable (changing it needs a `CopyObject` onto itself, which emits a second `Object Created` event and races with the upload confirmation), object tags are too small and need another write permission, and `generateUrl` must stay a pure function that never calls S3. The function reads the image header with ranged `GetObject` requests (64 KiB, 256 KiB, 1 MiB) and applies EXIF orientation. The consumer persists the size. Open follow-up: `publicUrl` and `signPrivateUrl` do not forward `source` to `generateUrl` yet.
+- Edge function size history: 10141 bytes before this plan was finished, 10229 bytes after the fractions (ADR-020, 11 bytes from the limit of 10240, so keywords were left out and error texts shortened), 6767 bytes after full minification (`minify: true`, identifiers and syntax, ADR-021). Keywords were added in the same step. This answers the open question about the size limit: it fits with room for 3473 bytes.
+- Per-sample deploy scripts. The plan assumed the samples could use `packages/aws-env-loader`. It is a CLI that injects stack outputs and secrets into development commands and is not suited for deploy-time variables, so the samples got `deploy:imageOptimizer`, `cdk:imageOptimizer` and `destroy:imageOptimizer` in `packages/samples/package.json` (a CDK app with only that stack, `shared-dev` profile) instead.
+- Visual test pages and `verify.ts` additions for chains, fractions and keywords, `original=1`, focal point and entropy (`packages/samples/imageOptimizer/featurePages.ts`, `testPages.ts`, `verify.ts`). `verify.ts` has 114 checks (106 before this work was finished).
+- ADR-022 and `docs/how-to/performance.md` with measurements per operation (`packages/samples/imageOptimizer/scripts/measure.ts`).
+
+### Open questions as decided
+
+- Worked example: both readings are covered by tests. `x,y,w,h` is used consistently in the docs (`0,100,500,300` gives 500x300).
+- `original=1` combined with any other supported parameter answers 400, at the edge as well (ADR-017). Parameters that canonicalize to their default do not count.
+- `fp-*` without `crop=focalpoint` answers 400, `crop=focalpoint` without `fit=crop` answers 400, out-of-range values answer 400 (ADR-018).
+- `crop=entropy` shipped (ADR-019). It answers 400 for animated images, without `fit=crop`, and combined with `fp-*` or edge values.
+- The edge function fits (6767 of 10240 bytes).
+
+### Performance finding (ADR-022)
+
+`rect` skips size buckets and decodes the whole original on every cache miss. On the 12 MP sample photo that is about 2.9 seconds of Lambda duration against 0.1 to 0.2 seconds for a resize, and 7.4 seconds for a 5000x4000 rect on the 24 MP photo. Entropy costs nothing measurable on top of `fit=crop`. Size bucket selection for `rect` stays in Future Work and now has a number behind it.
+
+Open problems found by the measurements (not fixed, they need a decision): (1) a Lambda timeout is answered by the Function URL with HTTP 200, a JSON body (`Sandbox.Timedout`) and no `Cache-Control`, and CloudFront caches it for `cacheTtl`, so one timed out miss becomes a permanent broken image until invalidation. A candidate fix is `defaultTtl` 0 in the cache policy, because the handler sets `Cache-Control` itself. (2) A `rect` over the whole of a 48 megapixel original (within `maxPixels`) takes 28 to 30 seconds, the default timeout. (3) `original=1` streamed faster than the documented 2 MBps (100 MB in 18 seconds), the documented rate stays as the planning figure.
+
+### What is not verified
+
+- Visual output of `crop=entropy` on photos other than the four samples.
+- `bun test` of the full package was not run in this session because it rebuilds `dist` without `native.node`. The native tests need the host build.
+- The CI workflows for the native build were never run (unchanged from the image optimizer plan).
+- The latency figures in ADR-022 come from one client location (CloudFront edge `SFO53-P8`, origin in eu-central-1), they are indicative.
+- `publicUrl` and `signPrivateUrl` forwarding of `source` is not implemented.
+
 ## Execution Instructions
 
 Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gates after every task: `bun run check`, `bun run type-check`, `bun test`. Tests that need the native binary use the host build (`cargo build --release` in `native/`) or `IMAGE_OPTIMIZER_NATIVE_PATH` and skip when missing. The package is 0.x, so breaking changes are a `minor` changeset. Read `package.json` for the package name (`@beesolve/image-optimizer`).
@@ -91,13 +139,13 @@ Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gate
 
 ### Task 1: `rect` parameter, geometry and pipeline
 
-- [ ] Add `rect` to `supportedQueryKeys`, normalize to `x,y,w,h` integers, 400 for malformed values
-- [ ] Clamp in geometry as documented, 400 when no pixels remain
-- [ ] `computeGeometry` returns `sourceRect`, pipeline crops first through the native module
-- [ ] 501 without the native module
-- [ ] Skip size buckets for `rect` requests
-- [ ] Tests against real `Bun.Image` and the host native build: in range, each clamped case, empty result, combined with `fit=crop`, `rot`, `flip`, `dpr`
-- [ ] ADR-014 (supersedes the pipeline order of ADR-013), README and how-to documentation of the clamping rules
+- [x] Add `rect` to `supportedQueryKeys`, normalize to `x,y,w,h` integers, 400 for malformed values
+- [x] Clamp in geometry as documented, 400 when no pixels remain
+- [x] `computeGeometry` returns `sourceRect`, pipeline crops first through the native module
+- [x] 501 without the native module
+- [x] Skip size buckets for `rect` requests
+- [x] Tests against real `Bun.Image` and the host native build: in range, each clamped case, empty result, combined with `fit=crop`, `rot`, `flip`, `dpr`
+- [x] ADR-014 (supersedes the pipeline order of ADR-013), README and how-to documentation of the clamping rules
 
 **Acceptance criteria:** documented clamping behavior is covered by tests, check gates pass.
 
@@ -105,11 +153,11 @@ Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gate
 
 ### Task 2: Order-aware chains in `generateUrl`
 
-- [ ] `Rect` mutation, running canvas size, back-projection, optional `source` dimensions
-- [ ] Repeating groups allowed only when needed by a chain, regression test proving every existing one-per-group array yields the same URL as before
-- [ ] Fluent builder over the same array, test that both surfaces are identical
-- [ ] The worked example as a test
-- [ ] Update `docs/how-to/generate-urls.md` and DOCS.md keywords
+- [x] `Rect` mutation, running canvas size, back-projection, optional `source` dimensions
+- [x] Repeating groups allowed only when needed by a chain, regression test proving every existing one-per-group array yields the same URL as before
+- [x] Fluent builder over the same array, test that both surfaces are identical
+- [x] The worked example as a test
+- [x] Update `docs/how-to/generate-urls.md` and DOCS.md keywords
 
 **Acceptance criteria:** arrays without `rect` are byte-identical to the previous output, chains collapse into one canonical URL, check gates pass.
 
@@ -117,26 +165,46 @@ Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gate
 
 ### Task 3: `original=1`
 
-- [ ] Parameter, edge function, pipeline short-circuit, `original` mutation
-- [ ] Tests for content type, cache headers and large files
-- [ ] Documentation
+- [x] Parameter, edge function, pipeline short-circuit, `original` mutation
+- [x] Tests for content type, cache headers and large files
+- [x] Documentation (ADR-017: stream through the Lambda, 400 when combined)
 
 ---
 
 ### Task 4: Focal point (`fp-x`, `fp-y`, `fp-z`)
 
-- [ ] Parameters and `crop=focalpoint`, geometry anchor from fractions, zoom
-- [ ] `focalPoint` position for `coverBox`
-- [ ] Tests and documentation
+- [x] Parameters and `crop=focalpoint`, geometry anchor from fractions, zoom
+- [x] `focalPoint` position for `coverBox`
+- [x] Tests and documentation
 
 ---
 
 ### Task 5 (optional): `crop=entropy`
 
-- [ ] Rust function in `ops.rs`, binary size and Lambda timing measured and recorded in an ADR
-- [ ] Decide to ship or drop based on the measurements and a visual check on the sample photos
+- [x] Rust function in `ops.rs`, binary size and timing measured and recorded in ADR-019 (Lambda timing not measured, host timing only)
+- [x] Decide to ship or drop based on the measurements and a visual check on the sample photos: shipped (ADR-019)
+
+### Task 6: `rect` fractions and keywords (added)
+
+- [x] `rectFraction` mutation, fractions and `full` in the URL, canonical form with decimal points (ADR-020)
+- [x] Keywords for `x` and `y` (ADR-021)
+- [x] Tests, README and how-to documentation
+
+---
+
+### Task 7: Edge function size (added)
+
+- [x] Full minification of `dist/edge/function.js`, `handler` wrapper after identifier mangling, tests run on the built output (ADR-021)
+
+---
+
+### Task 8: Deploy, verify and measure (added)
+
+- [x] Deploy `SamplesImageOptimizer`, `verify.ts` 114 of 114 checks
+- [x] Measure cost per operation on the deployed distribution, ADR-022, `docs/how-to/performance.md`, README section "Performance and cost per operation"
 
 ## Future Work (out of scope)
 
 - Faces and objects (see `.kiro/plans/focal-point-detection.md`).
-- Size bucket selection for `rect` requests (Task 1 skips buckets).
+- Size bucket selection for `rect` requests (Task 1 skips buckets). ADR-022 shows the cost of skipping them.
+- Forward `source` in `publicUrl` and `signPrivateUrl` of `@beesolve/file-storage`.

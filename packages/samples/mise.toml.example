@@ -16,3 +16,4 @@ SAMPLES_DMARC_RECIPIENT = "<email-address-for-dmarc-reports>"
 # CloudFront URL of the analytics dashboard. Chicken-and-egg on first deploy:
 # set a placeholder, deploy, then update this with the real CloudFront URL and redeploy.
 SAMPLES_ANALYTICS_DASHBOARD_FRONTEND_URI = "<cloudfront-distribution-url>"
+SAMPLES_FILE_STORAGE_FRONTEND_URI = "<cloudfront-distribution-url>"
