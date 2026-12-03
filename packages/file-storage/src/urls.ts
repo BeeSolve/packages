@@ -3,7 +3,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl as getCloudFrontSignedUrl } from "@aws-sdk/cloudfront-signer";
 import { getSignedUrl as getS3SignedUrl } from "@aws-sdk/s3-request-presigner";
 import { generateUrl } from "@beesolve/image-optimizer";
-import type { Mutation } from "@beesolve/image-optimizer";
+import type { Mutation, SourceSize } from "@beesolve/image-optimizer";
 import * as v from "valibot";
 
 import { maxExpiresInSeconds } from "./expiry";
@@ -25,6 +25,11 @@ export interface UrlSettings {
 export interface PublicUrlProps {
   identifier: string;
   mutations?: ReadonlyArray<Mutation> | undefined;
+  /**
+   * Pixel size of the original after EXIF orientation, for example from `readImageDimensions`.
+   * Needed by `rect` chains that resize before they cut.
+   */
+  source?: SourceSize | undefined;
 }
 
 export type SignPrivateUrlProps = v.InferInput<typeof signPrivateSchema>;
@@ -109,10 +114,16 @@ const expiresInSchema = v.pipe(
   v.maxValue(maxExpiresInSeconds),
 );
 const mutationsSchema = v.custom<ReadonlyArray<Mutation>>((value) => Array.isArray(value));
+const sourceSchema = v.object({
+  width: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  height: v.pipe(v.number(), v.integer(), v.minValue(1)),
+});
 const signPrivateSchema = v.object({
   identifier: v.string(),
   /** Optimizer mutations, images only. They are part of the signed URL. */
   mutations: v.optional(mutationsSchema),
+  /** Pixel size of the original after EXIF orientation, needed by `rect` chains that resize before they cut. */
+  source: v.optional(sourceSchema),
   /** 1 to 604800. @default 3600 */
   expiresInSeconds: v.optional(expiresInSchema),
   /** Signs `{baseUrl}/{privatePrefix}/{identifier}*` so the holder can request any mutation. @default false */
@@ -140,6 +151,7 @@ function buildUrl(props: PublicUrlProps & UrlSettings & { access: Access }): str
     assetsPathPrefix: props.prefixes[props.access],
     path: identifier,
     mutations,
+    ...(props.source == null ? {} : { source: props.source }),
   });
 }
 

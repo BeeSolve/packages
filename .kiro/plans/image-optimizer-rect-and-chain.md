@@ -103,7 +103,7 @@ The plan expected ADR-014 for `rect`. ADR-014 was taken by multiple prefixes (fi
 ### Additions that were not in the plan
 
 - `rect` fractions and keywords. `rect` accepts fractions (a value with a decimal point), `full`, and the imgix keywords (`left`, `center`, `right` for `x`, `top`, `middle`, `bottom` for `y`). The SDK got the `rectFraction` mutation (`imageUrl(...).rectFraction(...)`) that keeps fractions in the URL when no `source` is needed. ADR-020 and ADR-021.
-- `readImageDimensions` in `@beesolve/file-storage` (ADR-007 there) so a consumer can get `source` for chains. S3 object metadata is immutable (changing it needs a `CopyObject` onto itself, which emits a second `Object Created` event and races with the upload confirmation), object tags are too small and need another write permission, and `generateUrl` must stay a pure function that never calls S3. The function reads the image header with ranged `GetObject` requests (64 KiB, 256 KiB, 1 MiB) and applies EXIF orientation. The consumer persists the size. Open follow-up: `publicUrl` and `signPrivateUrl` do not forward `source` to `generateUrl` yet.
+- `readImageDimensions` in `@beesolve/file-storage` (ADR-007 there) so a consumer can get `source` for chains. S3 object metadata is immutable (changing it needs a `CopyObject` onto itself, which emits a second `Object Created` event and races with the upload confirmation), object tags are too small and need another write permission, and `generateUrl` must stay a pure function that never calls S3. The function reads the image header with ranged `GetObject` requests (64 KiB, 256 KiB, 1 MiB) and applies EXIF orientation. The consumer persists the size. `publicUrl` and `signPrivateUrl` forward an optional `source` to `generateUrl`.
 - Edge function size history: 10141 bytes before this plan was finished, 10229 bytes after the fractions (ADR-020, 11 bytes from the limit of 10240, so keywords were left out and error texts shortened), 6767 bytes after full minification (`minify: true`, identifiers and syntax, ADR-021). Keywords were added in the same step. This answers the open question about the size limit: it fits with room for 3473 bytes.
 - Per-sample deploy scripts. The plan assumed the samples could use `packages/aws-env-loader`. It is a CLI that injects stack outputs and secrets into development commands and is not suited for deploy-time variables, so the samples got `deploy:imageOptimizer`, `cdk:imageOptimizer` and `destroy:imageOptimizer` in `packages/samples/package.json` (a CDK app with only that stack, `shared-dev` profile) instead.
 - Visual test pages and `verify.ts` additions for chains, fractions and keywords, `original=1`, focal point and entropy (`packages/samples/imageOptimizer/featurePages.ts`, `testPages.ts`, `verify.ts`). `verify.ts` has 114 checks (106 before this work was finished).
@@ -129,7 +129,6 @@ Open problems found by the measurements (not fixed, they need a decision): (1) a
 - `bun test` of the full package was not run in this session because it rebuilds `dist` without `native.node`. The native tests need the host build.
 - The CI workflows for the native build were never run (unchanged from the image optimizer plan).
 - The latency figures in ADR-022 come from one client location (CloudFront edge `SFO53-P8`, origin in eu-central-1), they are indicative.
-- `publicUrl` and `signPrivateUrl` forwarding of `source` is not implemented.
 
 ## Execution Instructions
 
@@ -207,4 +206,3 @@ Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gate
 
 - Faces and objects (see `.kiro/plans/focal-point-detection.md`).
 - Size bucket selection for `rect` requests (Task 1 skips buckets). ADR-022 shows the cost of skipping them.
-- Forward `source` in `publicUrl` and `signPrivateUrl` of `@beesolve/file-storage`.

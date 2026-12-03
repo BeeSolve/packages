@@ -39,7 +39,7 @@ A ranged read of the first 64 KiB covers almost every file. The size comes from 
 - Only JPEG, PNG, WebP and GIF are understood. Other formats (AVIF, HEIC, TIFF, SVG) return `undefined`.
 - A JPEG whose header exceeds 1 MiB returns `undefined`.
 - The consumer owns persistence. A file uploaded before the consumer started storing sizes needs a backfill that calls `readImageDimensions`.
-- `publicUrl` and `signPrivateUrl` do not forward `source` yet, so a `rect` after a size mutation uses `generateUrl` directly.
+- `publicUrl` and `signPrivateUrl` take an optional `source` and pass it to `generateUrl`, so a `rect` after a size mutation works through the SDK. `signPrivateUrl` validates it (positive integers).
 - `packages/samples/fileStorage` is not changed by this decision.
 
 ## Alternatives Considered

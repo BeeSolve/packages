@@ -151,7 +151,7 @@ Expiry defaults: `createUpload` derives the lifetime from `size` (1 MiB/s assume
 
 ## Images and the Optimizer
 
-`publicUrl` and `signPrivateUrl` take the same `mutations` as `generateUrl` from `@beesolve/image-optimizer` and are limited to `jpg`, `jpeg`, `png` and `webp` identifiers (others throw, because the bucket behavior would ignore the query). Signature parameters are not part of the optimizer cache key, so one cached image serves every valid signature.
+`publicUrl` and `signPrivateUrl` take the same `mutations` and the same optional `source: { width, height }` (from `readImageDimensions`, needed for a `rect` after a resize) as `generateUrl` from `@beesolve/image-optimizer` and are limited to `jpg`, `jpeg`, `png` and `webp` identifiers (others throw, because the bucket behavior would ignore the query). Signature parameters are not part of the optimizer cache key, so one cached image serves every valid signature.
 
 ## Image Dimensions
 

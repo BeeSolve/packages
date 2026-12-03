@@ -172,6 +172,53 @@ describe("signPrivateUrl", () => {
   });
 });
 
+const resizeThenCut = [
+  { type: "fitBox", width: 500, height: 500, enlarge: true },
+  { type: "rect", x: 0, y: 100, width: 500, height: 300 },
+  { type: "fitBox", width: 250, height: 150, enlarge: false },
+] as const;
+
+describe("source forwarding", () => {
+  it("needs source for a rect after a resize", () => {
+    expect(() => storage().publicUrl({ identifier: jpg, mutations: resizeThenCut })).toThrow();
+  });
+
+  it("collapses the chain into one public URL with source", () => {
+    const url = new URL(
+      storage().publicUrl({
+        identifier: jpg,
+        mutations: resizeThenCut,
+        source: { width: 1000, height: 1000 },
+      }),
+    );
+    expect(url.searchParams.get("rect")).toBe("0,200,1000,600");
+    expect(url.searchParams.get("w")).toBe("250");
+    expect(url.searchParams.get("h")).toBe("150");
+  });
+
+  it("signs the collapsed private URL", () => {
+    const url = new URL(
+      storage().signPrivateUrl({
+        identifier: jpg,
+        mutations: resizeThenCut,
+        source: { width: 1000, height: 1000 },
+      }),
+    );
+    expect(url.searchParams.get("rect")).toBe("0,200,1000,600");
+    expect(url.searchParams.get("Signature")).not.toBeNull();
+  });
+
+  it("rejects an invalid source for private URLs", () => {
+    expect(() =>
+      storage().signPrivateUrl({
+        identifier: jpg,
+        mutations: resizeThenCut,
+        source: { width: 0, height: 1000 },
+      }),
+    ).toThrow();
+  });
+});
+
 describe("signDownloadUrl", () => {
   it("presigns a GET with an attachment disposition", async () => {
     const url = new URL(

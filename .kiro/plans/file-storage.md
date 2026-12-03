@@ -4,7 +4,7 @@
 
 Verified 2026-12-01 in `shared-dev`: `SamplesFileStorage` deployed in two passes (placeholder `SAMPLES_FILE_STORAGE_FRONTEND_URI`, then the real CloudFront URL), `verify:fileStorage` 18 of 18 passed, `verify:fileStorage:browser` passed (single and 17 MiB multipart upload from Chrome, ETag readable, status "uploaded and confirmed"), stack destroyed. The `edge-lambda-stack-c8d80118...` stack in us-east-1 is in `DELETE_FAILED` (replicated Lambda@Edge function, CloudFront needs hours to drop the replicas), rerun `bun run integ:fileStorage:destroy` later and delete the `/aws/lambda/us-east-1.edge-lambda-stack-...` log groups by hand. No public keys or key groups were left in the account.
 
-Addition 2026-12-03: `readImageDimensions` (ADR-007) was added to `createFileStorage` so consumers can pass `source` to `generateUrl` for `rect` chains. Not verified against the deployed `SamplesFileStorage`. `publicUrl` and `signPrivateUrl` do not forward `source` yet, see Future Work.
+Addition 2026-12-03: `readImageDimensions` (ADR-007) was added to `createFileStorage` so consumers can pass `source` to `generateUrl` for `rect` chains. Not verified against the deployed `SamplesFileStorage`. `publicUrl` and `signPrivateUrl` now take and forward `source` (done, tests in `tests/urls.test.ts`).
 
 Deviations from the plan as written (the implementation and the ADRs are authoritative):
 
@@ -712,8 +712,6 @@ Credentials-lifetime test: create a role in the account that trusts the account 
 5. After each task run `bun run check`, `bun run type-check` and `bun test`, and update the checkboxes and the `Status` line of this plan.
 
 ## Future Work (out of scope)
-
-- **Forward `source` in `publicUrl` and `signPrivateUrl`** (open follow-up, found 2026-12-03): `readImageDimensions` was added to `createFileStorage` (ADR-007 of `@beesolve/file-storage`, reads the image header with ranged `GetObject` requests, returns the size after EXIF orientation, writes nothing). `generateUrl` of `@beesolve/image-optimizer` needs that size as `source` for a `rect` after a size mutation, but `publicUrl` and `signPrivateUrl` do not pass `source` on to `generateUrl` yet, so such chains call `generateUrl` directly. The consumer persists the size, typically in its `onUploaded` handler.
 
 - **HTTP upload endpoint** with selectable authentication (shared secret header, IAM function URL, authorizer) for frontends without a backend. Needs WAF rate limiting guidance and a cache-disabled GET behavior (OAC forbids the `Authorization` header from callers, so IAM callers would use a separate Function URL).
 - **Content verification:** sniff uploaded bytes after upload and quarantine mismatches, optional malware scanning hook.

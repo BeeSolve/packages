@@ -76,7 +76,7 @@ const url = generateUrl({
 });
 ```
 
-`publicUrl` and `signPrivateUrl` do not forward `source` yet, so a `rect` after a size mutation needs `generateUrl` directly (private files also need the CloudFront signature, which only `signPrivateUrl` adds).
+`publicUrl` and `signPrivateUrl` accept the same `source`, so pass it there to resolve a `rect` after a size mutation (`signPrivateUrl` also adds the CloudFront signature). Without `source` such a chain throws.
 
 `readImageDimensions` returns `undefined` for non-images, so store nothing in that case. JPEG sizes already include the EXIF orientation. The call reads at most 1 MiB, writes nothing to S3 and throws `File not found` when the object is gone. The `packages/samples/fileStorage` sample does not use it.
 
