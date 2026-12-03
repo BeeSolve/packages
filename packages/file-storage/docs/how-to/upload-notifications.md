@@ -36,7 +36,51 @@ export async function handler(event: unknown): Promise<void> {
 
 `UploadedFile` is `{ identifier, access, size, etag }`. `parseUploadedEvent` returns `undefined` for keys that are not file-storage identifiers and throws when the event itself is malformed. Pass `prefixes` when the construct uses non-default prefixes.
 
-### 3. Make the handler idempotent
+### 3. Persist the image dimensions
+
+`generateUrl` from `@beesolve/image-optimizer` stays pure and cannot look at the file. It needs the size of the original (`source: { width, height }`) to resolve a `rect` that follows a size mutation. Read it once in the handler and store it next to the upload status:
+
+```ts
+import { parseUploadedEvent } from "@beesolve/file-storage";
+
+export async function handler(event: unknown): Promise<void> {
+  const file = parseUploadedEvent({ event });
+  if (file == null) return;
+  const dimensions = await files.readImageDimensions({
+    identifier: file.identifier,
+    access: file.access,
+  });
+  await markUploaded({
+    identifier: file.identifier,
+    size: file.size,
+    width: dimensions?.width,
+    height: dimensions?.height,
+  });
+}
+```
+
+Later, pass the stored values to `generateUrl`:
+
+```ts
+import { generateUrl } from "@beesolve/image-optimizer";
+
+const url = generateUrl({
+  baseUrl: `https://${process.env.DISTRIBUTION_DOMAIN}`,
+  assetsPathPrefix: "public",
+  path: identifier,
+  mutations: [
+    { type: "fitBox", width: 800, height: 800 },
+    { type: "rect", x: 10, y: 10, width: 200, height: 200 },
+  ],
+  source: { width: record.width, height: record.height },
+});
+```
+
+`publicUrl` and `signPrivateUrl` do not forward `source` yet, so a `rect` after a size mutation needs `generateUrl` directly (private files also need the CloudFront signature, which only `signPrivateUrl` adds).
+
+`readImageDimensions` returns `undefined` for non-images, so store nothing in that case. JPEG sizes already include the EXIF orientation. The call reads at most 1 MiB, writes nothing to S3 and throws `File not found` when the object is gone. The `packages/samples/fileStorage` sample does not use it.
+
+### 4. Make the handler idempotent
 
 Delivery is at least once, so the same event can arrive twice. Write the result with a conditional update keyed by `identifier`, or an operation that gives the same result when repeated.
 

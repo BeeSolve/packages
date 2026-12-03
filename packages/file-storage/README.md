@@ -118,17 +118,19 @@ What it creates: a private bucket (all public access blocked, S3 managed encrypt
 | `inlineContentTypes`  | images, PDF, audio and video (see below)   | Content types stored with `inline`, everything else `attachment` |
 | `allowedContentTypes` | any type                                   | Restrict uploads to these types, exact or `type/*`               |
 
-| Function                                  | Returns                       | Description                                                                                                          |
-| ----------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `createUpload(props)`                     | `CreateUploadResult`          | Presigned single `PUT`. `{ filename, contentType, access?, expiresInSeconds?, size? }`                               |
-| `createMultipartUpload(props)`            | `CreateMultipartUploadResult` | Starts a multipart upload and signs the first parts. `size` is required                                              |
-| `signUploadParts(props)`                  | `Array<MultipartPart>`        | Signs more parts later                                                                                               |
-| `completeMultipartUpload(props)`          | `void`                        | Completes the upload with the part numbers and ETags                                                                 |
-| `abortMultipartUpload(props)`             | `void`                        | Aborts the upload and frees the stored parts                                                                         |
-| `publicUrl(props)`                        | `string`                      | Unsigned CloudFront URL of a public file, optional image `mutations`                                                 |
-| `signPrivateUrl(props)`                   | `string`                      | CloudFront signed URL of a private file, optional `mutations`, `expiresInSeconds` (default 3600), `allowAnyMutation` |
-| `signDownloadUrl(props)`                  | `Promise<string>`             | S3 presigned `GET` with `attachment`, any file type, bypasses CloudFront. `expiresInSeconds` defaults to 60          |
-| `parseUploadedEvent({ event, prefixes })` | `UploadedFile \| undefined`   | Parses the EventBridge `Object Created` event, exported on its own                                                   |
+| Function                                  | Returns                                 | Description                                                                                                                                                                                                                              |
+| ----------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createUpload(props)`                     | `CreateUploadResult`                    | Presigned single `PUT`. `{ filename, contentType, access?, expiresInSeconds?, size? }`                                                                                                                                                   |
+| `createMultipartUpload(props)`            | `CreateMultipartUploadResult`           | Starts a multipart upload and signs the first parts. `size` is required                                                                                                                                                                  |
+| `signUploadParts(props)`                  | `Array<MultipartPart>`                  | Signs more parts later                                                                                                                                                                                                                   |
+| `completeMultipartUpload(props)`          | `void`                                  | Completes the upload with the part numbers and ETags                                                                                                                                                                                     |
+| `abortMultipartUpload(props)`             | `void`                                  | Aborts the upload and frees the stored parts                                                                                                                                                                                             |
+| `publicUrl(props)`                        | `string`                                | Unsigned CloudFront URL of a public file, optional image `mutations`                                                                                                                                                                     |
+| `signPrivateUrl(props)`                   | `string`                                | CloudFront signed URL of a private file, optional `mutations`, `expiresInSeconds` (default 3600), `allowAnyMutation`                                                                                                                     |
+| `signDownloadUrl(props)`                  | `Promise<string>`                       | S3 presigned `GET` with `attachment`, any file type, bypasses CloudFront. `expiresInSeconds` defaults to 60                                                                                                                              |
+| `readImageDimensions(props)`              | `Promise<ImageDimensions \| undefined>` | `{ identifier, access }`. Pixel size of an uploaded JPEG, PNG, WebP or GIF from the first 64 KiB to 1 MiB of the object. JPEG sizes are after EXIF orientation. `undefined` for other files, throws for a missing object. Writes nothing |
+| `parseImageDimensions(bytes)`             | `ImageDimensions \| undefined`          | The pure header parser behind `readImageDimensions`, exported on its own                                                                                                                                                                 |
+| `parseUploadedEvent({ event, prefixes })` | `UploadedFile \| undefined`             | Parses the EventBridge `Object Created` event, exported on its own                                                                                                                                                                       |
 
 Default inline content types: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, `application/pdf`, `video/mp4`, `video/webm`, `video/ogg`, `video/quicktime` and the common audio types. Everything else, SVG and HTML included, is stored with `Content-Disposition: attachment`.
 
@@ -150,6 +152,15 @@ Expiry defaults: `createUpload` derives the lifetime from `size` (1 MiB/s assume
 ## Images and the Optimizer
 
 `publicUrl` and `signPrivateUrl` take the same `mutations` as `generateUrl` from `@beesolve/image-optimizer` and are limited to `jpg`, `jpeg`, `png` and `webp` identifiers (others throw, because the bucket behavior would ignore the query). Signature parameters are not part of the optimizer cache key, so one cached image serves every valid signature.
+
+## Image Dimensions
+
+`readImageDimensions({ identifier, access })` returns `{ width, height }` of an uploaded JPEG, PNG, WebP (including animated) or GIF without downloading the file. It sends ranged `GetObject` requests for the first 64 KiB, then 256 KiB, then 1 MiB, and stops at the first range that holds the header. It writes nothing to S3 (no metadata, no tags), so it creates no new `Object Created` event. Persist the result yourself, for example in your `onUploaded` handler, see [Upload Notifications](./docs/how-to/upload-notifications.md).
+
+- JPEG sizes are after EXIF orientation (orientations 5 to 8 swap width and height). That is the size the optimizer expects as `source: { width, height }` in `generateUrl`, which needs it to resolve a `rect` that follows a size mutation.
+- Returns `undefined` for other file types, garbage and headers that stay unreadable within 1 MiB. Throws `File not found: {key}` when the object does not exist and rejects a malformed `identifier`.
+- `parseImageDimensions(bytes)` is the same parser on bytes you already have. It has no dependencies.
+- The `packages/samples/fileStorage` sample is not changed and does not call `readImageDimensions`.
 
 ## Limits
 

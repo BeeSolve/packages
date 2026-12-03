@@ -22,3 +22,6 @@ export type {
 } from "./src/types";
 export type { Prefixes } from "./src/identifier";
 export type { PublicUrlProps, SignDownloadUrlProps, SignPrivateUrlProps } from "./src/urls";
+export { parseImageDimensions } from "./src/imageDimensions";
+export type { ImageDimensions } from "./src/imageDimensions";
+export type { ReadImageDimensionsProps } from "./src/readImageDimensions";

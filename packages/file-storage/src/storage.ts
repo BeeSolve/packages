@@ -13,8 +13,11 @@ import { defaultUploadExpiry, maxExpiresInSeconds } from "./expiry";
 import { contentDisposition } from "./filename";
 import { createIdentifier, defaultPrefixes, objectKey } from "./identifier";
 import type { Prefixes } from "./identifier";
+import type { ImageDimensions } from "./imageDimensions";
 import { createMultipartApi } from "./multipart";
 import type { MultipartApi } from "./multipart";
+import { readImageDimensions } from "./readImageDimensions";
+import type { ReadImageDimensionsProps } from "./readImageDimensions";
 import { accessLevels } from "./types";
 import type { UploadRequest } from "./types";
 import { buildDownloadUrl, buildPublicUrl, buildSignedPrivateUrl } from "./urls";
@@ -69,6 +72,14 @@ export function createFileStorage(props: FileStorageProps): FileStorage {
         },
       };
     },
+    readImageDimensions(readProps) {
+      return readImageDimensions({
+        ...readProps,
+        s3: props.s3,
+        bucketName: props.bucketName,
+        prefixes,
+      });
+    },
     publicUrl(urlProps) {
       return buildPublicUrl({ ...urlProps, baseUrl: props.baseUrl, prefixes });
     },
@@ -116,6 +127,13 @@ export interface CreateUploadResult {
 export interface FileStorage extends MultipartApi {
   /** Presigned single PUT. The uploader must send exactly `uploadRequest.headers`. */
   createUpload(props: CreateUploadProps): Promise<CreateUploadResult>;
+  /**
+   * Pixel size of an uploaded JPEG, PNG, WebP or GIF, read from the first bytes with ranged
+   * `GetObject` requests (64 KiB, then 256 KiB, then 1 MiB). JPEG sizes are after EXIF orientation,
+   * which is what the optimizer expects as `source`. Returns `undefined` for other files and
+   * unreadable headers, throws when the object does not exist. Writes nothing to S3.
+   */
+  readImageDimensions(props: ReadImageDimensionsProps): Promise<ImageDimensions | undefined>;
   /** Unsigned CloudFront URL, with optimizer mutations for images (jpg, jpeg, png, webp). */
   publicUrl(props: PublicUrlProps): string;
   /**
