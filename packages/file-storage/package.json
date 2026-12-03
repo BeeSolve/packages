@@ -1,6 +1,6 @@
 {
   "name": "@beesolve/file-storage",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Upload files straight to S3 with presigned requests, serve them publicly or with CloudFront signed URLs, and mutate images through the image optimizer",
   "keywords": [
     "aws",
