@@ -144,6 +144,10 @@ const cases: Array<Case> = [
     ...c("huge-rect-resize", "very large source", "huge.jpeg", "rect=0,0,6000,5000&w=800"),
     samples: 5,
   },
+  {
+    ...c("huge-rect-small", "very large source", "huge.jpeg", "rect=4000,3000,800,600"),
+    samples: 5,
+  },
   { ...c("huge-rect-full", "very large source", "huge.jpeg", "rect=0,0,8000,6000"), samples: 3 },
   {
     ...c("huge-rect-full-q75", "very large source", "huge.jpeg", "rect=0,0,8000,6000"),
@@ -164,6 +168,22 @@ const firstEverCases: Array<FirstEverCase> = [
   { id: "first-02-w2900-bucket3000", source: "02.jpeg", query: "w=2900" },
   { id: "first-huge-w400-bucket500", source: "huge.jpeg", query: "w=400", samples: 5 },
   { id: "first-huge-w3000-bucket3000", source: "huge.jpeg", query: "w=3000", samples: 5 },
+  {
+    id: "first-rect-small-resize-bucket1000",
+    source: "01.jpeg",
+    query: "rect=1000,500,2000,1500&w=400",
+  },
+  {
+    id: "first-rect-large-02-resize-bucket1000",
+    source: "02.jpeg",
+    query: "rect=0,0,5000,4000&w=800",
+  },
+  {
+    id: "first-huge-rect-resize-bucket1500",
+    source: "huge.jpeg",
+    query: "rect=0,0,6000,5000&w=800",
+    samples: 5,
+  },
 ];
 
 const sourceLoaders: Record<string, () => Promise<Uint8Array>> = {

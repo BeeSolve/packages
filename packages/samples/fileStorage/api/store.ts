@@ -15,6 +15,8 @@ const fileRecordSchema = v.object({
   contentType: v.string(),
   size: v.number(),
   status: v.picklist(fileStatuses),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
   createdAt: v.string(),
   multipart: v.optional(
     v.object({ uploadId: v.string(), partSizeBytes: v.number(), partCount: v.number() }),
@@ -28,6 +30,7 @@ export interface FileStore {
   getOwned(props: { identifier: string; userId: string }): Promise<FileRecord | undefined>;
   listOwned(userId: string): Promise<Array<FileRecord>>;
   markUploaded(props: { identifier: string; access: string }): Promise<void>;
+  setDimensions(props: { identifier: string; width: number; height: number }): Promise<void>;
 }
 
 export function createFileStore(props: {
@@ -86,6 +89,23 @@ export function createFileStore(props: {
               ":pending": "pending",
               ":access": access,
             },
+          }),
+        );
+      } catch (error) {
+        if (error instanceof ConditionalCheckFailedException) return;
+        throw error;
+      }
+    },
+
+    async setDimensions({ identifier, width, height }) {
+      try {
+        await dynamo.send(
+          new UpdateCommand({
+            TableName: tableName,
+            Key: { pk: identifier },
+            UpdateExpression: "SET width = :width, height = :height",
+            ConditionExpression: "attribute_exists(pk)",
+            ExpressionAttributeValues: { ":width": width, ":height": height },
           }),
         );
       } catch (error) {

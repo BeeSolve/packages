@@ -14,6 +14,8 @@ export interface FileSummary {
   size: number;
   status: "pending" | "uploaded";
   createdAt: string;
+  width?: number;
+  height?: number;
   optimizable: boolean;
 }
 
@@ -63,9 +65,19 @@ export async function listFiles(): Promise<Array<FileSummary>> {
   return result.files;
 }
 
-export function getFileUrl(props: { identifier: string; width?: number }): Promise<FileUrl> {
-  const query = props.width == null ? "" : `?w=${props.width}`;
-  return call(`/api/files/${props.identifier}${query}`);
+export function getFileUrl(props: {
+  identifier: string;
+  width?: number;
+  crop?: { x: number; y: number; width: number; height: number };
+}): Promise<FileUrl> {
+  const query = new URLSearchParams();
+  if (props.width != null) query.set("w", String(props.width));
+  if (props.crop != null) {
+    const { x, y, width, height } = props.crop;
+    query.set("crop", `${x},${y},${width},${height}`);
+  }
+  const suffix = query.size === 0 ? "" : `?${query.toString()}`;
+  return call(`/api/files/${props.identifier}${suffix}`);
 }
 
 export async function getDownloadUrl(identifier: string): Promise<string> {

@@ -1,6 +1,6 @@
 # Image Optimizer: `rect`, chained mutations, original, focal point (`@beesolve/image-optimizer`)
 
-## Status: Complete (2026-12-03). Tasks 1 to 8 are done, uncommitted in the working tree for the user's review. Deployed to `SamplesImageOptimizer` (shared-dev, eu-central-1) and verified with 114 checks. Decisions below were agreed with the user, the sections "Outcome and deviations" and "What is not verified" record what changed after the plan was written.
+## Status: Complete (2026-12-03). Tasks 1 to 8 are done, uncommitted in the working tree for the user's review. Deployed to `SamplesImageOptimizer` (shared-dev, eu-central-1) and verified with 114 checks. Follow-up the same day: `rect` on size buckets and uncompressed PNG transport (ADR-025), deployed and verified with 119 checks, which also fixes open problem (2) of the outcome section (the full 48 megapixel `rect` took 18 seconds instead of timing out) and the `rect` cost (now close to a resize of the same output size). Problem (1) was fixed by ADR-023 and ADR-024, (3) is unchanged. Decisions below were agreed with the user, the sections "Outcome and deviations" and "What is not verified" record what changed after the plan was written.
 
 ## Problem Statement
 
@@ -119,7 +119,7 @@ The plan expected ADR-014 for `rect`. ADR-014 was taken by multiple prefixes (fi
 
 ### Performance finding (ADR-022)
 
-`rect` skips size buckets and decodes the whole original on every cache miss. On the 12 MP sample photo that is about 2.9 seconds of Lambda duration against 0.1 to 0.2 seconds for a resize, and 7.4 seconds for a 5000x4000 rect on the 24 MP photo. Entropy costs nothing measurable on top of `fit=crop`. Size bucket selection for `rect` stays in Future Work and now has a number behind it.
+`rect` skips size buckets and decodes the whole original on every cache miss. On the 12 MP sample photo that is about 2.9 seconds of Lambda duration against 0.1 to 0.2 seconds for a resize, and 7.4 seconds for a 5000x4000 rect on the 24 MP photo. Entropy costs nothing measurable on top of `fit=crop`. Size bucket selection for `rect` stays in Future Work and now has a number behind it. Update: done in ADR-025, see the status line.
 
 Open problems found by the measurements (not fixed, they need a decision): (1) a Lambda timeout is answered by the Function URL with HTTP 200, a JSON body (`Sandbox.Timedout`) and no `Cache-Control`, and CloudFront caches it for `cacheTtl`, so one timed out miss becomes a permanent broken image until invalidation. A candidate fix is `defaultTtl` 0 in the cache policy, because the handler sets `Cache-Control` itself. (2) A `rect` over the whole of a 48 megapixel original (within `maxPixels`) takes 28 to 30 seconds, the default timeout. (3) `original=1` streamed faster than the documented 2 MBps (100 MB in 18 seconds), the documented rate stays as the planning figure.
 
@@ -205,4 +205,4 @@ Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gate
 ## Future Work (out of scope)
 
 - Faces and objects (see `.kiro/plans/focal-point-detection.md`).
-- Size bucket selection for `rect` requests (Task 1 skips buckets). ADR-022 shows the cost of skipping them.
+- Done (2026-12-03, ADR-025): size bucket selection for `rect` requests, together with an uncompressed PNG transport to the native module. Not adopted from the same request: a 25 megapixel cap and a rule against using the original for mutations, see ADR-025 sections 4 and 5.

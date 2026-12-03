@@ -34,6 +34,11 @@ await waitFor({ expression: `document.querySelector("#file") != null`, what: "up
 const results = [
   await uploadInBrowser({ filename: "hello.txt", type: "text/plain", megabytes: 0.001 }),
   await uploadInBrowser({ filename: "big.bin", type: "application/octet-stream", megabytes: 17 }),
+  await uploadInBrowser({
+    filename: "picture.png",
+    type: "image/png",
+    image: { width: 800, height: 600 },
+  }),
 ];
 view.close();
 
@@ -43,22 +48,40 @@ process.exit(results.every((result) => result.ok) ? 0 : 1);
 interface UploadInBrowserProps {
   filename: string;
   type: string;
-  megabytes: number;
+  megabytes?: number;
+  image?: { width: number; height: number };
 }
 
 async function uploadInBrowser(
   props: UploadInBrowserProps,
 ): Promise<{ ok: boolean; description: string }> {
-  await view.evaluate(`(() => {
-    const bytes = new Uint8Array(Math.round(${props.megabytes} * 1024 * 1024));
-    for (let offset = 0; offset < bytes.length; offset += 65536) {
-      crypto.getRandomValues(bytes.subarray(offset, Math.min(offset + 65536, bytes.length)));
-    }
+  await view.evaluate(`(async () => {
+    const bytes = ${props.image == null ? `randomBytes(${props.megabytes ?? 0})` : `await drawnPng(${props.image.width}, ${props.image.height})`};
     const transfer = new DataTransfer();
     transfer.items.add(new File([bytes], ${JSON.stringify(props.filename)}, { type: ${JSON.stringify(props.type)} }));
     document.querySelector("#file").files = transfer.files;
     document.querySelector("#access").value = "private";
     document.querySelector("#file").form.requestSubmit();
+    function randomBytes(megabytes) {
+      const bytes = new Uint8Array(Math.round(megabytes * 1024 * 1024));
+      for (let offset = 0; offset < bytes.length; offset += 65536) {
+        crypto.getRandomValues(bytes.subarray(offset, Math.min(offset + 65536, bytes.length)));
+      }
+      return bytes;
+    }
+    async function drawnPng(width, height) {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      const gradient = context.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, "#c0392b");
+      gradient.addColorStop(1, "#2980b9");
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, width, height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      return new Uint8Array(await blob.arrayBuffer());
+    }
   })()`);
   const selector = `.upload[data-filename=${JSON.stringify(props.filename)}] .state`;
   const final = await waitFor({
@@ -82,10 +105,31 @@ async function uploadInBrowser(
   } catch {
     inGallery = false;
   }
+  const cropped = props.image == null ? "" : await croppedVariant(identifier);
   return {
-    ok: final === "uploaded and confirmed" && inGallery,
-    description: `${props.filename} (${props.megabytes} MiB): "${final}", gallery card ${inGallery ? "shown" : "missing"}`,
+    ok:
+      final === "uploaded and confirmed" &&
+      inGallery &&
+      (props.image == null || cropped === "200x150"),
+    description: `${props.filename}: "${final}", gallery card ${inGallery ? "shown" : "missing"}${props.image == null ? "" : `, cropped variant ${cropped}`}`,
   };
+}
+
+async function croppedVariant(identifier: string): Promise<string> {
+  const selector = `#gallery [data-identifier="${identifier}"] img.cropped`;
+  try {
+    const size = await waitFor({
+      expression: `(() => {
+        const image = document.querySelector(${JSON.stringify(selector)});
+        return image != null && image.complete && image.naturalWidth > 0 ? image.naturalWidth + "x" + image.naturalHeight : false;
+      })()`,
+      what: "cropped variant",
+      timeoutMs: 60_000,
+    });
+    return String(size);
+  } catch {
+    return "missing";
+  }
 }
 
 async function waitFor(props: {

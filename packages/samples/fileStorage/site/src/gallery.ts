@@ -4,6 +4,7 @@ import { element } from "./dom.ts";
 
 const thumbnailWidth = 200;
 const largeWidth = 1200;
+const croppedSourceWidth = 400;
 
 export function createGallery(): { element: HTMLElement; refresh: () => Promise<void> } {
   const list = element("div", { id: "gallery", class: "stack" });
@@ -20,12 +21,16 @@ export function createGallery(): { element: HTMLElement; refresh: () => Promise<
 }
 
 async function renderFile(file: FileSummary): Promise<HTMLElement> {
-  const [plain, thumbnail, large] = await Promise.all([
+  const crop = centerCrop(file);
+  const [plain, thumbnail, large, cropped] = await Promise.all([
     getFileUrl({ identifier: file.identifier }),
     file.optimizable
       ? getFileUrl({ identifier: file.identifier, width: thumbnailWidth })
       : undefined,
     file.optimizable ? getFileUrl({ identifier: file.identifier, width: largeWidth }) : undefined,
+    crop == null
+      ? undefined
+      : getFileUrl({ identifier: file.identifier, width: croppedSourceWidth, crop }),
   ]);
 
   const download = element("button", { type: "button", class: "download" }, "Download");
@@ -51,10 +56,33 @@ async function renderFile(file: FileSummary): Promise<HTMLElement> {
 
   const card = element("article", { class: "card", "data-identifier": file.identifier }, header);
   if (thumbnail != null) card.append(thumbnailImage({ file, thumbnail }));
+  if (cropped != null && crop != null) {
+    card.append(
+      element("img", {
+        src: cropped.url,
+        alt: `${file.filename} (centre crop)`,
+        width: String(crop.width),
+        class: "cropped",
+        loading: "lazy",
+      }),
+    );
+  }
   card.append(links);
-  const expiry = expiryLabel(plain, thumbnail ?? large);
+  const expiry = expiryLabel(plain, thumbnail ?? large, cropped);
   if (expiry != null) card.append(expiry);
   return card;
+}
+
+function centerCrop(
+  file: FileSummary,
+): { x: number; y: number; width: number; height: number } | undefined {
+  if (!file.optimizable || file.width == null || file.height == null) return undefined;
+  const resizedWidth = Math.min(croppedSourceWidth, file.width);
+  const resizedHeight = Math.round((file.height * resizedWidth) / file.width);
+  const width = Math.floor(resizedWidth / 2);
+  const height = Math.floor(resizedHeight / 2);
+  if (width < 1 || height < 1) return undefined;
+  return { x: Math.floor(resizedWidth / 4), y: Math.floor(resizedHeight / 4), width, height };
 }
 
 function thumbnailImage(props: { file: FileSummary; thumbnail: FileUrl }): HTMLImageElement {

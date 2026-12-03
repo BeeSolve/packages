@@ -4,6 +4,7 @@ import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-sec
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { createFileStorage, accessLevels } from "@beesolve/file-storage";
 import type { FileStorage } from "@beesolve/file-storage";
+import type { Mutation } from "@beesolve/image-optimizer";
 import { asLambdaAuthorizedHttpV2Handler } from "@beesolve/lambda-fetch-api";
 import * as v from "valibot";
 
@@ -47,6 +48,19 @@ const completeBody = v.object({
 const fileQuery = v.object({
   w: v.optional(
     v.pipe(v.string(), v.transform(Number), v.integer(), v.minValue(1), v.maxValue(4000)),
+  ),
+  crop: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^\d{1,5},\d{1,5},\d{1,5},\d{1,5}$/),
+      v.transform((value) => value.split(",").map(Number)),
+      v.tuple([
+        v.pipe(v.number(), v.minValue(0)),
+        v.pipe(v.number(), v.minValue(0)),
+        v.pipe(v.number(), v.minValue(1)),
+        v.pipe(v.number(), v.minValue(1)),
+      ]),
+    ),
   ),
   expiresInSeconds: v.optional(
     v.pipe(v.string(), v.transform(Number), v.integer(), v.minValue(1), v.maxValue(3600)),
@@ -190,6 +204,8 @@ async function listFiles(userId: string): Promise<Response> {
       size: record.size,
       status: record.status,
       createdAt: record.createdAt,
+      width: record.width,
+      height: record.height,
       optimizable: isOptimizable(record),
     })),
   });
@@ -201,21 +217,35 @@ async function fileUrl(props: {
 }): Promise<Response> {
   const { record, query } = props;
   const storage = await getStorage();
-  const mutations =
-    query.w != null && isOptimizable(record)
-      ? ([{ type: "fitWidth", width: query.w, enlarge: false }] as const)
-      : undefined;
+  const mutations = isOptimizable(record) ? buildMutations(query) : undefined;
+  if (mutations != null && query.crop != null && record.width == null) {
+    return json({ error: "Dimensions are not known yet" }, 409);
+  }
+  const source =
+    record.width == null || record.height == null
+      ? undefined
+      : { width: record.width, height: record.height };
   if (record.access === "public") {
     return json({
-      url: storage.publicUrl({ identifier: record.pk, mutations }),
+      url: storage.publicUrl({ identifier: record.pk, mutations, source }),
       expiresAt: null,
     });
   }
   const expiresInSeconds = query.expiresInSeconds ?? defaultUrlLifetimeSeconds;
   return json({
-    url: storage.signPrivateUrl({ identifier: record.pk, mutations, expiresInSeconds }),
+    url: storage.signPrivateUrl({ identifier: record.pk, mutations, source, expiresInSeconds }),
     expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
   });
+}
+
+function buildMutations(query: v.InferOutput<typeof fileQuery>): Array<Mutation> | undefined {
+  const mutations: Array<Mutation> = [];
+  if (query.w != null) mutations.push({ type: "fitWidth", width: query.w, enlarge: false });
+  if (query.crop != null) {
+    const [x, y, width, height] = query.crop;
+    mutations.push({ type: "rect", x, y, width, height });
+  }
+  return mutations.length === 0 ? undefined : mutations;
 }
 
 async function download(record: FileRecord): Promise<Response> {

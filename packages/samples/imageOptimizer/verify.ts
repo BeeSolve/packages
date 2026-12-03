@@ -12,6 +12,7 @@ import {
 } from "./featurePages.ts";
 import type { ChainCase, QueryCase } from "./featurePages.ts";
 import { fixturesDirectory } from "./fixtures.ts";
+import { runLargeSourceChecks } from "./verifyLargeSources.ts";
 
 const outputsFile = join(import.meta.dir, "..", "image-optimizer-outputs.json");
 const baseUrl = (
@@ -27,12 +28,22 @@ if (baseUrl === "") {
   process.exit(1);
 }
 
-async function deployedUrl(): Promise<string | undefined> {
+interface DeployedOutputs {
+  ImageOptimizerUrl?: string;
+  SourceBucketName?: string;
+  IntermediateBucketName?: string;
+}
+
+async function deployedOutputs(): Promise<DeployedOutputs | undefined> {
   const file = Bun.file(outputsFile);
   if (!(await file.exists())) return undefined;
-  const outputs: Record<string, { ImageOptimizerUrl?: string }> = await file.json();
+  const outputs: Record<string, DeployedOutputs> = await file.json();
   const stackName = process.env.IMAGE_OPTIMIZER_STACK_NAME ?? "SamplesImageOptimizer";
-  return outputs[stackName]?.ImageOptimizerUrl;
+  return outputs[stackName];
+}
+
+async function deployedUrl(): Promise<string | undefined> {
+  return (await deployedOutputs())?.ImageOptimizerUrl;
 }
 
 const focalBase = "crop=focalpoint&fit=crop&fm=png&h=300&w=300";
@@ -383,13 +394,41 @@ for (const customCheck of customChecks) {
   }
 }
 
-const total = expectations.length + 1 + customChecks.length;
+const largeSourceChecks = await largeSources();
+for (const largeCheck of largeSourceChecks) {
+  if (largeCheck.problems.length === 0) {
+    console.log(`ok   ${largeCheck.name}`);
+  } else {
+    console.log(`FAIL ${largeCheck.name}: ${largeCheck.problems.join("; ")}`);
+    failures.push(largeCheck.name);
+  }
+}
+
+const total = expectations.length + 1 + customChecks.length + largeSourceChecks.length;
 console.log(`\n${total - failures.length} passed, ${failures.length} failed`);
 process.exit(failures.length === 0 ? 0 : 1);
 
 interface CustomCheck {
   name: string;
   run: () => Promise<Array<string>>;
+}
+
+/**
+ * The large source checks upload their own originals, so they need the buckets from
+ * image-optimizer-outputs.json and AWS credentials. `IMAGE_OPTIMIZER_SKIP_UPLOADS=1` skips them.
+ */
+async function largeSources(): ReturnType<typeof runLargeSourceChecks> {
+  if (process.env.IMAGE_OPTIMIZER_SKIP_UPLOADS === "1") return [];
+  const outputs = await deployedOutputs();
+  if (outputs?.SourceBucketName == null || outputs.IntermediateBucketName == null) {
+    console.log("skip large source checks: no bucket names in image-optimizer-outputs.json");
+    return [];
+  }
+  return runLargeSourceChecks({
+    baseUrl,
+    sourceBucket: outputs.SourceBucketName,
+    intermediateBucket: outputs.IntermediateBucketName,
+  }).catch((error: unknown) => [{ name: "large source checks", problems: [String(error)] }]);
 }
 
 function featureExpectations(): Array<Expectation> {

@@ -99,9 +99,14 @@ export class FileStorageStack extends Stack {
       handler: "consumer.handler",
       memorySize: 256,
       timeout: Duration.seconds(10),
-      environment,
+      environment: {
+        ...environment,
+        BUCKET_NAME: storage.bucket.bucketName,
+        BASE_URL: frontendUri,
+      },
     });
     files.grantWriteData(consumer);
+    storage.bucket.grantRead(consumer);
     storage.onUploaded("Uploaded", { target: new LambdaFunction(consumer) });
 
     const devCodes = new Table(this, "DevCodes", {

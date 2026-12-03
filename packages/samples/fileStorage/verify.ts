@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
+import { parseImageDimensions } from "@beesolve/file-storage";
 
 import { createImage } from "../../image-optimizer/tests/fixtures.ts";
 
@@ -59,6 +60,7 @@ const userA = await signIn(`file-storage-a-${run}@example.com`);
 const userB = await signIn(`file-storage-b-${run}@example.com`);
 
 const jpeg = new Uint8Array(await createImage({ width: 800, height: 600, format: "jpeg" }));
+const rotatedJpeg = insertExifOrientation({ jpeg, orientation: 6 });
 const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
 const html = new TextEncoder().encode("<!doctype html><script>alert(1)</script>");
 
@@ -80,6 +82,13 @@ const privateImage = await upload({
   contentType: "image/jpeg",
   bytes: jpeg,
   access: "private",
+});
+const rotatedImage = await upload({
+  session: userA,
+  filename: "rotated.jpg",
+  contentType: "image/jpeg",
+  bytes: rotatedJpeg,
+  access: "public",
 });
 const pdfFile = await upload({
   session: userA,
@@ -205,6 +214,73 @@ await check("each user lists only their own files", async () => {
   const other = await listIdentifiers(userB);
   expect(own.includes(publicImage.identifier), "owner does not see the file");
   expect(!other.includes(publicImage.identifier), "other user sees the file");
+});
+
+for (const file of [publicImage, privateImage, rotatedImage]) {
+  await waitForStatus({ session: userA, identifier: file.identifier, status: "uploaded" });
+  await waitForDimensions({ session: userA, identifier: file.identifier });
+}
+
+await check("the stored size of the 800x600 JPEGs equals the uploaded size", async () => {
+  for (const file of [publicImage, privateImage]) {
+    const stored = await storedSize({ session: userA, identifier: file.identifier });
+    expect(
+      stored?.width === 800 && stored.height === 600,
+      `stored size is ${stored?.width}x${stored?.height}`,
+    );
+  }
+});
+
+await check("the stored size of the EXIF rotated JPEG is the size after rotation", async () => {
+  const stored = await storedSize({ session: userA, identifier: rotatedImage.identifier });
+  expect(
+    stored?.width === 600 && stored.height === 800,
+    `stored size is ${stored?.width}x${stored?.height}, expected 600x800`,
+  );
+});
+
+await check("a rect chain after ?w= returns the cropped size through CloudFront", async () => {
+  const { url } = await fileUrl({
+    session: userA,
+    file: publicImage,
+    width: 400,
+    crop: "50,40,200,100",
+  });
+  expect(url.includes("rect="), `the URL has no rect: ${url}`);
+  const size = await fetchedSize(url);
+  expect(size.width === 200 && size.height === 100, `size is ${size.width}x${size.height}`);
+});
+
+await check("a signed private rect chain returns the cropped size", async () => {
+  const { url } = await fileUrl({
+    session: userA,
+    file: privateImage,
+    width: 400,
+    crop: "0,0,150,150",
+  });
+  const size = await fetchedSize(url);
+  expect(size.width === 150 && size.height === 150, `size is ${size.width}x${size.height}`);
+});
+
+await check("a rect chain on the EXIF rotated JPEG uses the rotated size", async () => {
+  const { url } = await fileUrl({
+    session: userA,
+    file: rotatedImage,
+    width: 300,
+    crop: "50,300,200,100",
+  });
+  const size = await fetchedSize(url);
+  expect(size.width === 200 && size.height === 100, `size is ${size.width}x${size.height}`);
+});
+
+await check("a crop on a PDF is ignored and gives the plain URL", async () => {
+  const response = await api({
+    session: userA,
+    path: `/api/files/${pdfFile.identifier}?w=100&crop=0,0,10,10`,
+  });
+  expectStatusIn({ response, statuses: [200] });
+  const body = (await response.json()) as FileUrl;
+  expect(!body.url.includes("rect="), `a PDF URL got a rect: ${body.url}`);
 });
 
 const multipartBytes = new Uint8Array(randomBytes(20 * mebibyte));
@@ -462,10 +538,12 @@ async function fileUrl(props: {
   session: Session;
   file: UploadedFile;
   width?: number;
+  crop?: string;
   expiresInSeconds?: number;
 }): Promise<FileUrl> {
   const query = new URLSearchParams();
   if (props.width != null) query.set("w", String(props.width));
+  if (props.crop != null) query.set("crop", props.crop);
   if (props.expiresInSeconds != null) {
     query.set("expiresInSeconds", String(props.expiresInSeconds));
   }
@@ -500,4 +578,71 @@ async function waitForStatus(props: {
     await Bun.sleep(1000);
   }
   throw new Error(`status is still ${last} after 60s`);
+}
+
+async function storedSize(props: {
+  session: Session;
+  identifier: string;
+}): Promise<{ width: number; height: number } | undefined> {
+  const { files } = await apiJson<{
+    files: Array<{ identifier: string; width?: number; height?: number }>;
+  }>({ session: props.session, path: "/api/files" });
+  const file = files.find((candidate) => candidate.identifier === props.identifier);
+  if (file?.width == null || file.height == null) return undefined;
+  return { width: file.width, height: file.height };
+}
+
+async function waitForDimensions(props: { session: Session; identifier: string }): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    if ((await storedSize(props)) != null) return;
+    await Bun.sleep(1000);
+  }
+  throw new Error(`no stored size for ${props.identifier} after 60s`);
+}
+
+async function fetchedSize(url: string): Promise<{ width: number; height: number }> {
+  const response = await fetch(url, { headers: { accept: imageAccept } });
+  expectStatusIn({ response, statuses: [200] });
+  const size = parseImageDimensions(new Uint8Array(await response.arrayBuffer()));
+  if (size == null) throw new Error("the response is not a readable image");
+  return size;
+}
+
+function insertExifOrientation(props: {
+  jpeg: Uint8Array<ArrayBuffer>;
+  orientation: number;
+}): Uint8Array<ArrayBuffer> {
+  const tiff = [
+    0x49,
+    0x49,
+    0x2a,
+    0x00,
+    8,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0x12,
+    0x01,
+    3,
+    0,
+    1,
+    0,
+    0,
+    0,
+    props.orientation,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ];
+  const payload = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+  const length = payload.length + 2;
+  const segment = [0xff, 0xe1, length >> 8, length & 0xff, ...payload];
+  return new Uint8Array([...props.jpeg.slice(0, 2), ...segment, ...props.jpeg.slice(2)]);
 }
