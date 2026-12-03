@@ -17,9 +17,9 @@
 
 ## Working Examples
 
-| Example                                                                                    | What it shows                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [fileStorage](https://github.com/BeeSolve/packages/tree/main/packages/samples/fileStorage) | Deployed stack behind the auth gateway with single and multipart browser uploads, public and private galleries and upload confirmation. It does not use `readImageDimensions` yet |
+| Example                                                                                    | What it shows                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [fileStorage](https://github.com/BeeSolve/packages/tree/main/packages/samples/fileStorage) | Deployed stack behind the auth gateway with single and multipart browser uploads, public and private galleries and upload confirmation. The upload notification Lambda stores `readImageDimensions` and the API passes it as `source` for a cropped (`rect`) variant |
 
 ## Further Reading
 
