@@ -1,5 +1,11 @@
 # @beesolve/file-storage
 
+## 0.4.0
+
+### Minor Changes
+
+- 92da5b9: `publicUrl` and `signPrivateUrl` accept an optional `source: { width, height }` (for example from `readImageDimensions`) and pass it to `generateUrl`, so `rect` chains that cut after a resize work through the SDK. `signPrivateUrl` validates it as positive integers. Without `source` such a chain still throws.
+
 ## 0.3.0
 
 ### Minor Changes
