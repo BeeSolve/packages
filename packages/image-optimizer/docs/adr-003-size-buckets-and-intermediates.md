@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. ADR-025 extends bucket selection to `rect` requests (the required scale is the one of the region) and keeps the default bucket list.
 
 ## Context
 

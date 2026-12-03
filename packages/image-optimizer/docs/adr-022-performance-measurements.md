@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Measurements of 2026-12-03, no behavior was changed by the measurements. Problem 1 under "Problems found" is fixed by ADR-023, the others are open.
+Accepted. Measurements of 2026-12-03, no behavior was changed by the measurements. Problem 1 under "Problems found" is fixed by ADR-023, problems 2 and 3 (`rect` cost and the timeout of a full 48 megapixel `rect`) by ADR-025, which repeats the `rect` rows after the change.
 
 ## Context
 
@@ -29,6 +29,7 @@ ADR-003 bounds the cost of many different sizes with size buckets, and ADR-015 t
 
 ### 2. Caveats
 
+- Section 8 repeats the run from a near client (`VIE50-P1`, baseline hit 8 ms). The client-side columns of sections 3 and 4 include a long-distance hop and are higher by about 0.7 to 0.9 seconds for a miss and 150 ms for a hit.
 - The client was far from the origin and the network route changed during the work. The main run reached CloudFront edge location `SFO53-P8` (San Francisco), where a cache hit of a 117 byte object (`/assets/files/logo.svg`, 30 samples) had a median of 166 ms (p90 167 ms). The follow-up runs reached `IAD61-P2` (Washington), with 110 to 120 ms for the same object. The origin is in Frankfurt. A miss pays two long-distance hops, a hit one. Time to last byte of a miss minus Lambda duration was about 690 ms for tiny responses, 860 to 1060 ms for 30 to 100 KB, 1700 ms for 1 MB and 2400 ms for 20 MB. Absolute client times are therefore **higher than a client near `eu-central-1` would see**. The Lambda columns do not depend on the client.
 - Lambda `Max Memory Used` is the high-water mark of the instance, not of the request. Only values from requests with an `Init Duration` (new instance) belong to the operation alone.
 - One account, one region, one day, one instance size. Numbers are indicative.
@@ -179,7 +180,7 @@ Concurrent requests, one per case, right after priming. Rows that have an `Init 
 1. **A timeout is cached for a year. Fixed by ADR-023, refined by ADR-024** (ADR-023 made it not cached at all, so every repeat paid the timeout again, ADR-024 caches it for `failureCacheTtl`, 5 minutes by default). `rect=0,0,8000,6000` on the 48 megapixel original took 28.0, 29.7 and 30.0 seconds of Lambda time in three consecutive requests (default timeout 30 s). The third was a timeout. The Function URL answered **HTTP 200** with `Content-Type: application/octet-stream`, no `Cache-Control`, and the body `{"errorType":"Sandbox.Timedout","errorMessage":"RequestId: ... Error: Task timed out after 30.00 seconds"}` (139 bytes). CloudFront cached it: the next request for the URL was `x-cache: Hit from cloudfront` (115 ms, then `age: 159` on a third request) with the same body. The cache policy `defaultTtl` is `cacheTtl`, so an origin response without `Cache-Control` is cached for 365 days. A timed out miss therefore turns into a permanent broken image until the path is invalidated. Out-of-memory kills likely behave the same (not observed). Fix: the cache policy `defaultTtl` is 0 (the handler sets `Cache-Control` on every response it produces, so successful responses keep their TTL), decided in ADR-023, with tests for every response path. Verified on the redeployed sample stack, see ADR-023.
 2. **`rect` on a large original is close to the timeout.** `maxPixels` allows 50 million pixels, and a `rect` over the whole of a 48 megapixel original took 28 to 30 seconds at `q=60` to `q=76` (16 seconds at `q=30` in the concurrent requests of the same two runs, so the WebP encode of a very large output is a large part of it). Anything at that size has to be considered a timeout risk (problem 1). Mitigations: raise `timeout` (the construct derives the CloudFront origin read timeout from it, at most 120 seconds), lower `maxPixels`, or keep such originals away from `rect`.
 3. **`rect` costs 15 to 19 times a resize even for a tiny region** of a 12 megapixel photo (2.7 to 3.4 seconds against 0.18) because it skips size buckets (ADR-015) and the whole original is decoded and passed to the native module for every miss. The cost is almost independent of the region size (800x600: 2953 ms, 2000x1500 plus resize: 2933 ms). Selecting a bucket by the scale the region needs is listed as future work in the plan and now has a measurement behind it.
-4. **Documentation claimed numbers the measurements do not support.** README, how-to and ADR-011 stated 3 seconds and 670 to 700 MB for 30 frames of 2000x2000. The measurement is 1.7 seconds and 156 MB (the setup of the earlier numbers is not recorded, so the difference is not explained), so README and how-to were updated. ADR-011 is a historical record and is unchanged. The JSDoc of `maxAnimationPixels` in `cdk.ts` ("25 ms and 5.6 bytes of memory per million frame pixels") does not match the measurement either (14 ms and about 0.8 MB per million frame pixels, from `(156 - 60) MB / 120 million` where 60 MB is the idle instance), and was not changed here.
+4. **Documentation claimed numbers the measurements do not support.** README, how-to and ADR-011 stated 3 seconds and 670 to 700 MB for 30 frames of 2000x2000. The measurement is 1.7 seconds and 156 MB (the setup of the earlier numbers is not recorded, so the difference is not explained), so README and how-to were updated. ADR-011 is a historical record and got a dated note. The JSDoc of `maxAnimationPixels` in `cdk.ts` said "25 ms and 5.6 bytes of memory per million frame pixels"; it now says 14 ms and about 0.8 MB per million frame pixels (from `(156 - 60) MB / 120 million` where 60 MB is the idle instance).
 5. **`original=1` was faster than the documented 2 MBps.** 20 MB took 0.4 seconds of Lambda time and 100 MB took 18 seconds (about 5.5 MBps). AWS documents 2 MBps after the first 6 MB. The README and ADR-017 keep the documented rate as the planning figure, because the measurement is from one account on one day. A 200 MB file at the measured rate would take 36 seconds, longer than the default timeout.
 
 ### 7. What the numbers say
@@ -191,11 +192,86 @@ Concurrent requests, one per case, right after priming. Rows that have an `Init 
 - Animations scale with frames times pixels, about 14 ms per million frame pixels, so an animation at the default `maxAnimationPixels` of 300 million would take about 4 seconds (extrapolated, not measured) and use a few hundred MB.
 - Hits cost a network round trip: 170 to 200 ms for responses under 1 MB from the main run location (166 ms for a 117 byte object), 267 to 412 ms for 3 to 6 MB, 1.0 seconds for 20 MB and 2.9 seconds for 100 MB (client bandwidth).
 
+### 8. Second run from a client near the origin (2026-12-03)
+
+The run in section 3 and 4 reached `SFO53-P8` where a hit of a tiny object took 166 ms, probably through a VPN. After the VPN was off the script was run again against the same stack (unchanged, same code, `measure.ts` with 10 samples per row, run id `mx7rj0mv`). The edge location was `VIE50-P1` (Vienna). The baseline, a cache hit of the 117 byte `logo.svg` (30 samples), had a median of 8 ms (p90 28 ms), so this run shows the cost of the function and CloudFront without a long-distance hop. The Lambda columns match section 3 within a few percent, the client columns are 0.7 to 0.9 seconds lower for a miss and 140 to 160 ms lower for a hit. The numbers of sections 3 and 4 stay as the record of the far client, `docs/how-to/performance.md` and the README quote this run for what a nearby viewer sees.
+
+All times in milliseconds, medians and p90 of the time to last byte, "lambda" is the `Duration` of the `REPORT` line of the miss samples.
+
+| case                     | n   | miss median ms | miss p90 ms | hit median ms | hit p90 ms | bytes     | lambda duration median ms | billed median ms |
+| ------------------------ | --- | -------------- | ----------- | ------------- | ---------- | --------- | ------------------------- | ---------------- |
+| resize-w400              | 10  | 140            | 146         | 26            | 51         | 28392     | 93                        | 94               |
+| resize-w1200             | 10  | 367            | 384         | 27            | 39         | 209180    | 315                       | 316              |
+| resize-w2400             | 10  | 974            | 1082        | 34            | 60         | 565542    | 917                       | 918              |
+| resize-w3200-nobucket    | 10  | 1526           | 1557        | 31            | 48         | 780710    | 1449                      | 1450             |
+| resize-02-w2900          | 10  | 1204           | 1239        | 32            | 56         | 477942    | 1150                      | 1151             |
+| resize-02-w5000-nobucket | 10  | 2962           | 3063        | 37            | 68         | 995342    | 2900                      | 2901             |
+| fit-clip                 | 10  | 229            | 245         | 26            | 28         | 98692     | 175                       | 176              |
+| fit-max                  | 10  | 223            | 241         | 28            | 62         | 98692     | 167                       | 168              |
+| fit-scale                | 10  | 301            | 328         | 30            | 66         | 134072    | 241                       | 242              |
+| dpr-2                    | 10  | 224            | 234         | 25            | 37         | 98692     | 177                       | 178              |
+| rot-90                   | 10  | 339            | 375         | 27            | 41         | 172482    | 284                       | 285              |
+| flip-h                   | 10  | 217            | 227         | 28            | 61         | 98548     | 171                       | 172              |
+| fm-webp                  | 10  | 224            | 247         | 27            | 28         | 98692     | 178                       | 178              |
+| fm-jpg                   | 10  | 151            | 162         | 27            | 38         | 101507    | 106                       | 107              |
+| fm-png                   | 10  | 248            | 254         | 44            | 67         | 1038155   | 176                       | 177              |
+| q-high-webp              | 10  | 244            | 288         | 26            | 29         | 195444    | 194                       | 195              |
+| q-high-jpg               | 10  | 152            | 175         | 28            | 45         | 216224    | 100                       | 100              |
+| placeholder              | 10  | 112            | 124         | 25            | 50         | 1814      | 67                        | 68               |
+| bg-flatten-small-png     | 10  | 117            | 127         | 25            | 52         | 3527      | 71                        | 72               |
+| bg-flatten-large-png     | 10  | 226            | 249         | 25            | 26         | 22528     | 179                       | 180              |
+| crop-center              | 10  | 212            | 242         | 25            | 25         | 36000     | 167                       | 167              |
+| crop-edge                | 10  | 208            | 222         | 25            | 51         | 34702     | 162                       | 163              |
+| crop-focalpoint          | 10  | 207            | 237         | 26            | 27         | 34702     | 164                       | 164              |
+| crop-focalpoint-zoom     | 10  | 390            | 419         | 26            | 27         | 29640     | 342                       | 342              |
+| crop-entropy             | 10  | 213            | 223         | 25            | 27         | 36938     | 167                       | 168              |
+| crop-entropy-02          | 10  | 199            | 244         | 26            | 53         | 18054     | 152                       | 153              |
+| pad-fill                 | 10  | 344            | 363         | 25            | 64         | 92502     | 286                       | 286              |
+| pad-fillmax-png          | 10  | 361            | 403         | 35            | 62         | 1040530   | 292                       | 293              |
+| rect-small               | 10  | 2772           | 3085        | 25            | 27         | 28324     | 2724                      | 2724             |
+| rect-small-resize        | 10  | 2911           | 3175        | 25            | 52         | 22614     | 2852                      | 2852             |
+| rect-fractions           | 10  | 3094           | 3431        | 35            | 47         | 223044    | 3044                      | 3044             |
+| rect-fractions-resize    | 10  | 3074           | 3179        | 25            | 26         | 22412     | 3018                      | 3018             |
+| rect-keywords            | 10  | 3290           | 3476        | 28            | 43         | 223044    | 3244                      | 3244             |
+| rect-large-02            | 10  | 7595           | 7807        | 42            | 63         | 868092    | 7536                      | 7537             |
+| rect-large-02-resize     | 10  | 5969           | 6395        | 26            | 28         | 47792     | 5874                      | 5875             |
+| original-still-gif       | 10  | 84             | 112         | 24            | 25         | 646       | 41                        | 42               |
+| original-small-png       | 10  | 84             | 90          | 24            | 25         | 3651      | 37                        | 38               |
+| original-01-3mb          | 5   | 199            | 221         | 67            | 90         | 3412248   | 119                       | 120              |
+| original-02-4mb          | 5   | 212            | 247         | 77            | 123        | 4187536   | 113                       | 113              |
+| original-huge-jpeg-6mb   | 5   | 211            | 346         | 76            | 107        | 6385054   | 134                       | 134              |
+| original-blob-20mb       | 3   | 406            | 422         | 283           | 353        | 20971520  | 248                       | 249              |
+| anim-small-gif           | 10  | 115            | 138         | 25            | 29         | 9454      | 67                        | 68               |
+| anim-small-webp          | 10  | 118            | 121         | 25            | 27         | 9894      | 69                        | 70               |
+| anim-large-gif           | 10  | 236            | 239         | 25            | 26         | 45640     | 188                       | 188              |
+| anim-large-webp          | 10  | 239            | 258         | 26            | 56         | 45730     | 192                       | 193              |
+| anim-30f-2000-gif        | 5   | 1696           | 1741        | 30            | 65         | 153094    | 1648                      | 1648             |
+| huge-w400                | 5   | 149            | 272         | 25            | 27         | 29554     | 97                        | 98               |
+| huge-w3000               | 5   | 1223           | 1446        | 56            | 94         | 728090    | 1153                      | 1153             |
+| huge-w7000-nobucket      | 3   | 4917           | 5065        | 44            | 70         | 1825956   | 4760                      | 4760             |
+| huge-rect-resize         | 5   | 10779          | 10864       | 27            | 29         | 102230    | 10732                     | 10733            |
+| huge-rect-full           | 3   | 30061          | 30073       | 24            | 24         | 139       | 30000                     | 30000            |
+| huge-rect-full-q75       | 2   | 28692          | 28958       | 53            | 56         | 3025174   | 28384                     | 28385            |
+| original-blob-100mb      | 2   | 18219          | 18226       | 1599          | 1705       | 104857600 | 18167                     | 18168            |
+
+First request for an image at a size bucket (new copy, no intermediate):
+
+| first-ever case             | n   | ttlb median ms | ttlb p90 ms | lambda duration median ms | max memory MB |
+| --------------------------- | --- | -------------- | ----------- | ------------------------- | ------------- |
+| first-w400-bucket500        | 10  | 340            | 374         | 290                       | 745           |
+| first-w1200-bucket1500      | 10  | 890            | 960         | 826                       | 745           |
+| first-w2400-bucket2500      | 10  | 2142           | 2208        | 2069                      | 745           |
+| first-02-w2900-bucket3000   | 10  | 2621           | 2732        | 2563                      | 745           |
+| first-huge-w400-bucket500   | 5   | 445            | 499         | 394                       | 745           |
+| first-huge-w3000-bucket3000 | 5   | 2765           | 2822        | 2571                      | 745           |
+
+The three `huge-rect-full` misses hit the 30 second timeout and carry no `X-Image-Optimizer` header, because the timeout answer is the `Sandbox.Timedout` body with status 200 (ADR-024). `huge-rect-full-q75` took 28.7 seconds.
+
 ## Consequences
 
 - Users get an order-of-magnitude table and the reasons behind it, with the single most important message that only the first request for a URL pays.
 - The numbers date from one day and one client location, they will age as Bun, the native module and Lambda change. `scripts/measure.ts` repeats them (`bun imageOptimizer/scripts/measure.ts`, `--only` to select cases, `--samples`, `--idleMinutes` for the idle test, `--burstOnly --noPrime` for fresh-instance memory), it creates and deletes its own objects under `assets/measure/` in the source bucket and the intermediates they produce.
-- The open problems (`rect` near the timeout, `rect` cost) stay in the product until someone decides to fix them. They are listed in the plan `.kiro/plans/image-optimizer-rect-and-chain.md`.
+- The open problems (`rect` near the timeout, `rect` cost) were fixed by ADR-025 (uncompressed PNG transport and size buckets for `rect`), which also has the measurements after the change. The `rect` rows in this ADR describe the version before it.
 
 ## Alternatives Considered
 

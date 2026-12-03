@@ -133,7 +133,9 @@ Out-of-range values are clamped. For a 1000x800 original:
 | `rect=0,0,1.0,1.0`       | `0,0,1000,800`, the whole image                    |
 | `rect=1.0,0,0.5,0.5`     | 400, `x` is at the right edge, no pixels remain    |
 
-Combined with `fit=crop`, `rect=0,0,1000,400&fit=crop&w=200&h=200&crop=left` first cuts the top 400 rows, then covers a 200x200 box from them and keeps the left part. A `rect` request skips the size buckets and needs the native module (501 without it). Animated images answer 400.
+Combined with `fit=crop`, `rect=0,0,1000,400&fit=crop&w=200&h=200&crop=left` first cuts the top 400 rows, then covers a 200x200 box from them and keeps the left part. A `rect` request needs the native module (501 without it). Animated images answer 400.
+
+`rect` uses the size buckets: the scale the output needs is computed from the region, so `rect=0,0,1000,400&w=200` is cut from a small intermediate copy, and other regions of the same image reuse it. A region that needs about the density of the original (no `w`, or a large `w` for a small region) is cut from the original and is never upscaled from a copy. Both cost about what a resize to the same output size costs (100 to 900 ms on the sample stack, see [Estimate the cost of each operation](./performance.md)), so `rect` URLs that vary per view are fine. Very large outputs are the expensive case.
 
 ## Common Pitfalls
 
@@ -147,6 +149,7 @@ Combined with `fit=crop`, `rect=0,0,1000,400&fit=crop&w=200&h=200&crop=left` fir
 - **`rect` returns 400 "no pixels inside the image".** `x` or `y` is at or beyond the edge of the oriented original. The message names the image size.
 - **`rect` with a keyword returns 400.** `x` takes `left`, `center`, `right`, `y` takes `top`, `middle`, `bottom`, `w` and `h` take neither (use `full` or a number). `rect=center,middle,0.5,0.5` is a centered half, `rect=0.5,0.5,0.5,0.5` is the bottom right quarter.
 - **`rect=0,0,1,1` gives one pixel.** Write `1.0` for the whole width or height, or use `full`.
+- **`rect` returns 422 "Image has more than 50000000 pixels, the limit set by maxPixels".** The original is over `maxPixels`, whatever the region. Raise `maxPixels` on the construct (and `timeout` for full-size outputs) or store a smaller original.
 
 ## See Also
 

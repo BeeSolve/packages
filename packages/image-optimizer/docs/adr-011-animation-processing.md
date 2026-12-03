@@ -33,6 +33,8 @@ An animated WebP was 3 to 10 times smaller than the GIF in the measurements (ADR
 
 Limits from the header make cost predictable. Measured: 30 frames of 2000x2000 take 3 seconds and 670 MB, a 24 frame 800x450 animation 0.5 seconds and 150 MB.
 
+Note 2026-12-03: ADR-022 measured the 30 frame 2000x2000 animation again on the deployed function (2048 MB) at 1.7 seconds and 156 MB. The 3 seconds and 670 MB above were measured with a setup that was not recorded and are kept as the original reasoning. Use the ADR-022 figures.
+
 ## Consequences
 
 - Cache keys, headers and URLs of GIFs change (new behaviors, `Vary: Accept`, different bytes), which is a breaking change for 0.x consumers that relied on GIFs being served as stored.

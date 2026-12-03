@@ -61,8 +61,8 @@ The distribution always comes from the caller. `createImageOptimizerDistribution
 | `failureCacheTtl`              | `Duration.minutes(5)`                 | How long responses without `Cache-Control` (timeouts, platform errors) are cached, `0` disables, at most `cacheTtl` |
 | `sizeBuckets`                  | `[500, 1000, 1500, 2000, 2500, 3000]` | Longest edge of the intermediate copies, ascending and unique                                                       |
 | `intermediateRetentionDays`    | `180`                                 | Days until intermediate copies expire                                                                               |
-| `maxSourceBytes`               | `52428800`                            | Larger originals are not processed (422)                                                                            |
-| `maxPixels`                    | `50000000`                            | Originals with more pixels are not processed (422)                                                                  |
+| `maxSourceBytes`               | `52428800`                            | Larger originals are not processed (422, the body names the limit and `maxSourceBytes`)                             |
+| `maxPixels`                    | `50000000`                            | Originals with more pixels are not processed (422, the body names the limit and `maxPixels`)                        |
 | `minSourceToBucketRatio`       | `1.5`                                 | An intermediate is only created when the original is at least this many times larger                                |
 | `maxAnimationFrames`           | `300`                                 | Animated images with more frames are not processed (422)                                                            |
 | `maxAnimationPixels`           | `300000000`                           | Animated images with more frames times pixels per frame are not processed (422)                                     |
@@ -93,7 +93,7 @@ Know the trade-offs before relying on it:
 - A cached platform error has status 200, so status-code monitoring does not see the repeats.
 - One TTL applies to all of them. A cache policy can not tell a timeout from an out-of-memory kill.
 
-4xx and 5xx statuses are not covered by `failureCacheTtl`. CloudFront decides how long it caches those with its error caching rules (error caching minimum TTL, 10 seconds by default, in the CloudFront documentation "How CloudFront processes HTTP 4xx and 5xx status codes from your origin"), for example the 429 of a throttled function or the 502 and 504 that CloudFront generates when the Function URL fails or exceeds the origin read timeout. The documentation lists 404, 414, 500, 501, 502, 503 and 504 as cached, and 400, 403, 405, 412 and 415 only when the origin sends `max-age` or `s-maxage`. Known from the documentation, not tested against the sample stack: the 10 second default for 5xx and 429 (a throttled function was not provoked). Measured: a `404` and a `422` from the function with `Cache-Control: no-store` were not cached (5 requests within 20 seconds invoked the function 5 times, 3 requests for the 422 invoked it 3 times), so the function's `no-store` is honored with `MinTTL` 0 despite 404 being on the documentation's list. The construct does not configure custom error responses.
+4xx and 5xx statuses are not covered by `failureCacheTtl`. CloudFront decides how long it caches those with its error caching rules (error caching minimum TTL, 10 seconds by default, in the CloudFront documentation "How CloudFront processes HTTP 4xx and 5xx status codes from your origin"), for example the 502 and 504 that CloudFront generates when the Function URL fails or exceeds the origin read timeout. The documentation lists 404, 414, 500, 501, 502, 503 and 504 as cached, and 400, 403, 405, 412 and 415 only when the origin sends `max-age` or `s-maxage`. Measured 2026-12-03: the 429 of a throttled function (reserved concurrency 0) was NOT cached, a retry of the same URL 3 seconds after the first 429 (the function was available again after 1 second) returned 200, so the 10 second default does not apply to 429 (the documentation does not list it either). 502 and 504 were not provoked: the Function URL streams the response, so a function timeout (1 second configured, 1000 ms `Duration` in the log) arrives as 200 with the `Sandbox.Timedout` body (see ADR-024), and 128 MB of memory did not run out for a 49 megapixel `rect`. The 10 second default for 502 and 504 is known from the documentation only. Measured: a `404` and a `422` from the function with `Cache-Control: no-store` were not cached (5 requests within 20 seconds invoked the function 5 times, 3 requests for the 422 invoked it 3 times), so the function's `no-store` is honored with `MinTTL` 0 despite 404 being on the documentation's list. The construct does not configure custom error responses.
 
 The `/{prefix}/*` behavior that serves other files from the bucket keeps the managed `CachingOptimized` policy (S3 objects usually have no `Cache-Control`, the default TTL is one day). The function does not set `Access-Control-Expose-Headers`, so scripts on another origin cannot read `X-Image-Optimizer`.
 
@@ -226,7 +226,9 @@ imgix accepts integers and floats in the same places, but does not say how `1` a
 
 The keywords follow imgix and are resolved against the oriented original and the clamped size of the region: `left` and `top` are 0, `center` and `middle` are `(size - region size) / 2` rounded, `right` and `bottom` are `size - region size`. A region larger than the image is cut to the image first, so every keyword gives 0 then. The keyword stays in the cache key as written (lowercase). Note that `rect=0.5,0.5,0.5,0.5` is not centered, `0.5` puts the left edge at the middle of the image, while `rect=center,middle,0.5,0.5` is.
 
-The rule is: `x` and `y` must lie inside the image, `w` and `h` are cut to the pixels that remain, and a region without pixels answers 400. imgix does not document out-of-range values, so this is this package's own rule. `rect` needs the native module and answers 501 without it. Size buckets are not used for `rect` requests, the region is cut from the original (decoded and re-encoded once as PNG before the other steps), so `rect` costs more per cache miss than a plain resize. Animated images answer 400.
+The rule is: `x` and `y` must lie inside the image, `w` and `h` are cut to the pixels that remain, and a region without pixels answers 400. imgix does not document out-of-range values, so this is this package's own rule. `rect` needs the native module and answers 501 without it. Animated images answer 400.
+
+`rect` uses the size buckets. The scale the output needs is computed from the region, so a small output of a large region (`rect=0,0,6000,5000&w=800` on a 48 megapixel original) is cut from a small intermediate (bucket 1500), and other regions of the same image reuse that copy. A region that needs about the density of the original (`rect=100,100,800,600` without `w`) is cut from the original, never upscaled from a bucket. The region is mapped onto the intermediate with each edge rounded to the nearest pixel of the copy, which moves an edge by at most half a pixel of the output. The output dimensions are the same as when cutting from the original.
 
 ## Serve the Original
 
@@ -276,12 +278,12 @@ Without `fm`, the response is WebP when the request's `Accept` header lists `ima
 
 ## Status Codes
 
-| Status | When                                                                                       |
-| ------ | ------------------------------------------------------------------------------------------ |
-| 400    | Unsupported or invalid parameter, value out of range, path traversal                       |
-| 404    | Missing object, path outside the assets prefix                                             |
-| 422    | Original over `maxSourceBytes` or `maxPixels`, animation over its limits, or not decodable |
-| 501    | `fit=crop`, `fit=fill`, `fit=fillmax` or `rect` without the native module                  |
+| Status | When                                                                                                                                  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Unsupported or invalid parameter, value out of range, path traversal                                                                  |
+| 404    | Missing object, path outside the assets prefix                                                                                        |
+| 422    | Original over `maxSourceBytes` or `maxPixels` (the body names the limit and the setting), animation over its limits, or not decodable |
+| 501    | `fit=crop`, `fit=fill`, `fit=fillmax` or `rect` without the native module                                                             |
 
 ## Caching
 
@@ -291,37 +293,41 @@ The CloudFront Function lowercases parameter names, drops unknown parameters and
 
 Requesting many different widths of one large original (`w=201`, `w=202`, ...) would decode the full original for every request. To bound that cost the function first creates a uniformly downscaled copy of the original at the next size bucket above the requested size, stores it in the intermediate bucket, and produces the requested size from that copy. Later requests for any size up to the same bucket read the small copy, and the original is only read for its header. Copies are keyed by the original's ETag, so overwriting an original creates new copies. Expired copies are created again when needed.
 
+The bucket is the smallest one whose copy still has at least the pixel density the output needs, and it is only used when the original is at least `minSourceToBucketRatio` times larger. With `rect` the density is the one of the region (see [Source Rectangle](#source-rectangle)). When no bucket qualifies the original is used, within `maxSourceBytes` and `maxPixels`. Larger default buckets (up to 5000) were measured and not added: for large outputs the WebP copy decodes as slowly as the JPEG original, so they saved nothing (ADR-025 in the package docs).
+
 ## Performance and cost per operation
 
-The cost of an operation is paid by the **first request for a URL** only. CloudFront then serves the response from its cache with `Cache-Control: max-age={cacheTtl}`, without invoking the Lambda. A cache hit took 170 to 200 ms in the measurements below, the same as a tiny static object. Every distinct query string is its own cache entry and its own miss, so `entropy` and `crop` variants, extra widths and extra qualities multiply the number of Lambda invocations. Every CloudFront edge location has its own cache (the first request per location is a miss, origin shield is not used). Intermediates make later sizes of the same image cheaper: the first request that needs a size bucket decodes the original once and stores the copy.
+The cost of an operation is paid by the **first request for a URL** only. CloudFront then serves the response from its cache with `Cache-Control: max-age={cacheTtl}`, without invoking the Lambda. A cache hit took 25 to 35 ms from a client near the origin (170 to 200 ms from a distant one) in the measurements below, the same as a tiny static object. Every distinct query string is its own cache entry and its own miss, so `entropy` and `crop` variants, extra widths and extra qualities multiply the number of Lambda invocations. Every CloudFront edge location has its own cache (the first request per location is a miss, origin shield is not used). Intermediates make later sizes of the same image cheaper: the first request that needs a size bucket decodes the original once and stores the copy.
 
 Measured on 2026-12-03 on the sample stack (`eu-central-1`, arm64, 2048 MB, 30 second timeout, default buckets), Lambda `Duration` of a cache miss on a warm instance with the intermediate present, 10 samples per row (fewer for the heavy rows), 4032x3024 JPEG (3.4 MB) unless noted. Indicative, not a benchmark:
 
-| Operation                                       | Lambda ms    | Compared with `w=800` |
-| ----------------------------------------------- | ------------ | --------------------- |
-| `w=400` (bucket 500)                            | 89           | 0.5x                  |
-| `w=800`, `fit`, `dpr`, `flip`, `fm`, `q`        | 100 to 200   | 1x                    |
-| `w=2400` (bucket 2500)                          | 907          | 5x                    |
-| `w=3200`, no bucket serves it                   | 1268         | 7x                    |
-| `placeholder=1`, small `bg` flatten             | 70           | 0.4x                  |
-| `fit=crop`, edge anchor, focal point, `entropy` | 150 to 170   | 1x                    |
-| focal point with `fp-z=2`                       | 332          | 1.8x                  |
-| `fit=fill`, `fit=fillmax`                       | 290          | 1.6x                  |
-| `rect`, any region (12 MP original)             | 2700 to 3400 | 15 to 19x             |
-| `rect` 5000x4000 (24 MP original)               | 7435         | 41x                   |
-| `original=1`, 3 to 6 MB                         | 100 to 170   | 0.6 to 0.9x           |
-| animation 640x360, 24 frames                    | 180 to 200   | 1x                    |
-| animation 2000x2000, 30 frames                  | 1659         | 9x                    |
+| Operation                                       | Lambda ms  | Compared with `w=800` |
+| ----------------------------------------------- | ---------- | --------------------- |
+| `w=400` (bucket 500)                            | 89         | 0.5x                  |
+| `w=800`, `fit`, `dpr`, `flip`, `fm`, `q`        | 100 to 200 | 1x                    |
+| `w=2400` (bucket 2500)                          | 907        | 5x                    |
+| `w=3200`, no bucket serves it                   | 1268       | 7x                    |
+| `placeholder=1`, small `bg` flatten             | 70         | 0.4x                  |
+| `fit=crop`, edge anchor, focal point, `entropy` | 150 to 170 | 1x                    |
+| focal point with `fp-z=2`                       | 332        | 1.8x                  |
+| `fit=fill`, `fit=fillmax`                       | 290        | 1.6x                  |
+| `rect` with a resize (bucket, 12 to 48 MP)      | 104 to 227 | 0.6 to 1.3x           |
+| `rect` 800x600 at original density (12 MP)      | 307        | 1.7x                  |
+| `rect` half of a 12 MP photo, no resize         | 640 to 660 | 3.6x                  |
+| `rect` 5000x4000 (24 MP original)               | 2550       | 14x                   |
+| `original=1`, 3 to 6 MB                         | 100 to 170 | 0.6 to 0.9x           |
+| animation 640x360, 24 frames                    | 180 to 200 | 1x                    |
+| animation 2000x2000, 30 frames                  | 1659       | 9x                    |
 
 - `crop=entropy` adds nothing measurable on top of `fit=crop` (165 against 169 ms).
-- `rect` skips size buckets and decodes the whole original on every miss, whatever the region size. On a 48 megapixel original a `rect` over the whole picture took 28 to 30 seconds, which is the default `timeout`.
+- `rect` costs about what a resize to the same output size costs. The `rect` rows were measured after ADR-025 (run `mx7tymxo`, the rest of the table is from the earlier run). Before it, every `rect` miss decoded the original and compressed it to PNG, 2.7 to 7.5 seconds, and a whole 48 megapixel picture as `rect` timed out. Now that picture takes 18 seconds at quality 60, about as long as a plain `w=8000` of it (17.4 seconds): very large WebP outputs (above about 40 megapixels at quality 45 and above) are the slow case, `rect` or not. At quality 30 the same output took 5.7 seconds.
 - `original=1` is not decoded, so its Lambda time is small, but the bytes stream through the Lambda on a miss. 20 MB took 0.4 seconds and 100 MB 18 seconds. AWS documents 2 MBps after the first 6 MB for streamed responses, plan `timeout` with that unless you measured your account.
 - A request that no size bucket serves costs 7 to 14 times a bucketed resize.
 - Creating an intermediate adds 200 ms (bucket 500) to 1.5 seconds (bucket 3000 of a 48 megapixel original) to the first request for an image.
 - A new Lambda instance reported 117 ms of `Init Duration` at the median. The client waited about 0.9 seconds longer than on a warm instance.
 - The measured time to the last byte of a miss was the Lambda time plus about 0.7 seconds of network from a client far from the origin region, a hit was 170 to 200 ms.
 
-Recommended practices: use a fixed set of 4 to 6 widths and prefer the bucket widths, warm important URLs once after publishing, use `rect` for a limited number of stored crops rather than URLs that vary per view, set `reservedConcurrentExecutions`, and use `keepActive`. The default 2048 MB held every measured request (the heaviest, a full 48 megapixel `rect`, used 745 MB). A function that exceeds `timeout` answers HTTP 200 with a JSON error body and no `Cache-Control`. CloudFront does not cache it (see [Cache behavior](#cache-behavior)), but every retry runs into the timeout again, so keep requests well inside it. The full table, the method and the caveats are in [Estimate the cost of each operation](./docs/how-to/performance.md).
+Recommended practices: use a fixed set of 4 to 6 widths and prefer the bucket widths, warm important URLs once after publishing, keep very large outputs (above about 40 megapixels) at a low `q` or raise `timeout`, set `reservedConcurrentExecutions`, and use `keepActive`. The default 2048 MB held every measured request (the highest instance high-water mark was 745 MB). A function that exceeds `timeout` answers HTTP 200 with a JSON error body and no `Cache-Control`. CloudFront does not cache it (see [Cache behavior](#cache-behavior)), but every retry runs into the timeout again, so keep requests well inside it. The full table, the method and the caveats are in [Estimate the cost of each operation](./docs/how-to/performance.md).
 
 ## Building URLs
 

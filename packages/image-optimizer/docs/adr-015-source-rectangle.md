@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the pipeline order of ADR-013.
+Accepted. Supersedes the pipeline order of ADR-013. The decision to skip size buckets for `rect` and the cost described under Consequences are superseded by ADR-025: `rect` selects a bucket by the scale of the region and the native transport is uncompressed PNG.
 
 ## Context
 

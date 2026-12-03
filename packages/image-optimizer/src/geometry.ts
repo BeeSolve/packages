@@ -112,6 +112,56 @@ export function clampRect(props: ClampRectProps): CropRect | undefined {
   return { x, y, width, height };
 }
 
+export interface ScaleRectProps {
+  /** Region resolved by `clampRect` against `source`. */
+  rect: CropRect;
+  /** Dimensions the region was resolved against (the oriented original). */
+  source: Dimensions;
+  /** Dimensions of the scaled copy of `source` the region is cut from (a size bucket). */
+  target: Dimensions;
+}
+
+/**
+ * Maps a region of the oriented original onto a scaled copy of it. Each edge is rounded to the
+ * nearest pixel of the copy, the result stays inside the copy and keeps at least one pixel on
+ * each axis. The final resize targets the exact output size, so the rounding only moves an edge
+ * by less than one pixel of the copy.
+ */
+export function scaleRect(props: ScaleRectProps): CropRect {
+  const { rect, source, target } = props;
+  const horizontal = scaleAxis({
+    start: rect.x,
+    size: rect.width,
+    scale: target.width / source.width,
+    limit: target.width,
+  });
+  const vertical = scaleAxis({
+    start: rect.y,
+    size: rect.height,
+    scale: target.height / source.height,
+    limit: target.height,
+  });
+  return {
+    x: horizontal.start,
+    y: vertical.start,
+    width: horizontal.size,
+    height: vertical.size,
+  };
+}
+
+interface ScaleAxisProps {
+  start: number;
+  size: number;
+  scale: number;
+  limit: number;
+}
+
+function scaleAxis(props: ScaleAxisProps): { start: number; size: number } {
+  const start = Math.min(Math.round(props.start * props.scale), props.limit - 1);
+  const end = Math.min(Math.round((props.start + props.size) * props.scale), props.limit);
+  return { start, size: Math.max(1, end - start) };
+}
+
 interface ResolveRectValueProps {
   value: RectValue;
   size: number;

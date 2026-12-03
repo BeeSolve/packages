@@ -206,3 +206,31 @@ function predict(props: { filter: number; left: number; up: number; upLeft: numb
   }
   return 0;
 }
+
+export interface ExifOrientationProps {
+  jpeg: Uint8Array;
+  /** EXIF orientation tag value, 1 to 8. */
+  orientation: number;
+}
+
+/** Inserts a minimal EXIF APP1 segment with only the orientation tag after the SOI marker. */
+export function withExifOrientation(props: ExifOrientationProps): Uint8Array {
+  const tiff = new Uint8Array(26);
+  const view = new DataView(tiff.buffer);
+  tiff.set([0x4d, 0x4d, 0x00, 0x2a]);
+  view.setUint32(4, 8);
+  view.setUint16(8, 1);
+  view.setUint16(10, 0x0112);
+  view.setUint16(12, 3);
+  view.setUint32(14, 1);
+  view.setUint16(18, props.orientation);
+  view.setUint32(22, 0);
+  const header = new TextEncoder().encode("Exif\0\0");
+  const segmentLength = 2 + header.length + tiff.length;
+  const segment = concat([
+    new Uint8Array([0xff, 0xe1, segmentLength >> 8, segmentLength & 0xff]),
+    header,
+    tiff,
+  ]);
+  return concat([props.jpeg.subarray(0, 2), segment, props.jpeg.subarray(2)]);
+}

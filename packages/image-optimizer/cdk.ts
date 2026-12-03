@@ -140,7 +140,7 @@ export interface ImageOptimizerProps {
   readonly maxAnimationFrames?: number;
   /**
    * Animated images with more frames times pixels per frame than this are not processed (HTTP 422).
-   * Decoding costs about 25 ms and 5.6 bytes of memory per million frame pixels,
+   * Decoding costs about 14 ms and 0.8 MB of memory per million frame pixels (a 30 frame 2000x2000 animation takes about 1.7 s and 156 MB),
    * so the default stays well inside the default memory and timeout.
    *
    * @default 300000000

@@ -1,7 +1,7 @@
 import { negotiateFormat } from "./accept";
 import { selectBucket } from "./buckets";
-import { clampRect, computeGeometry, rotateDimensions } from "./geometry";
-import type { Dimensions, Geometry } from "./geometry";
+import { clampRect, computeGeometry, rotateDimensions, scaleRect } from "./geometry";
+import type { CropRect, Dimensions, Geometry } from "./geometry";
 import { intermediateKey } from "./intermediates";
 import type { IntermediateStore } from "./intermediates";
 import { nativeErrorKind, nativeErrorMessage } from "./native";
@@ -46,6 +46,11 @@ export const outcomeHeaderName = "X-Image-Optimizer";
 
 const sniffLengths = [16 * 1024, 128 * 1024, 1024 * 1024];
 const intermediateQuality = 95;
+/**
+ * Stills reach the native module as stored (uncompressed) PNG. The default zlib level spent more
+ * than 90 percent of a `rect` miss on compressing bytes that never leave the process (ADR-025).
+ */
+const transportCompressionLevel = 0;
 const placeholderLongestEdge = 64;
 const whiteBackground = 0xffffffff;
 
@@ -97,7 +102,7 @@ export async function processImage(props: ProcessImageProps): Promise<Response> 
     return passthroughResponse({ source, key, stat, format, config });
   }
   if (stat.size > config.maxSourceBytes) {
-    return textResponse(422, `Image is larger than ${config.maxSourceBytes} bytes`);
+    return textResponse(422, sourceBytesMessage(config.maxSourceBytes));
   }
 
   try {
@@ -107,7 +112,9 @@ export async function processImage(props: ProcessImageProps): Promise<Response> 
     return await renderImage({ ...props, stat, original: sniffed });
   } catch (error) {
     const code = errorCode(error);
-    if (code === "ERR_IMAGE_TOO_MANY_PIXELS") return textResponse(422, "Image has too many pixels");
+    if (code === "ERR_IMAGE_TOO_MANY_PIXELS") {
+      return textResponse(422, sourcePixelsMessage(config.maxPixels));
+    }
     if (code === "ERR_IMAGE_DECODE_FAILED") return textResponse(422, "Image cannot be decoded");
     const kind = nativeErrorKind(error);
     if (kind === "limit" || kind === "decode" || kind === "format") {
@@ -157,7 +164,7 @@ async function sniff(props: SniffProps): Promise<Sniffed> {
       }
       if (code === "ERR_IMAGE_FORMAT_UNSUPPORTED") return { kind: "unsupported", format: "other" };
       if (code === "ERR_IMAGE_TOO_MANY_PIXELS") {
-        return { kind: "rejected", message: "Image has too many pixels" };
+        return { kind: "rejected", message: sourcePixelsMessage(props.maxPixels) };
       }
       if (code !== "ERR_IMAGE_DECODE_FAILED") throw error;
       if (bytes.length >= props.stat.size) {
@@ -321,25 +328,28 @@ async function renderImage(props: RenderProps): Promise<Response> {
     );
   }
 
-  const input = await selectInput({
-    ...props,
-    sourceDimensions,
-    geometry,
-    target: geometry.resize,
-  });
+  const input = await selectInput({ ...props, sourceDimensions, geometry });
   if (input.kind === "rejected") return textResponse(422, input.message);
 
+  const region =
+    geometry.sourceRect == null
+      ? undefined
+      : scaleRect({
+          rect: geometry.sourceRect,
+          source: sourceDimensions,
+          target: input.dimensions,
+        });
   const decoded = new Bun.Image(input.bytes, { maxPixels: config.maxPixels });
   const image =
-    geometry.sourceRect != null && native != null
+    region != null && !coversImage({ rect: region, image: input.dimensions }) && native != null
       ? await compose({
           image: decoded,
           native,
           maxPixels: config.maxPixels,
-          steps: { crop: geometry.sourceRect },
+          steps: { crop: region },
         })
       : decoded;
-  const imageDimensions = geometry.sourceRect ?? input.dimensions;
+  const imageDimensions = region ?? input.dimensions;
   applyOrientation({ image, geometry });
   const rotated = rotateDimensions({ source: imageDimensions, rotation: geometry.rotate });
   if (rotated.width !== geometry.resize.width || rotated.height !== geometry.resize.height) {
@@ -425,7 +435,7 @@ interface ComposeProps {
 }
 
 async function compose(props: ComposeProps): Promise<Bun.Image> {
-  const png = await props.image.png().bytes();
+  const png = await props.image.png({ compressionLevel: transportCompressionLevel }).bytes();
   const composed = props.native.compose({ input: png, steps: props.steps });
   return new Bun.Image(composed, { maxPixels: props.maxPixels });
 }
@@ -463,11 +473,11 @@ async function renderAnimation(props: RenderAnimationProps): Promise<Response> {
 
   const bytes = await source.read(key);
   if (bytes.length > config.maxSourceBytes) {
-    return textResponse(422, `Image is larger than ${config.maxSourceBytes} bytes`);
+    return textResponse(422, sourceBytesMessage(config.maxSourceBytes));
   }
   const info = native.inspect(bytes);
   if (info.width * info.height > config.maxPixels) {
-    return textResponse(422, "Image has too many pixels");
+    return textResponse(422, sourcePixelsMessage(config.maxPixels));
   }
 
   if (params.rect != null) {
@@ -570,32 +580,21 @@ function optimizedResponse(props: OptimizedResponseProps): Response {
 interface SelectInputProps extends RenderProps {
   sourceDimensions: Dimensions;
   geometry: Geometry;
-  target: Dimensions;
 }
 
 type Input =
   | { kind: "input"; bytes: Uint8Array; dimensions: Dimensions }
   | { kind: "rejected"; message: string };
 
+/**
+ * With `rect`, `geometry.requiredScale` is the scale of the region, not of the whole image, so a
+ * small output of a large region is cut from a small intermediate (ADR-025).
+ */
 async function selectInput(props: SelectInputProps): Promise<Input> {
-  const { source, key, config, sourceDimensions, target } = props;
-  if (props.geometry.sourceRect != null) {
-    const bytes = await readOriginal({ source, key, maxSourceBytes: config.maxSourceBytes });
-    if (bytes == null) return oversized(config.maxSourceBytes);
-    return { kind: "input", bytes, dimensions: sourceDimensions };
-  }
-
-  const rotatedSource = rotateDimensions({
-    source: sourceDimensions,
-    rotation: props.geometry.rotate,
-  });
-  const requiredScale = Math.max(
-    target.width / rotatedSource.width,
-    target.height / rotatedSource.height,
-  );
+  const { source, key, config, sourceDimensions } = props;
   const bucket = selectBucket({
     source: sourceDimensions,
-    requiredScale,
+    requiredScale: props.geometry.requiredScale,
     sizeBuckets: config.sizeBuckets,
     minSourceToBucketRatio: config.minSourceToBucketRatio,
   });
@@ -623,8 +622,26 @@ async function selectInput(props: SelectInputProps): Promise<Input> {
   return { kind: "input", bytes: intermediate, dimensions };
 }
 
+interface CoversImageProps {
+  rect: CropRect;
+  image: Dimensions;
+}
+
+function coversImage(props: CoversImageProps): boolean {
+  const { rect, image } = props;
+  return rect.x === 0 && rect.y === 0 && rect.width === image.width && rect.height === image.height;
+}
+
 function oversized(maxSourceBytes: number): Input {
-  return { kind: "rejected", message: `Image is larger than ${maxSourceBytes} bytes` };
+  return { kind: "rejected", message: sourceBytesMessage(maxSourceBytes) };
+}
+
+function sourceBytesMessage(maxSourceBytes: number): string {
+  return `Image is larger than ${maxSourceBytes} bytes, the limit set by maxSourceBytes`;
+}
+
+function sourcePixelsMessage(maxPixels: number): string {
+  return `Image has more than ${maxPixels} pixels, the limit set by maxPixels`;
 }
 
 interface ReadOriginalProps {

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The transport stays PNG, but ADR-025 writes it uncompressed in both directions (`compressionLevel: 0` in Bun, `NoCompression` in the module), which made the transport 20 to 30 times faster.
 
 ## Context
 

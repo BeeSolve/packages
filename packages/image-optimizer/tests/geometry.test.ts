@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 
-import { clampRect, computeGeometry } from "../src/geometry";
-import type { Dimensions, RectValue } from "../src/geometry";
+import { defaultMinSourceToBucketRatio, defaultSizeBuckets, selectBucket } from "../src/buckets";
+import { clampRect, computeGeometry, rotateDimensions, scaleRect } from "../src/geometry";
+import type { CropRect, Dimensions, RectValue } from "../src/geometry";
 import { parseParams } from "../src/params";
 import { createImage } from "./fixtures";
 
@@ -360,6 +361,163 @@ describe("clampRect", () => {
   it("returns undefined for an empty region", () => {
     expect(clampRect({ rect: { x: 0, y: 0, width: 0, height: 1 }, source })).toBeUndefined();
   });
+});
+
+describe("scaleRect", () => {
+  const photo = { width: 4032, height: 3024 };
+  const bucket1000 = { width: 1000, height: 750 };
+
+  interface ScaleRow {
+    name: string;
+    rect: CropRect;
+    source: Dimensions;
+    target: Dimensions;
+    expected: CropRect;
+  }
+
+  const scaleRows: Array<ScaleRow> = [
+    {
+      name: "the whole image maps to the whole copy",
+      rect: { x: 0, y: 0, ...photo },
+      source: photo,
+      target: bucket1000,
+      expected: { x: 0, y: 0, width: 1000, height: 750 },
+    },
+    {
+      name: "a region touching the right and bottom edge ends at the edge of the copy",
+      rect: { x: 3032, y: 2024, width: 1000, height: 1000 },
+      source: photo,
+      target: bucket1000,
+      expected: { x: 752, y: 502, width: 248, height: 248 },
+    },
+    {
+      name: "a 1px region keeps one pixel",
+      rect: { x: 2000, y: 1500, width: 1, height: 1 },
+      source: photo,
+      target: bucket1000,
+      expected: { x: 496, y: 372, width: 1, height: 1 },
+    },
+    {
+      name: "a 1px region in the last pixel stays inside the copy",
+      rect: { x: 4031, y: 3023, width: 1, height: 1 },
+      source: photo,
+      target: bucket1000,
+      expected: { x: 999, y: 749, width: 1, height: 1 },
+    },
+    {
+      name: "a 1px region at the origin",
+      rect: { x: 0, y: 0, width: 1, height: 1 },
+      source: photo,
+      target: bucket1000,
+      expected: { x: 0, y: 0, width: 1, height: 1 },
+    },
+    {
+      name: "the centre half rounds half pixels up",
+      rect: { x: 1008, y: 756, width: 2016, height: 1512 },
+      source: photo,
+      target: bucket1000,
+      expected: { x: 250, y: 188, width: 500, height: 375 },
+    },
+    {
+      name: "the same size is the identity",
+      rect: { x: 17, y: 3, width: 101, height: 7 },
+      source: photo,
+      target: photo,
+      expected: { x: 17, y: 3, width: 101, height: 7 },
+    },
+    {
+      name: "a portrait source after EXIF orientation",
+      rect: { x: 0, y: 2016, width: 3024, height: 2016 },
+      source: { width: 3024, height: 4032 },
+      target: { width: 750, height: 1000 },
+      expected: { x: 0, y: 500, width: 750, height: 500 },
+    },
+  ];
+
+  for (const row of scaleRows) {
+    it(row.name, () => {
+      expect(scaleRect({ rect: row.rect, source: row.source, target: row.target })).toEqual(
+        row.expected,
+      );
+    });
+  }
+
+  it("stays inside the copy and keeps at least one pixel for every region", () => {
+    const source = { width: 37, height: 23 };
+    const target = { width: 10, height: 6 };
+    const problems: Array<string> = [];
+    for (let x = 0; x < source.width; x++) {
+      for (let width = 1; x + width <= source.width; width++) {
+        const rect = { x, y: x % source.height, width, height: 1 + (width % 5) };
+        const clamped = clampRect({ rect, source });
+        if (clamped == null) continue;
+        const scaled = scaleRect({ rect: clamped, source, target });
+        const inside =
+          scaled.width >= 1 &&
+          scaled.height >= 1 &&
+          scaled.x + scaled.width <= target.width &&
+          scaled.y + scaled.height <= target.height;
+        if (!inside) problems.push(`${JSON.stringify(clamped)} -> ${JSON.stringify(scaled)}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("rect on size buckets", () => {
+  const photo = { width: 4032, height: 3024 };
+
+  interface BucketRow {
+    query: string;
+    bucket: number | undefined;
+    region?: CropRect;
+  }
+
+  const bucketRows: Array<BucketRow> = [
+    { query: "rect=0,0,800,600", bucket: undefined },
+    { query: "rect=100,100,800,600&w=400", bucket: 2500 },
+    { query: "rect=0,0,4032,3024&w=400", bucket: 500 },
+    {
+      query: "rect=0.25,0.25,0.5,0.5&w=400",
+      bucket: 1000,
+      region: { x: 250, y: 188, width: 500, height: 375 },
+    },
+    {
+      query: "rect=center,middle,0.5,0.5&w=400",
+      bucket: 1000,
+      region: { x: 250, y: 188, width: 500, height: 375 },
+    },
+    { query: "rect=0,0,2016,1512&w=400&flip=h", bucket: 1000 },
+    { query: "rect=0,0,2016,1512&w=400&rot=90", bucket: 1500 },
+    { query: "rect=0,0,2016,1512&w=400&dpr=2", bucket: 2000 },
+    { query: "rect=0,0,2016,1512&fit=crop&w=300&h=300", bucket: 1000 },
+    { query: "rect=0,0,2016,1512&fit=fill&w=300&h=300", bucket: 1000 },
+    { query: "rect=right,bottom,2016,1512&w=400", bucket: 1000 },
+    { query: "rect=0,0,2016,1512&w=1200", bucket: 2500 },
+    { query: "rect=0,0,2016,1512&w=1500", bucket: undefined },
+  ];
+
+  for (const row of bucketRows) {
+    it(`${row.query} reads bucket ${row.bucket ?? "none (original)"}`, () => {
+      const geometry = computeGeometry({ source: photo, params: parseParams(row.query) });
+      const bucket = selectBucket({
+        source: photo,
+        requiredScale: geometry.requiredScale,
+        sizeBuckets: defaultSizeBuckets,
+        minSourceToBucketRatio: defaultMinSourceToBucketRatio,
+      });
+      expect(bucket).toBe(row.bucket);
+      if (bucket == null || geometry.sourceRect == null) return;
+
+      const scale = bucket / photo.width;
+      const target = { width: bucket, height: Math.round(photo.height * scale) };
+      const region = scaleRect({ rect: geometry.sourceRect, source: photo, target });
+      if (row.region != null) expect(region).toEqual(row.region);
+      const oriented = rotateDimensions({ source: region, rotation: geometry.rotate });
+      expect(oriented.width).toBeGreaterThanOrEqual(geometry.resize.width - 1);
+      expect(oriented.height).toBeGreaterThanOrEqual(geometry.resize.height - 1);
+    });
+  }
 });
 
 describe("rect fractions", () => {

@@ -6,8 +6,16 @@ import { processImage } from "../src/pipeline";
 import type { PipelineConfig } from "../src/pipeline";
 import { createAnimatedWebp, createGif, createSolidGif } from "./animations";
 import { createFakeSource, createFakeStore } from "./fakes";
-import type { FakeFile } from "./fakes";
-import { createImage, createPixelPng, createRgbaPng, decodePng, rgbaAt } from "./fixtures";
+import type { FakeFile, FakeSource, FakeStore } from "./fakes";
+import {
+  createImage,
+  createPixelPng,
+  createRgbaPng,
+  decodePng,
+  rgbaAt,
+  withExifOrientation,
+} from "./fixtures";
+import type { Pixels } from "./fixtures";
 import { native } from "./nativeFixture";
 
 beforeAll(() => {
@@ -526,7 +534,7 @@ describe("rect", () => {
       expect(response.headers.get("X-Image-Optimizer")).toBe("placeholder");
     });
 
-    it("skips size buckets and cuts from the original", async () => {
+    it("cuts a small output of a large region from a size bucket", async () => {
       const bytes = await createImage({ width: 1800, height: 1200, format: "jpeg" });
       const fake = createFakeSource({
         photo: { bytes, contentType: "image/jpeg", etag: '"etag-1"' },
@@ -544,8 +552,7 @@ describe("rect", () => {
       expect(response.status).toBe(200);
       const metadata = await new Bun.Image(new Uint8Array(await response.arrayBuffer())).metadata();
       expect([metadata.width, metadata.height]).toEqual([250, 167]);
-      expect(fakeStore.stats.get).toBe(0);
-      expect(fakeStore.stats.put).toBe(0);
+      expect(Object.keys(fakeStore.items)).toEqual(["v1/photo/etag-1/1000"]);
     });
 
     it("answers 400 for animated images", async () => {
@@ -556,6 +563,157 @@ describe("rect", () => {
       });
       expect(response.status).toBe(400);
     });
+  });
+});
+
+describe.skipIf(native == null)("rect on size buckets", () => {
+  const texture = createPixelPng({
+    width: 1800,
+    height: 1200,
+    pixel: ({ x, y }) => [
+      Math.round(127 + 127 * Math.sin(x / 7) * Math.cos(y / 11)),
+      Math.round(127 + 127 * Math.sin((x + y) / 23)),
+      (x * 3 + y * 5) % 256 > 128 ? 200 : 40,
+    ],
+  });
+  const originalOnly: Partial<PipelineConfig> = { sizeBuckets: [] };
+
+  interface BucketRunProps {
+    bytes: Uint8Array;
+    query: string;
+    settings?: Partial<PipelineConfig>;
+    fake?: FakeSource;
+    fakeStore?: FakeStore;
+  }
+
+  async function bucketRun(props: BucketRunProps) {
+    const fake =
+      props.fake ??
+      createFakeSource({ photo: { bytes: props.bytes, contentType: "image/jpeg", etag: '"e"' } });
+    const fakeStore = props.fakeStore ?? createFakeStore();
+    const response = await processImage({
+      source: fake.source,
+      store: fakeStore.store,
+      key: "photo",
+      params: parseParams(`${props.query}&fm=png`),
+      accept: undefined,
+      config: { ...config, ...props.settings },
+      native,
+    });
+    expect(response.status).toBe(200);
+    return { pixels: decodePng(new Uint8Array(await response.arrayBuffer())), fake, fakeStore };
+  }
+
+  function meanAbsoluteDifference(left: Pixels, right: Pixels): number {
+    const total = left.data.reduce(
+      (sum, value, index) => sum + Math.abs(value - (right.data[index] ?? 0)),
+      0,
+    );
+    return total / left.data.length;
+  }
+
+  let textureJpeg: Uint8Array = new Uint8Array(0);
+  beforeAll(async () => {
+    textureJpeg = await new Bun.Image(texture).jpeg({ quality: 90 }).bytes();
+  });
+
+  it("matches the old original path for a mid-scale region", async () => {
+    const query = "rect=300,200,1200,800&w=400";
+    const bucket = await bucketRun({ bytes: textureJpeg, query });
+    const original = await bucketRun({ bytes: textureJpeg, query, settings: originalOnly });
+    expect(Object.keys(bucket.fakeStore.items)).toEqual(["v1/photo/e/1000"]);
+    expect(original.fakeStore.stats).toEqual({ get: 0, put: 0 });
+    expect([bucket.pixels.width, bucket.pixels.height]).toEqual([400, 267]);
+    expect([original.pixels.width, original.pixels.height]).toEqual([400, 267]);
+    expect(meanAbsoluteDifference(bucket.pixels, original.pixels)).toBeLessThan(4);
+  });
+
+  const combinations = [
+    "rect=0.25,0.25,0.5,0.5&w=200",
+    "rect=center,middle,900,600&w=200",
+    "rect=right,bottom,900,600&w=200",
+    "rect=300,200,1200,800&w=200&rot=90",
+    "rect=300,200,1200,800&w=200&rot=270&flip=hv",
+    "rect=300,200,1200,800&w=100&dpr=2",
+    "rect=300,200,1200,800&fit=crop&w=200&h=200",
+    "rect=300,200,1200,800&fit=crop&w=200&h=200&crop=entropy",
+    "rect=300,200,1200,800&fit=fill&w=300&h=300&bg=ff0000",
+    "rect=0,0,1800,1200&w=300",
+  ];
+
+  for (const query of combinations) {
+    it(`keeps the dimensions and the pixels of ${query}`, async () => {
+      const bucket = await bucketRun({ bytes: textureJpeg, query });
+      const original = await bucketRun({ bytes: textureJpeg, query, settings: originalOnly });
+      expect(bucket.fakeStore.stats.put).toBe(1);
+      expect([bucket.pixels.width, bucket.pixels.height]).toEqual([
+        original.pixels.width,
+        original.pixels.height,
+      ]);
+      expect(meanAbsoluteDifference(bucket.pixels, original.pixels)).toBeLessThan(12);
+    });
+  }
+
+  it("cuts a second region from the stored intermediate without reading the original", async () => {
+    const first = await bucketRun({ bytes: textureJpeg, query: "rect=0,0,900,600&w=200" });
+    expect(first.fake.stats.read).toBe(1);
+    const second = await bucketRun({
+      bytes: textureJpeg,
+      query: "rect=900,600,900,600&w=200",
+      fake: first.fake,
+      fakeStore: first.fakeStore,
+    });
+    expect([second.pixels.width, second.pixels.height]).toEqual([200, 133]);
+    expect(second.fake.stats.read).toBe(1);
+    expect(second.fakeStore.stats).toEqual({ get: 2, put: 1 });
+  });
+
+  it("uses the original when the region needs more pixels than any bucket has", async () => {
+    const result = await bucketRun({ bytes: textureJpeg, query: "rect=100,100,800,600" });
+    expect([result.pixels.width, result.pixels.height]).toEqual([800, 600]);
+    expect(result.fakeStore.stats).toEqual({ get: 0, put: 0 });
+    expect(result.fake.stats.read).toBe(1);
+  });
+
+  it("cuts the oriented region of an EXIF-rotated JPEG from the bucket", async () => {
+    const stored = createPixelPng({
+      width: 1600,
+      height: 1000,
+      pixel: ({ x }) => (x < 800 ? [255, 0, 0] : [0, 0, 255]),
+    });
+    const bytes = withExifOrientation({
+      jpeg: await new Bun.Image(stored).jpeg({ quality: 90 }).bytes(),
+      orientation: 6,
+    });
+    const top = await bucketRun({ bytes, query: "rect=0,0,1.0,0.5&w=200" });
+    const bottom = await bucketRun({ bytes, query: "rect=0,0.5,1.0,0.5&w=200" });
+    expect(Object.keys(top.fakeStore.items)).toEqual(["v1/photo/e/500"]);
+    expect([top.pixels.width, top.pixels.height]).toEqual([200, 160]);
+    const [red = 0, , blue = 0] = rgbaAt({ pixels: top.pixels, x: 100, y: 80 });
+    expect(red).toBeGreaterThan(200);
+    expect(blue).toBeLessThan(60);
+    const [bottomRed = 0, , bottomBlue = 0] = rgbaAt({ pixels: bottom.pixels, x: 100, y: 80 });
+    expect(bottomRed).toBeLessThan(60);
+    expect(bottomBlue).toBeGreaterThan(200);
+  });
+
+  it("names the limit and the setting when the original has too many pixels", async () => {
+    const fake = createFakeSource({
+      photo: { bytes: textureJpeg, contentType: "image/jpeg", etag: '"e"' },
+    });
+    const response = await processImage({
+      source: fake.source,
+      store: createFakeStore().store,
+      key: "photo",
+      params: parseParams("rect=0,0,100,100"),
+      accept: undefined,
+      config: { ...config, maxPixels: 1_000_000 },
+      native,
+    });
+    expect(response.status).toBe(422);
+    expect(await response.text()).toBe(
+      "Image has more than 1000000 pixels, the limit set by maxPixels",
+    );
   });
 });
 

@@ -135,15 +135,16 @@ pub fn encode_webp_animation(
     Ok(data.to_vec())
 }
 
-/// Stills travel between Bun and this module as PNG: it encodes several times faster than
-/// lossless WebP on the Bun side, and the module writes it with the fastest setting.
+/// Stills travel between Bun and this module as uncompressed PNG (stored deflate blocks, no
+/// filter): the bytes never leave the process, and any compression costs more time than the
+/// copy it saves (ADR-025).
 pub fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, width, height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Fast);
+        encoder.set_compression(png::Compression::NoCompression);
         let mut writer =
             encoder.write_header().map_err(|error| format!("ERR_ENCODE: {error}"))?;
         writer.write_image_data(rgba).map_err(|error| format!("ERR_ENCODE: {error}"))?;

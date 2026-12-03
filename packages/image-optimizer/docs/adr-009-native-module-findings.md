@@ -68,3 +68,5 @@ Rejected for the build, glibc and load questions: a container answered them in m
 ## Follow-up
 
 The implementation is described in ADR-010 (build), ADR-011 (animations), ADR-012 (background, padding, PNG transport) and ADR-013 (crop). The lossless WebP transport mentioned above was replaced by PNG (ADR-012).
+
+Note 2026-12-03: the 3 s and 660 to 670 MB figures in this ADR are from the early prototype. ADR-022 measured 1.7 s and 156 MB on the deployed function.

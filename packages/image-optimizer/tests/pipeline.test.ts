@@ -332,6 +332,9 @@ describe("limits", () => {
 
     expect(response.status).toBe(422);
     expect(response.headers.get("X-Image-Optimizer")).toBeNull();
+    expect(await response.text()).toBe(
+      "Image is larger than 1000 bytes, the limit set by maxSourceBytes",
+    );
   });
 
   it("rejects sources with more pixels than maxPixels", async () => {
@@ -342,7 +345,9 @@ describe("limits", () => {
     });
 
     expect(response.status).toBe(422);
-    expect(await response.text()).toContain("pixels");
+    expect(await response.text()).toBe(
+      "Image has more than 10000 pixels, the limit set by maxPixels",
+    );
   });
 
   it("rejects images that cannot be decoded", async () => {
