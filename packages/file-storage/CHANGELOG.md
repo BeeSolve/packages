@@ -1,5 +1,13 @@
 # @beesolve/file-storage
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [b85b11d]
+- Updated dependencies [b98f9f2]
+  - @beesolve/image-optimizer@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
