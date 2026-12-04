@@ -149,6 +149,53 @@ const baseExpectations: Array<Expectation> = [
   },
   { name: "invalid value", path: "/assets/photos/01.jpeg?w=abc", status: 400, edgeGenerated: true },
   { name: "value above limit", path: "/assets/photos/01.jpeg?w=9000", status: 400, outcome: null },
+  {
+    name: "output above maxOutputPixels (w=7000 of a 4:3 photo) answers 400 naming the limit",
+    path: "/assets/photos/01.jpeg?w=7000",
+    status: 400,
+    outcome: null,
+    bodyStartsWith:
+      "Output would have 36750000 pixels, more than the limit of 25000000 set by maxOutputPixels",
+  },
+  {
+    name: "the same output through dpr is counted (w=4000&dpr=2)",
+    path: "/assets/photos/01.jpeg?dpr=2&w=4000",
+    status: 400,
+    outcome: null,
+    bodyStartsWith: "Output would have 48000000 pixels, more than the limit of 25000000",
+  },
+  {
+    name: "animation above maxOutputPixels answers 400",
+    path: "/assets/fixtures/animated-large.gif?w=8000",
+    status: 400,
+    outcome: null,
+    bodyStartsWith: "Output would have 36000000 pixels, more than the limit of 25000000",
+  },
+  {
+    name: "output exactly at maxOutputPixels (5000x5000) is served",
+    path: "/assets/photos/01.jpeg?fit=scale&h=5000&q=60&w=5000",
+    accept: imageAccept,
+    status: 200,
+    contentType: "image/webp",
+    outcome: "optimized",
+    width: 5000,
+    height: 5000,
+  },
+  {
+    name: "placeholder with a huge width is not limited",
+    path: "/assets/photos/01.jpeg?placeholder=1&w=8000",
+    status: 200,
+    contentType: "text/plain; charset=utf-8",
+    outcome: "placeholder",
+    bodyStartsWith: "data:image/",
+  },
+  {
+    name: "original=1 is not limited",
+    path: "/assets/photos/01.jpeg?original=1",
+    status: 200,
+    contentType: "image/jpeg",
+    outcome: "original",
+  },
   { name: "traversal", path: "/assets/photos%2F..%2F01.jpeg", status: 400, edgeGenerated: true },
   { name: "missing image", path: "/assets/photos/missing.jpeg?w=100", status: 404, outcome: null },
   { name: "outside the prefix", path: "/secret.jpg", status: 404, edgeGenerated: true },
@@ -799,7 +846,9 @@ async function check(expectation: Expectation): Promise<Array<string>> {
   }
   if (
     expectation.bodyStartsWith != null &&
-    !new TextDecoder().decode(body.subarray(0, 32)).startsWith(expectation.bodyStartsWith)
+    !new TextDecoder()
+      .decode(body.subarray(0, Math.max(32, expectation.bodyStartsWith.length)))
+      .startsWith(expectation.bodyStartsWith)
   ) {
     problems.push("unexpected body");
   }

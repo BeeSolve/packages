@@ -43,13 +43,22 @@ export async function runLargeSourceChecks(
     const results: Array<LargeSourceCheck> = [];
     const quality = 40 + Math.floor(Math.random() * 50);
     results.push({
-      name: "rect over the whole 48 MP original answers well inside the timeout",
+      name: "rect over the whole 48 MP original with an output of 18.75 MP answers well inside the timeout",
       problems: await expectImage({
         stack,
-        path: `/${hugeKey}?q=${quality}&rect=0,0,8000,6000`,
-        width: 8000,
-        height: 6000,
+        path: `/${hugeKey}?q=${quality}&rect=0,0,8000,6000&w=5000`,
+        width: 5000,
+        height: 3750,
         maxMs: timeoutBudgetMs,
+      }),
+    });
+    results.push({
+      name: "rect over the whole 48 MP original at full size answers 400 naming maxOutputPixels",
+      problems: await expectRejected({
+        stack,
+        path: `/${hugeKey}?q=${quality}&rect=0,0,8000,6000`,
+        status: 400,
+        body: "Output would have 48000000 pixels, more than the limit of 25000000 set by maxOutputPixels",
       }),
     });
     results.push({
@@ -100,6 +109,7 @@ export async function runLargeSourceChecks(
       problems: await expectRejected({
         stack,
         path: `/${overKey}?rect=0,0,800,600`,
+        status: 422,
         body: "Image has more than 50000000 pixels, the limit set by maxPixels",
       }),
     });
@@ -155,6 +165,7 @@ async function expectImage(props: ExpectImageProps): Promise<Array<string>> {
 interface ExpectRejectedProps {
   stack: LargeSourceStack;
   path: string;
+  status: number;
   body: string;
 }
 
@@ -164,7 +175,7 @@ async function expectRejected(props: ExpectRejectedProps): Promise<Array<string>
   });
   const body = await response.text();
   const problems: Array<string> = [];
-  if (response.status !== 422) problems.push(`status ${response.status}`);
+  if (response.status !== props.status) problems.push(`status ${response.status}`);
   if (body !== props.body) problems.push(`body ${JSON.stringify(body)}`);
   return problems;
 }

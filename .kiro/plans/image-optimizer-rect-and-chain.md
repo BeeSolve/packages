@@ -1,6 +1,6 @@
 # Image Optimizer: `rect`, chained mutations, original, focal point (`@beesolve/image-optimizer`)
 
-## Status: Complete (2026-12-03). Tasks 1 to 8 are done, uncommitted in the working tree for the user's review. Deployed to `SamplesImageOptimizer` (shared-dev, eu-central-1) and verified with 114 checks. Follow-up the same day: `rect` on size buckets and uncompressed PNG transport (ADR-025), deployed and verified with 119 checks, which also fixes open problem (2) of the outcome section (the full 48 megapixel `rect` took 18 seconds instead of timing out) and the `rect` cost (now close to a resize of the same output size). Problem (1) was fixed by ADR-023 and ADR-024, (3) is unchanged. Decisions below were agreed with the user, the sections "Outcome and deviations" and "What is not verified" record what changed after the plan was written.
+## Status: Complete (2026-12-03). Tasks 1 to 8 are done, uncommitted in the working tree for the user's review. Deployed to `SamplesImageOptimizer` (shared-dev, eu-central-1) and verified with 114 checks. Follow-up the same day: `rect` on size buckets and uncompressed PNG transport (ADR-025), deployed and verified with 119 checks, which also fixes open problem (2) of the outcome section (the full 48 megapixel `rect` took 18 seconds instead of timing out) and the `rect` cost (now close to a resize of the same output size). Problem (1) was fixed by ADR-023 and ADR-024, (3) is unchanged. Second follow-up the same day (ADR-026): the slow WebP encodes above about 40 megapixels are explained (libwebp restarts its encoder pass when the prediction modes do not fit its 512 KB partition), the new `maxOutputPixels` prop (default 25 million, 400 above it) bounds outputs, and WebP outputs of 40 million pixels and more are encoded by the native module with `partition_limit`. Deployed and verified with 126 checks. Decisions below were agreed with the user, the sections "Outcome and deviations" and "What is not verified" record what changed after the plan was written.
 
 ## Problem Statement
 
@@ -206,3 +206,14 @@ Same rules as `.kiro/plans/file-storage.md` (Execution Instructions). Check gate
 
 - Faces and objects (see `.kiro/plans/focal-point-detection.md`).
 - Done (2026-12-03, ADR-025): size bucket selection for `rect` requests, together with an uncompressed PNG transport to the native module. Not adopted from the same request: a 25 megapixel cap and a rule against using the original for mutations, see ADR-025 sections 4 and 5.
+- Done (2026-12-03, ADR-026): `maxOutputPixels` (the 25 megapixel cap, on the output), the explanation of the WebP slowdown on Lambda (libwebp partition 0 restarts, spike results in `docs/research/webp-encode-lambda-results.md`) and the native `encodeWebp` with `partition_limit` for outputs of 40 megapixels and more.
+
+### Remaining open items after ADR-026
+
+- Outputs between 25 and 40 megapixels (reachable with a raised `maxOutputPixels`) still use `Bun.Image` and can hit the libwebp restarts (10 to 25 seconds at quality 63 and above). A probe encode or a per-quality threshold would close it, not done (see ADR-026, alternatives).
+- Between 40 and about 47 megapixels at quality 45 the native path makes files up to 24 percent larger than the default encode would (no restarts there), accepted.
+- The 40 megapixel threshold and the `partition_limit` formula were fitted on one photo and one synthetic picture. Other content (large flat areas, line art) was not measured.
+- A 4096 MB function could not be tested (account limit 3008 MB). `thread_level` and more memory had no effect at 1024 to 3008 MB.
+- `generateUrl` does not know `maxOutputPixels`, URLs over the limit are built and answer 400.
+- `maxOutputPixels` above `maxPixels` is effectively limited by `maxPixels` (422 naming `maxPixels`), not validated by the construct.
+- No automated test runs a 40 megapixel encode on Lambda, the deployed numbers in ADR-026 were taken by temporarily raising the limit of the sample function.
