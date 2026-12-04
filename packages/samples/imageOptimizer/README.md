@@ -36,9 +36,10 @@ Test pages: `/assets/test/index.html` links `photo-01` to `photo-04` (every muta
 2. `visual-review` uses the environment `image-optimizer-visual-review`. With required reviewers on that environment the run waits until a reviewer compares the pages and approves.
 3. `destroy` removes the stack after the review, also when the review is rejected or an earlier step failed.
 
-One-time setup, not done yet:
+One-time setup (done on 2026-12-04 in the dedicated account `packages-integ`, 782560728684, region `eu-central-1`, separate from the development account):
 
-- An IAM role that GitHub Actions in `BeeSolve/packages` can assume through OIDC, allowed to assume the CDK bootstrap roles of the account (same pattern as `lambda-bun-runtime/docs/aws-oidc-setup.md`, with `repo:BeeSolve/packages:*` in the trust policy). Store its ARN as the repository secret `AWS_INTEG_ROLE_ARN`.
+- The account has the GitHub OIDC provider (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`) and is bootstrapped with `cdk bootstrap aws://<account>/eu-central-1`.
+- The role `image-optimizer-integ` is assumed by GitHub Actions through OIDC. The trust policy allows the subjects `repo:BeeSolve/packages:pull_request` and `repo:BeeSolve/packages:ref:refs/heads/*`. Its policy (`IntegPolicy`) allows `sts:AssumeRole` on the CDK deploy, file publishing and lookup roles of the account, `sts:GetCallerIdentity`, `ssm:GetParameter` on the bootstrap version parameter, and for `verifyLargeSources.ts` `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload` and `s3:ListMultipartUploadParts` on `assets/verify/*` and `v1/assets/verify/*` of buckets named `imageoptimizerinteg*`, plus `s3:ListBucket` on those buckets. Store the role ARN as the repository secret `AWS_INTEG_ROLE_ARN`.
 - The environment `image-optimizer-visual-review` with required reviewers (`gh api -X PUT repos/BeeSolve/packages/environments/image-optimizer-visual-review` with a `reviewers` list).
 - Optional: make `visual-review` a required status check on `main`.
 
