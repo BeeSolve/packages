@@ -30,8 +30,10 @@
     "deploy:fileStorage": "bun run build:fileStorage && bun run site:fileStorage && bun run cdk deploy SamplesFileStorage --require-approval never --outputs-file file-storage-outputs.json",
     "verify:fileStorage": "bun fileStorage/verify.ts",
     "verify:fileStorage:browser": "bun fileStorage/browserCheck.ts",
-    "integ:fileStorage:deploy": "bun run build:fileStorage && bun run site:fileStorage && cdk --app \"bun fileStorage/app.ts\" --profile shared-dev deploy --all --require-approval never --outputs-file file-storage-outputs.json",
-    "integ:fileStorage:destroy": "cdk --app \"bun fileStorage/app.ts\" --profile shared-dev destroy --all --force"
+    "integ:fileStorage:build": "bun run build:fileStorage && bun run site:fileStorage",
+    "integ:fileStorage:cdkDeploy": "cdk --app \"bun fileStorage/app.ts\" deploy --all --require-approval never --outputs-file file-storage-outputs.json",
+    "integ:fileStorage:deploy": "bun run integ:fileStorage:build && bun run integ:fileStorage:cdkDeploy",
+    "integ:fileStorage:destroy": "cdk --app \"bun fileStorage/app.ts\" destroy --all --force"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "catalog:",

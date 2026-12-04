@@ -1,0 +1,112 @@
+name: File storage integration
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - "packages/file-storage/**"
+      - "packages/image-optimizer/**"
+      - "packages/service-auth/**"
+      - "packages/samples/fileStorage/**"
+      - "packages/samples/package.json"
+      - ".github/scripts/file-storage-destroy-check.sh"
+      - ".github/workflows/file-storage-integration.yml"
+
+concurrency:
+  group: file-storage-integration-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  FILE_STORAGE_STACK_NAME: FileStorageInteg${{ github.run_id }}
+
+jobs:
+  native:
+    uses: ./.github/workflows/image-optimizer-native.yml
+
+  integration:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/samples
+    env:
+      IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: image-optimizer-native
+          path: native-binary
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_FILE_STORAGE_INTEG_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - run: bun install --frozen-lockfile
+        working-directory: .
+
+      - run: bun run build
+        working-directory: .
+
+      - run: bun run integ:fileStorage:build
+
+      - name: Deploy, first pass with a placeholder URL
+        id: deploy
+        env:
+          SAMPLES_FILE_STORAGE_FRONTEND_URI: https://placeholder.example.com
+        run: bun run integ:fileStorage:cdkDeploy
+
+      - name: Read the CloudFront URL
+        id: outputs
+        run: |
+          url=$(jq -r --arg stack "$FILE_STORAGE_STACK_NAME" '.[$stack].Url' file-storage-outputs.json)
+          if [ -z "$url" ] || [ "$url" = "null" ]; then
+            echo "::error::The stack output Url is missing"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy, second pass with the real URL
+        env:
+          SAMPLES_FILE_STORAGE_FRONTEND_URI: ${{ steps.outputs.outputs.url }}
+        run: bun run integ:fileStorage:cdkDeploy
+
+      - name: Automated checks
+        run: bun run verify:fileStorage "${{ steps.outputs.outputs.url }}"
+
+      - name: Allow the Chrome sandbox on Ubuntu 24.04
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Browser check
+        env:
+          BUN_CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          table=$(jq -r --arg stack "$FILE_STORAGE_STACK_NAME" '.[$stack].DevCodesTableName' file-storage-outputs.json)
+          bun run verify:fileStorage:browser "${{ steps.outputs.outputs.url }}" "$table"
+
+      - name: Destroy
+        if: always() && steps.deploy.outcome != 'skipped'
+        env:
+          SAMPLES_FILE_STORAGE_FRONTEND_URI: ${{ steps.outputs.outputs.url || 'https://placeholder.example.com' }}
+        run: |
+          set +e
+          bun run integ:fileStorage:destroy
+          echo "cdk destroy exit code: $?"
+          set -e
+          ../../.github/scripts/file-storage-destroy-check.sh
