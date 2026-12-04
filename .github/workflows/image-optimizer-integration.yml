@@ -70,6 +70,8 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Automated checks
+        env:
+          IMAGE_OPTIMIZER_SKIP_UPLOADS: "1"
         run: bun run verify:imageOptimizer "${{ steps.outputs.outputs.url }}"
 
       - name: Screenshots of the test pages
