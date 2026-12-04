@@ -1,5 +1,26 @@
 # @beesolve/image-optimizer
 
+## 0.5.0
+
+### Minor Changes
+
+- b85b11d: Requests for very large outputs are limited by the new `maxOutputPixels` prop, and WebP stills of 40 million pixels and more are encoded by the native module.
+
+  - **Behavior change:** `maxOutputPixels` (default `25000000`, 5000x5000) limits `width * height` of the response after `dpr`, `fit`, `crop` and `pad`. A request over the limit answers 400 before any pixel work, with the body `Output would have 33177600 pixels, more than the limit of 25000000 set by maxOutputPixels`. It applies to stills and to every frame of animations, not to `placeholder=1` and `original=1`. With the default, `w=8192` of a 3:2 photo (8192x5461, 44.7 million pixels) is no longer served. Raise the prop to keep serving such outputs, and `timeout` with it.
+  - libwebp restarts its encoder pass until the 512 KB mode partition fits, which makes WebP outputs above about 38 million pixels (and above about 25 million at quality 90) 3 to 4 times slower per pixel on Lambda (`w=8000` took 17 to 20 seconds). WebP stills of 40 million pixels and more now go through the native module, which sets libwebp's `partition_limit` from the pixel count so that the encoder runs once: 48 million pixels take 6 to 7 seconds and 67 million pixels 8 to 9 seconds on a 2048 MB function, at the same PSNR and 1 to 8 percent larger files. Outputs below 40 million pixels, which includes everything the default `maxOutputPixels` allows, are encoded as before.
+  - The native module exports a new `encodeWebp`. Without the native module, large WebP stills are encoded by `Bun.Image` as before.
+  - The construct validates `maxOutputPixels` as a positive integer. `generateUrl` does not know the construct configuration and does not enforce the limit.
+
+  See ADR-026.
+
+- b98f9f2: `rect` now uses size buckets and the native transport is uncompressed PNG.
+
+  - `rect` selects the smallest size bucket that covers the scale of the region (output size divided by region size), maps the region onto the intermediate and resizes to the same output size as before. Regions that need about the density of the original are still cut from the original, never upscaled from a bucket. `rect` requests now read and create intermediates.
+  - Stills travel to and from the native module as stored PNG instead of zlib-compressed PNG. On the sample stack a `rect` miss with an output up to 800x600 went from 2.7 to 10.7 seconds to 104 to 900 ms, a 5000x4000 region from 7.5 to 2.6 seconds, a `rect` over a whole 48 megapixel original from a timeout to 18 seconds, and `fit=crop`, `fit=fill`, `fit=fillmax` and the alpha flatten became 30 to 40 percent faster. Peak memory of very large crops is higher (192 MB transport buffer for 48 megapixels).
+  - Pixels of `rect` responses can differ slightly from earlier versions (the bucket path, edges move by less than half an output pixel). Dimensions are unchanged.
+  - The 422 bodies name the limit and the setting: `Image has more than 50000000 pixels, the limit set by maxPixels` and `Image is larger than 52428800 bytes, the limit set by maxSourceBytes`.
+  - Defaults are unchanged (`maxPixels`, `maxSourceBytes`, `sizeBuckets`). See ADR-025.
+
 ## 0.4.0
 
 ### Minor Changes
