@@ -133,6 +133,19 @@ export interface ImageOptimizerProps {
    */
   readonly maxPixels?: number;
   /**
+   * Requests for an image with more output pixels than this (width times height after `dpr`,
+   * `fit`, `crop` and `pad`) are not processed (HTTP 400, the body names the limit and
+   * `maxOutputPixels`). Placeholders (always 64 pixels on the longest edge) and `original=1` are
+   * not affected. WebP encoding of very large outputs is slow on Lambda (libwebp runs its encoder
+   * pass again when the prediction modes do not fit its 512 KB partition), so raise the limit
+   * together with `timeout`. `maxPixels` also limits the output (`Bun.Image` refuses more pixels,
+   * HTTP 422), raise it too when this is higher. With the default, 5000x5000, a request for
+   * `w=8192` of a 3:2 photo (8192x5461, 44.7 million pixels) is rejected.
+   *
+   * @default 25000000
+   */
+  readonly maxOutputPixels?: number;
+  /**
    * Animated images with more frames are not processed (HTTP 422).
    *
    * @default 300
@@ -222,6 +235,7 @@ export class ImageOptimizer extends Construct {
         [environmentNames.sizeBuckets]: settings.sizeBuckets.join(","),
         [environmentNames.maxSourceBytes]: String(settings.maxSourceBytes),
         [environmentNames.maxPixels]: String(settings.maxPixels),
+        [environmentNames.maxOutputPixels]: String(settings.maxOutputPixels),
         [environmentNames.minSourceToBucketRatio]: String(settings.minSourceToBucketRatio),
         [environmentNames.maxAnimationFrames]: String(settings.maxAnimationFrames),
         [environmentNames.maxAnimationPixels]: String(settings.maxAnimationPixels),
@@ -334,6 +348,7 @@ interface Settings {
   intermediateRetentionDays: number;
   maxSourceBytes: number;
   maxPixels: number;
+  maxOutputPixels: number;
   minSourceToBucketRatio: number;
   maxAnimationFrames: number;
   maxAnimationPixels: number;
@@ -351,6 +366,7 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
     intermediateRetentionDays: props.intermediateRetentionDays ?? 180,
     maxSourceBytes: props.maxSourceBytes ?? 50 * 1024 * 1024,
     maxPixels: props.maxPixels ?? 50_000_000,
+    maxOutputPixels: props.maxOutputPixels ?? 25_000_000,
     minSourceToBucketRatio: props.minSourceToBucketRatio ?? defaultMinSourceToBucketRatio,
     maxAnimationFrames: props.maxAnimationFrames ?? 300,
     maxAnimationPixels: props.maxAnimationPixels ?? 300_000_000,
@@ -376,6 +392,7 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
   });
   assertPositiveInteger({ name: "maxSourceBytes", value: settings.maxSourceBytes });
   assertPositiveInteger({ name: "maxPixels", value: settings.maxPixels });
+  assertPositiveInteger({ name: "maxOutputPixels", value: settings.maxOutputPixels });
   assertPositiveInteger({ name: "memorySize", value: settings.memorySize });
   assertPositiveInteger({ name: "maxAnimationFrames", value: settings.maxAnimationFrames });
   assertPositiveInteger({ name: "maxAnimationPixels", value: settings.maxAnimationPixels });

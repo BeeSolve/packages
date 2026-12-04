@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, spyOn } from "bun:test";
 
 import { defaultMinSourceToBucketRatio, defaultSizeBuckets } from "../src/buckets";
 import { parseParams } from "../src/params";
-import { outcomeHeader, processImage } from "../src/pipeline";
+import { outcomeHeader, partitionLimitFor, processImage } from "../src/pipeline";
 import type { PipelineConfig } from "../src/pipeline";
 import { createFakeSource, createFakeStore } from "./fakes";
 import type { FakeFile } from "./fakes";
@@ -17,6 +17,7 @@ const config: PipelineConfig = {
   sizeBuckets: defaultSizeBuckets,
   maxSourceBytes: 10_000_000,
   maxPixels: 50_000_000,
+  maxOutputPixels: 25_000_000,
   minSourceToBucketRatio: defaultMinSourceToBucketRatio,
   maxAnimationFrames: 300,
   maxAnimationPixels: 300_000_000,
@@ -467,6 +468,85 @@ describe("size buckets", () => {
 
     expect(response.headers.get("X-Image-Optimizer")).toBe("placeholder");
     expect(Object.keys(fakeStore.items)).toEqual(["v1/photo/etag-1/500"]);
+  });
+});
+
+describe("partitionLimitFor", () => {
+  it("grows with the pixel count and stays within libwebp's range", () => {
+    expect(partitionLimitFor(25_000_000)).toBe(61);
+    expect(partitionLimitFor(40_000_000)).toBe(69);
+    expect(partitionLimitFor(64_000_000)).toBe(76);
+    expect(partitionLimitFor(1_000_000)).toBe(0);
+    expect(partitionLimitFor(1)).toBe(0);
+  });
+});
+
+describe("maxOutputPixels", () => {
+  async function photo(): Promise<Record<string, FakeFile>> {
+    const bytes = await createImage({ width: 600, height: 400, format: "jpeg" });
+    return { photo: file({ bytes, contentType: "image/jpeg" }) };
+  }
+
+  it("answers 400 with the limit and the setting before any pixel work", async () => {
+    const { response, fake, fakeStore } = await run({
+      files: await photo(),
+      query: "w=300",
+      settings: { maxOutputPixels: 40_000 },
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toBe(
+      "Output would have 60000 pixels, more than the limit of 40000 set by maxOutputPixels",
+    );
+    expect(response.headers.get("X-Image-Optimizer")).toBeNull();
+    expect(fake.stats.read).toBe(0);
+    expect(Object.keys(fakeStore.items)).toEqual([]);
+  });
+
+  it("serves an output exactly at the limit", async () => {
+    const { response } = await run({
+      files: await photo(),
+      query: "w=200&h=200&fit=scale",
+      settings: { maxOutputPixels: 40_000 },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await dimensionsOf(response)).toEqual({ width: 200, height: 200 });
+  });
+
+  it("counts the pixels after dpr", async () => {
+    const files = await photo();
+    const doubled = await run({
+      files,
+      query: "w=150&dpr=2",
+      settings: { maxOutputPixels: 40_000 },
+    });
+    const single = await run({ files, query: "w=150", settings: { maxOutputPixels: 40_000 } });
+
+    expect(doubled.response.status).toBe(400);
+    expect(single.response.status).toBe(200);
+  });
+
+  it("does not block placeholders, which are 64 pixels on the longest edge", async () => {
+    const { response } = await run({
+      files: await photo(),
+      query: "placeholder=1&w=8000",
+      settings: { maxOutputPixels: 1 },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Image-Optimizer")).toBe("placeholder");
+  });
+
+  it("does not apply to original=1", async () => {
+    const { response } = await run({
+      files: await photo(),
+      query: "original=1",
+      settings: { maxOutputPixels: 1 },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Image-Optimizer")).toBe("original");
   });
 });
 

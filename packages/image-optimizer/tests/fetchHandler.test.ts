@@ -18,6 +18,7 @@ const config: ImageOptimizerConfig = {
   sizeBuckets: defaultSizeBuckets,
   maxSourceBytes: 10_000_000,
   maxPixels: 50_000_000,
+  maxOutputPixels: 25_000_000,
   minSourceToBucketRatio: defaultMinSourceToBucketRatio,
   maxAnimationFrames: 300,
   maxAnimationPixels: 300_000_000,

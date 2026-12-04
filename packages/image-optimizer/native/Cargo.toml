@@ -13,6 +13,7 @@ napi-derive = "3"
 gif = "0.14"
 fast_image_resize = { version = "6", default-features = false, features = ["std"] }
 webp-animation = "0.10"
+libwebp-sys2 = "0.2.0"
 png = "0.18"
 
 [build-dependencies]

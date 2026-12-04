@@ -10,6 +10,7 @@ const valid = {
   SIZE_BUCKETS: "500,1000,1500",
   MAX_SOURCE_BYTES: "52428800",
   MAX_PIXELS: "50000000",
+  MAX_OUTPUT_PIXELS: "25000000",
   MIN_SOURCE_TO_BUCKET_RATIO: "1.5",
   MAX_ANIMATION_FRAMES: "300",
   MAX_ANIMATION_PIXELS: "300000000",
@@ -25,6 +26,7 @@ describe("parseConfig", () => {
       sizeBuckets: [500, 1000, 1500],
       maxSourceBytes: 52428800,
       maxPixels: 50000000,
+      maxOutputPixels: 25000000,
       minSourceToBucketRatio: 1.5,
       maxAnimationFrames: 300,
       maxAnimationPixels: 300000000,
@@ -53,6 +55,8 @@ describe("parseConfig", () => {
   it("rejects invalid numbers", () => {
     expect(() => parseConfig({ ...valid, CACHE_TTL_SECONDS: "0" })).toThrow("CACHE_TTL_SECONDS");
     expect(() => parseConfig({ ...valid, MAX_PIXELS: "abc" })).toThrow("MAX_PIXELS");
+    expect(() => parseConfig({ ...valid, MAX_OUTPUT_PIXELS: "0" })).toThrow("MAX_OUTPUT_PIXELS");
+    expect(() => parseConfig({ ...valid, MAX_OUTPUT_PIXELS: "1.5" })).toThrow("MAX_OUTPUT_PIXELS");
     expect(() => parseConfig({ ...valid, MIN_SOURCE_TO_BUCKET_RATIO: "0.5" })).toThrow(
       "MIN_SOURCE_TO_BUCKET_RATIO",
     );

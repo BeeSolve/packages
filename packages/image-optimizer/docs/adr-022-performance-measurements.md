@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Measurements of 2026-12-03, no behavior was changed by the measurements. Problem 1 under "Problems found" is fixed by ADR-023, problems 2 and 3 (`rect` cost and the timeout of a full 48 megapixel `rect`) by ADR-025, which repeats the `rect` rows after the change.
+Accepted. Measurements of 2026-12-03, no behavior was changed by the measurements. The slow very large WebP outputs (problem 2 and the `w=7000`, `w=8000` and full `rect` rows of the 48 megapixel original) are explained and resolved by ADR-026: libwebp restarts its encoder pass when the prediction modes do not fit its 512 KB partition. Outputs above `maxOutputPixels` (25 million by default) now answer 400, and WebP outputs of 40 million pixels and more are encoded in one pass. Problem 1 under "Problems found" is fixed by ADR-023, problems 2 and 3 (`rect` cost and the timeout of a full 48 megapixel `rect`) by ADR-025, which repeats the `rect` rows after the change.
 
 ## Context
 

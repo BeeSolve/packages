@@ -36,6 +36,7 @@ const environmentSchema = v.object({
   [environmentNames.sizeBuckets]: sizeBuckets,
   [environmentNames.maxSourceBytes]: positiveInteger,
   [environmentNames.maxPixels]: positiveInteger,
+  [environmentNames.maxOutputPixels]: positiveInteger,
   [environmentNames.minSourceToBucketRatio]: v.pipe(
     v.string(),
     v.transform(Number),
@@ -54,6 +55,7 @@ export interface ImageOptimizerConfig {
   sizeBuckets: ReadonlyArray<number>;
   maxSourceBytes: number;
   maxPixels: number;
+  maxOutputPixels: number;
   minSourceToBucketRatio: number;
   maxAnimationFrames: number;
   maxAnimationPixels: number;
@@ -74,6 +76,7 @@ export function parseConfig(env: Record<string, string | undefined>): ImageOptim
     sizeBuckets: parsed.SIZE_BUCKETS,
     maxSourceBytes: parsed.MAX_SOURCE_BYTES,
     maxPixels: parsed.MAX_PIXELS,
+    maxOutputPixels: parsed.MAX_OUTPUT_PIXELS,
     minSourceToBucketRatio: parsed.MIN_SOURCE_TO_BUCKET_RATIO,
     maxAnimationFrames: parsed.MAX_ANIMATION_FRAMES,
     maxAnimationPixels: parsed.MAX_ANIMATION_PIXELS,

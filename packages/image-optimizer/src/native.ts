@@ -57,11 +57,20 @@ export interface NativeComposeProps {
   steps: NativeSteps;
 }
 
+export interface NativeEncodeWebpProps {
+  /** A still image as PNG. */
+  input: Uint8Array;
+  quality: number;
+  /** libwebp `partition_limit`, 0 to 100 (0 is libwebp's default and `Bun.Image`'s behavior). */
+  partitionLimit: number;
+}
+
 /** Image operations that `Bun.Image` lacks, implemented by the Rust module. */
 export interface Native {
   inspect(input: Uint8Array): NativeInfo;
   transformAnimation(props: NativeAnimationProps): Uint8Array;
   compose(props: NativeComposeProps): Uint8Array;
+  encodeWebp(props: NativeEncodeWebpProps): Uint8Array;
 }
 
 export interface LoadNativeProps {
@@ -114,6 +123,7 @@ const moduleSchema = v.object({
   inspect: v.function(),
   transformAnimation: v.function(),
   compose: v.function(),
+  encodeWebp: v.function(),
 });
 
 const infoSchema = v.object({
@@ -145,6 +155,14 @@ function wrap(exports: unknown): Native {
         }),
       ),
     compose: (props) => v.parse(bytesSchema, native.compose(toBuffer(props.input), props.steps)),
+    encodeWebp: (props) =>
+      v.parse(
+        bytesSchema,
+        native.encodeWebp(toBuffer(props.input), {
+          quality: props.quality,
+          partitionLimit: props.partitionLimit,
+        }),
+      ),
   };
 }
 

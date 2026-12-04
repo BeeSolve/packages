@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it, spyOn } from "bun:test";
 
 import { defaultMinSourceToBucketRatio, defaultSizeBuckets } from "../src/buckets";
 import { parseParams } from "../src/params";
@@ -27,6 +27,7 @@ const config: PipelineConfig = {
   sizeBuckets: defaultSizeBuckets,
   maxSourceBytes: 10_000_000,
   maxPixels: 50_000_000,
+  maxOutputPixels: 25_000_000,
   minSourceToBucketRatio: defaultMinSourceToBucketRatio,
   maxAnimationFrames: 300,
   maxAnimationPixels: 300_000_000,
@@ -172,6 +173,33 @@ describe.skipIf(native == null)("animated images", () => {
       settings: { maxAnimationPixels: 100 },
     });
     expect(pixels.status).toBe(422);
+  });
+
+  it("rejects an animation whose frames would exceed maxOutputPixels with 400", async () => {
+    const tooLarge = await run({
+      bytes: threeFrameGif(),
+      contentType: "image/gif",
+      query: "w=16",
+      settings: { maxOutputPixels: 100 },
+    });
+    expect(tooLarge.status).toBe(400);
+    expect(await tooLarge.text()).toBe(
+      "Output would have 192 pixels, more than the limit of 100 set by maxOutputPixels",
+    );
+    const atLimit = await run({
+      bytes: threeFrameGif(),
+      contentType: "image/gif",
+      query: "w=16",
+      settings: { maxOutputPixels: 192 },
+    });
+    expect(atLimit.status).toBe(200);
+    const placeholder = await run({
+      bytes: threeFrameGif(),
+      contentType: "image/gif",
+      query: "placeholder=1&w=1000",
+      settings: { maxOutputPixels: 1 },
+    });
+    expect(placeholder.headers.get("X-Image-Optimizer")).toBe("placeholder");
   });
 
   it("rejects a broken GIF with 422", async () => {
@@ -563,6 +591,59 @@ describe("rect", () => {
       });
       expect(response.status).toBe(400);
     });
+  });
+});
+
+describe.skipIf(native == null)("large WebP output", () => {
+  const photo = createPixelPng({
+    width: 300,
+    height: 200,
+    pixel: ({ x, y }) => [(x * 3) % 256, (y * 5) % 256, (x + y) % 256],
+  });
+  const raised: Partial<PipelineConfig> = { maxOutputPixels: 50_000_000 };
+
+  it("is encoded by the native module with a partition limit from 40 million pixels", async () => {
+    if (native == null) throw new Error("native module is not available");
+    const encode = spyOn(native, "encodeWebp");
+    const response = await run({
+      bytes: photo,
+      contentType: "image/png",
+      query: "w=8000&q=70",
+      accept: "image/webp",
+      settings: raised,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/webp");
+    expect(response.headers.get("X-Image-Optimizer")).toBe("optimized");
+    const metadata = await new Bun.Image(new Uint8Array(await response.arrayBuffer())).metadata();
+    expect([metadata.format, metadata.width, metadata.height]).toEqual(["webp", 8000, 5333]);
+    expect(encode).toHaveBeenCalledTimes(1);
+    expect(encode.mock.calls[0]?.[0].quality).toBe(70);
+    expect(encode.mock.calls[0]?.[0].partitionLimit).toBe(70);
+    encode.mockRestore();
+  });
+
+  it("leaves outputs below 40 million pixels and other formats to Bun.Image", async () => {
+    if (native == null) throw new Error("native module is not available");
+    const encode = spyOn(native, "encodeWebp");
+    const below = await run({
+      bytes: photo,
+      contentType: "image/png",
+      query: "w=1200",
+      accept: "image/webp",
+    });
+    const jpeg = await run({
+      bytes: photo,
+      contentType: "image/png",
+      query: "w=8000&fm=jpg",
+      settings: raised,
+    });
+
+    expect(below.status).toBe(200);
+    expect(jpeg.status).toBe(200);
+    expect(encode).not.toHaveBeenCalled();
+    encode.mockRestore();
   });
 });
 

@@ -17,6 +17,7 @@ export interface PipelineConfig {
   sizeBuckets: ReadonlyArray<number>;
   maxSourceBytes: number;
   maxPixels: number;
+  maxOutputPixels: number;
   minSourceToBucketRatio: number;
   maxAnimationFrames: number;
   maxAnimationPixels: number;
@@ -52,6 +53,16 @@ const intermediateQuality = 95;
  */
 const transportCompressionLevel = 0;
 const placeholderLongestEdge = 64;
+/**
+ * From this many output pixels a WebP still is encoded by the native module with a
+ * `partition_limit` instead of `Bun.Image` (ADR-026). From about this size libwebp restarts its
+ * encoder pass several times until the 512 KB mode partition fits, and the encode takes 4 to 8
+ * times longer than the pixel count suggests. Below it the default settings give smaller files
+ * of the same quality, so they stay.
+ */
+const nativeWebpMinPixels = 40_000_000;
+/** Mode partition bits of 512 KB, with the margin that matched the measurements (ADR-026). */
+const modePartitionBits = 3_770_000;
 const whiteBackground = 0xffffffff;
 
 const contentTypes: Record<OutputFormat | "gif", string> = {
@@ -80,6 +91,15 @@ export function outcomeHeader(outcome: Outcome): string {
     return `passthrough; reason=${outcome.reason}; format=${outcome.format.replace(/[^a-z0-9-]/g, "")}`;
   }
   return assertUnreachable(outcome);
+}
+
+/**
+ * libwebp `partition_limit` for a WebP of `pixels` pixels. It spends the 512 KB mode partition on
+ * the whole picture up front, the limit libwebp reaches by itself after repeated restarts, so the
+ * encoder runs once. Gives 61 at 25 million pixels, 69 at 40 million and 76 at 64 million.
+ */
+export function partitionLimitFor(pixels: number): number {
+  return Math.min(100, Math.max(0, Math.round(100 * (1 - Math.sqrt(modePartitionBits / pixels)))));
 }
 
 /**
@@ -315,6 +335,12 @@ async function renderImage(props: RenderProps): Promise<Response> {
   const geometry = previewGeometry({ source: sourceDimensions, params });
   const tooLarge = zoomedTooLarge({ geometry, params, maxPixels: config.maxPixels });
   if (tooLarge != null) return tooLarge;
+  const tooManyOutputPixels = outputTooLarge({
+    geometry,
+    params,
+    maxOutputPixels: config.maxOutputPixels,
+  });
+  if (tooManyOutputPixels != null) return tooManyOutputPixels;
 
   const format = outputFormat({ params, accept: props.accept, original: original.format });
   const background = params.bg ?? (format === "jpg" ? whiteBackground : undefined);
@@ -373,7 +399,13 @@ async function renderImage(props: RenderProps): Promise<Response> {
 
   if (params.placeholder) return placeholderResponse({ image: composed, config });
 
-  const body = await encode({ image: composed, format, quality: params.q }).blob();
+  const body = await encodeStill({
+    image: composed,
+    format,
+    quality: params.q,
+    pixels: geometry.output.width * geometry.output.height,
+    native,
+  });
   return new Response(body, {
     headers: responseHeaders({
       contentType: contentTypes[format],
@@ -424,6 +456,27 @@ function zoomedTooLarge(props: ZoomedTooLargeProps): Response | undefined {
   return textResponse(
     400,
     `Parameter "fp-z" is too large for this image, the zoomed image would have more than ${props.maxPixels} pixels`,
+  );
+}
+
+interface OutputTooLargeProps {
+  geometry: Geometry;
+  params: ImageParams;
+  maxOutputPixels: number;
+}
+
+/**
+ * The size of the response follows from the request, not from the stored original, so an
+ * output over the limit is a 400 like `fp-z` (a source over `maxPixels` is a 422). A placeholder
+ * is 64 pixels on the longest edge whatever the request asks for, so it is never limited.
+ */
+function outputTooLarge(props: OutputTooLargeProps): Response | undefined {
+  if (props.params.placeholder) return undefined;
+  const pixels = props.geometry.output.width * props.geometry.output.height;
+  if (pixels <= props.maxOutputPixels) return undefined;
+  return textResponse(
+    400,
+    `Output would have ${pixels} pixels, more than the limit of ${props.maxOutputPixels} set by maxOutputPixels`,
   );
 }
 
@@ -489,6 +542,12 @@ async function renderAnimation(props: RenderAnimationProps): Promise<Response> {
   const geometry = previewGeometry({ source: info, params });
   const tooLarge = zoomedTooLarge({ geometry, params, maxPixels: config.maxPixels });
   if (tooLarge != null) return tooLarge;
+  const tooManyOutputPixels = outputTooLarge({
+    geometry,
+    params,
+    maxOutputPixels: config.maxOutputPixels,
+  });
+  if (tooManyOutputPixels != null) return tooManyOutputPixels;
   const output = animationOutput({
     params,
     accept: props.accept,
@@ -516,7 +575,13 @@ async function renderAnimation(props: RenderAnimationProps): Promise<Response> {
   if (output.native === "still") {
     const image = new Bun.Image(result, { maxPixels: config.maxPixels });
     if (params.placeholder) return placeholderResponse({ image, config });
-    const body = await encode({ image, format: output.final, quality: params.q }).blob();
+    const body = await encodeStill({
+      image,
+      format: output.final,
+      quality: params.q,
+      pixels: geometry.output.width * geometry.output.height,
+      native,
+    });
     return optimizedResponse({ body, contentType: contentTypes[output.final], config });
   }
 
@@ -698,6 +763,25 @@ function outputFormat(props: OutputFormatProps): OutputFormat {
   if (negotiateFormat(props.accept) === "webp") return "webp";
   if (props.original === "jpeg") return "jpg";
   return props.original;
+}
+
+interface EncodeStillProps extends EncodeProps {
+  pixels: number;
+  native: Native | undefined;
+}
+
+async function encodeStill(props: EncodeStillProps): Promise<Blob> {
+  const { native } = props;
+  if (props.format !== "webp" || native == null || props.pixels < nativeWebpMinPixels) {
+    return encode(props).blob();
+  }
+  const png = await props.image.png({ compressionLevel: transportCompressionLevel }).bytes();
+  const webp = native.encodeWebp({
+    input: png,
+    quality: props.quality,
+    partitionLimit: partitionLimitFor(props.pixels),
+  });
+  return new Blob([webp.slice()]);
 }
 
 interface EncodeProps {

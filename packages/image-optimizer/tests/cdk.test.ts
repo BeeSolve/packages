@@ -164,6 +164,7 @@ describe("ImageOptimizer", () => {
           SIZE_BUCKETS: "500,1000,1500,2000,2500,3000",
           MAX_SOURCE_BYTES: "52428800",
           MAX_PIXELS: "50000000",
+          MAX_OUTPUT_PIXELS: "25000000",
           MIN_SOURCE_TO_BUCKET_RATIO: "1.5",
           MAX_ANIMATION_FRAMES: "300",
           MAX_ANIMATION_PIXELS: "300000000",
@@ -443,6 +444,8 @@ describe("ImageOptimizer validation", () => {
     throws({ failureCacheTtl: Duration.days(2), cacheTtl: Duration.days(1) });
     throws({ timeout: Duration.seconds(0) });
     throws({ maxPixels: 0 });
+    throws({ maxOutputPixels: 0 });
+    throws({ maxOutputPixels: 1.5 });
     throws({ maxSourceBytes: -1 });
     throws({ memorySize: 0 });
     throws({ maxAnimationFrames: 0 });

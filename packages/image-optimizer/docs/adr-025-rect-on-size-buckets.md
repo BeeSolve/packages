@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the "Size buckets are skipped for `rect` requests" decision of ADR-015 and the PNG compression setting of ADR-012.
+Accepted. Supersedes the "Size buckets are skipped for `rect` requests" decision of ADR-015 and the PNG compression setting of ADR-012. The WebP slowdown on Lambda that this ADR measured for outputs above about 40 megapixels ("WebP slowdown on Lambda") is explained by ADR-026, which also adds a cap on the size of the output (not of the original, which is what section 4 rejects), the configurable `maxOutputPixels` with a default of 25 million pixels.
 
 ## Context
 
@@ -137,7 +137,7 @@ A probe on the same stack showed that the remaining slow case is not specific to
 - Output dimensions are unchanged for every existing `rect` URL. Pixels can differ slightly (section 3), so cached responses and freshly rendered ones of the same URL are not byte-identical after the upgrade.
 - The 422 bodies for `maxPixels` and `maxSourceBytes` changed their text.
 - Peak memory of large crops is higher because the transport PNG is uncompressed (192 MB for 48 megapixels).
-- A very large WebP output (above about 40 megapixels at quality 45 and above) can still approach the 30 second timeout, `rect` or not. Raise `timeout`, keep `q` low for such outputs, or lower `maxPixels`.
+- A very large WebP output (above about 40 megapixels at quality 45 and above) can still approach the 30 second timeout, `rect` or not. Raise `timeout`, keep `q` low for such outputs, or lower `maxPixels`. ADR-026 explains the slowdown (libwebp restarts its encoder pass) and limits outputs with `maxOutputPixels`.
 
 ## Alternatives Considered
 

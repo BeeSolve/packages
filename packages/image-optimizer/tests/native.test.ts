@@ -317,6 +317,83 @@ describe.skipIf(native == null)("native module", () => {
     });
   });
 
+  describe("encodeWebp", () => {
+    function gradient(props: { width: number; height: number; alpha: number }): Uint8Array {
+      return createRgbaPng({
+        width: props.width,
+        height: props.height,
+        pixel: ({ x, y }) => [
+          (x * 255) / props.width,
+          (y * 255) / props.height,
+          ((x + y) * 7) % 256,
+          props.alpha,
+        ],
+      });
+    }
+
+    function encodeWebp(props: { input: Uint8Array; quality: number; partitionLimit: number }) {
+      if (native == null) throw new Error("native module is not available");
+      return native.encodeWebp(props);
+    }
+
+    it("encodes a PNG as lossy WebP of the same size", async () => {
+      const output = encodeWebp({
+        input: gradient({ width: 96, height: 64, alpha: 255 }),
+        quality: 80,
+        partitionLimit: 0,
+      });
+      const metadata = await new Bun.Image(output).metadata();
+      expect([metadata.format, metadata.width, metadata.height]).toEqual(["webp", 96, 64]);
+      const pixels = decodePng(await new Bun.Image(output).png().bytes());
+      expect(Math.abs((rgbaAt({ pixels, x: 90, y: 2 })[0] ?? 0) - (90 * 255) / 96)).toBeLessThan(
+        12,
+      );
+    });
+
+    it("keeps the alpha channel", async () => {
+      const output = encodeWebp({
+        input: gradient({ width: 32, height: 32, alpha: 100 }),
+        quality: 90,
+        partitionLimit: 0,
+      });
+      const pixels = decodePng(await new Bun.Image(output).png().bytes());
+      expect(Math.abs((rgbaAt({ pixels, x: 5, y: 5 })[3] ?? 0) - 100)).toBeLessThanOrEqual(2);
+    });
+
+    it("produces a smaller file at a lower quality", () => {
+      const input = gradient({ width: 128, height: 128, alpha: 255 });
+      const high = encodeWebp({ input, quality: 95, partitionLimit: 0 });
+      const low = encodeWebp({ input, quality: 20, partitionLimit: 0 });
+      expect(low.length).toBeLessThan(high.length);
+    });
+
+    it("accepts a partition limit and still decodes", async () => {
+      const output = encodeWebp({
+        input: gradient({ width: 64, height: 64, alpha: 255 }),
+        quality: 75,
+        partitionLimit: 70,
+      });
+      expect((await new Bun.Image(output).metadata()).width).toBe(64);
+    });
+
+    it("rejects input that is not a PNG and settings out of range", () => {
+      expect(
+        throwsKind(() =>
+          encodeWebp({ input: new TextEncoder().encode("nope"), quality: 75, partitionLimit: 0 }),
+        ),
+      ).toBe("decode");
+      expect(
+        throwsKind(() =>
+          encodeWebp({
+            input: gradient({ width: 8, height: 8, alpha: 255 }),
+            quality: 75,
+            partitionLimit: 101,
+          }),
+        ),
+      ).toBe("invalid");
+    });
+  });
+
   describe("compose", () => {
     function stillPng(props: { width: number; height: number }): Uint8Array {
       return createRgbaPng({

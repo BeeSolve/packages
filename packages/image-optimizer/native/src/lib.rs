@@ -1,6 +1,7 @@
 mod encode;
 mod frames;
 mod ops;
+mod webp_still;
 
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -84,6 +85,28 @@ pub fn inspect(input: Buffer) -> Result<Info> {
 #[napi]
 pub fn transform_animation(input: Buffer, options: AnimationOptions) -> Result<Buffer> {
     guard(|| transform_animation_inner(&input, &options)).map(Buffer::from)
+}
+
+#[napi(object)]
+pub struct WebpStillSettings {
+    pub quality: u8,
+    pub partition_limit: u8,
+}
+
+/// Encodes a still image given as PNG as lossy WebP. Errors start with `ERR_DECODE`,
+/// `ERR_LIMIT`, `ERR_INVALID` or `ERR_ENCODE`.
+#[napi]
+pub fn encode_webp(input: Buffer, settings: WebpStillSettings) -> Result<Buffer> {
+    guard(|| {
+        webp_still::encode_webp_still(
+            &input,
+            &webp_still::WebpStillOptions {
+                quality: settings.quality as f32,
+                partition_limit: settings.partition_limit as i32,
+            },
+        )
+    })
+    .map(Buffer::from)
 }
 
 /// Applies the steps to a still image given as PNG and returns PNG.

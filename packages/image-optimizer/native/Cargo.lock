@@ -220,6 +220,7 @@ version = "0.1.0"
 dependencies = [
  "fast_image_resize",
  "gif",
+ "libwebp-sys2 0.2.0",
  "napi",
  "napi-build",
  "napi-derive",
