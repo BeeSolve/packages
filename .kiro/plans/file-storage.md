@@ -4,6 +4,8 @@
 
 Verified 2026-12-01 in `shared-dev`: `SamplesFileStorage` deployed in two passes (placeholder `SAMPLES_FILE_STORAGE_FRONTEND_URI`, then the real CloudFront URL), `verify:fileStorage` 18 of 18 passed, `verify:fileStorage:browser` passed (single and 17 MiB multipart upload from Chrome, ETag readable, status "uploaded and confirmed"), stack destroyed. The `edge-lambda-stack-c8d80118...` stack in us-east-1 is in `DELETE_FAILED` (replicated Lambda@Edge function, CloudFront needs hours to drop the replicas), rerun `bun run integ:fileStorage:destroy` later and delete the `/aws/lambda/us-east-1.edge-lambda-stack-...` log groups by hand. No public keys or key groups were left in the account.
 
+Addition 2026-12-04: the sample runs in CI against the account `packages-integ` (`.github/workflows/file-storage-integration.yml`, cleanup in `integration-cleanup.yml`, setup in the sample README). Tested locally with the narrow role policy: two-pass deploy, `verify:fileStorage` 24 of 24, browser check, destroy. Not yet run in GitHub Actions, and it needs the Lambda concurrency quota increase of the account (requested, pending).
+
 Addition 2026-12-03: `readImageDimensions` (ADR-007) was added to `createFileStorage` so consumers can pass `source` to `generateUrl` for `rect` chains. Not verified against the deployed `SamplesFileStorage`. `publicUrl` and `signPrivateUrl` now take and forward `source` (done, tests in `tests/urls.test.ts`).
 
 Deviations from the plan as written (the implementation and the ADRs are authoritative):
