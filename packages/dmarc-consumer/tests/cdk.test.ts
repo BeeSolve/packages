@@ -1,7 +1,7 @@
 import { describe, it } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import { App, Duration, Stack } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 
@@ -108,7 +108,7 @@ describe("DmarcConsumer construct", () => {
     const consumer = new DmarcConsumer(stack, "Consumer");
 
     const consumerEntry = fileURLToPath(new URL("../dist/consumer/", import.meta.url));
-    const grantee = new Nodejs24Function(stack, "Grantee", {
+    const grantee = new Nodejs26Function(stack, "Grantee", {
       entry: `${consumerEntry}/`,
       handler: "consumer.handler",
       memorySize: 128,

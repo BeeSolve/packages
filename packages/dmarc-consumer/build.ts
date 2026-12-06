@@ -10,16 +10,19 @@ await rm(consumerOutDir, { force: true, recursive: true });
 await esmBuild({
   entryPoints: ["./src/consumer.ts"],
   outDir: consumerOutDir,
+  target: "node26",
 });
 
 await rm(tasksOutDir, { force: true, recursive: true });
 await esmBuild({
   entryPoints: ["./src/tasks.ts"],
   outDir: tasksOutDir,
+  target: "node26",
 });
 
 await rm(dnsCronOutDir, { force: true, recursive: true });
 await esmBuild({
   entryPoints: ["./src/dnsCron.ts"],
   outDir: dnsCronOutDir,
+  target: "node26",
 });

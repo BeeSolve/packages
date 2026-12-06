@@ -13,7 +13,7 @@ function makeStack() {
 
 function makeLambda(stack: Stack, timeout?: Duration) {
   return new Function(stack, "Fn", {
-    runtime: Runtime.NODEJS_24_X,
+    runtime: Runtime.NODEJS_26_X,
     code: Code.fromInline("exports.handler = async () => {}"),
     handler: "index.handler",
     ...(timeout != null && { timeout }),

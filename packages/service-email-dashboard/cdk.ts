@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import type { AuthGateway } from "@beesolve/auth-service/cdk";
-import { Nodejs24Function, SqsWithDlq } from "@beesolve/cdk-constructs";
+import { Nodejs26Function, SqsWithDlq } from "@beesolve/cdk-constructs";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Duration, Fn, type RemovalPolicy } from "aws-cdk-lib";
 import type { CfnDistribution, Distribution } from "aws-cdk-lib/aws-cloudfront";
@@ -113,7 +113,7 @@ export class EmailServiceDashboard extends Construct {
 
     emails.grantAccess(site.handler);
 
-    const authConsumer = new Nodejs24Function(this, "AuthConsumer", {
+    const authConsumer = new Nodejs26Function(this, "AuthConsumer", {
       description: "Email service dashboard auth events consumer — sends OTP emails",
       entry: `${dir}authConsumer/`,
       handler: "authConsumer.handler",
@@ -132,7 +132,7 @@ export class EmailServiceDashboard extends Construct {
       targets: [new LambdaFunction(authConsumer)],
     });
 
-    const eventConsumer = new Nodejs24Function(this, "EventConsumer", {
+    const eventConsumer = new Nodejs26Function(this, "EventConsumer", {
       description: "Email service dashboard email events consumer — persists delivery status",
       entry: `${dir}eventConsumer/`,
       handler: "eventConsumer.handler",

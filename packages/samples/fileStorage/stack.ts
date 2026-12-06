@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import { AuthGateway } from "@beesolve/auth-service/cdk";
-import { Nodejs24Function, StaticWebsite } from "@beesolve/cdk-constructs";
+import { Nodejs26Function, StaticWebsite } from "@beesolve/cdk-constructs";
 import { FileStorage } from "@beesolve/file-storage/cdk";
 import type { App, StackProps } from "aws-cdk-lib";
 import { CfnOutput, Duration, Fn, RemovalPolicy, Stack } from "aws-cdk-lib";
@@ -70,7 +70,7 @@ export class FileStorageStack extends Stack {
 
     const malwareScan = process.env.SAMPLES_FILE_STORAGE_MALWARE_SCAN === "true";
     const threat = malwareScan
-      ? new Nodejs24Function(this, "Threat", {
+      ? new Nodejs26Function(this, "Threat", {
           entry: `${__dirname}/threat.ts`,
           handler: "threat.handler",
           memorySize: 256,
@@ -94,7 +94,7 @@ export class FileStorageStack extends Stack {
     const privateKeySecret = storage.privateKeySecret;
     if (privateKeySecret == null) throw new Error("The sample uses the generated key pair");
 
-    const api = new Nodejs24Function(this, "Api", {
+    const api = new Nodejs26Function(this, "Api", {
       entry: `${__dirname}/api/handler.ts`,
       handler: "handler.handler",
       memorySize: 512,
@@ -113,7 +113,7 @@ export class FileStorageStack extends Stack {
     privateKeySecret.grantRead(api);
     auth.addAuthorizedEndpoint({ lambda: api, path: "/api/{proxy+}" });
 
-    const consumer = new Nodejs24Function(this, "Consumer", {
+    const consumer = new Nodejs26Function(this, "Consumer", {
       entry: `${__dirname}/consumer.ts`,
       handler: "consumer.handler",
       memorySize: 256,
@@ -134,7 +134,7 @@ export class FileStorageStack extends Stack {
       timeToLiveAttribute: "ttl",
       removalPolicy: RemovalPolicy.DESTROY,
     });
-    const authCodes = new Nodejs24Function(this, "AuthCodes", {
+    const authCodes = new Nodejs26Function(this, "AuthCodes", {
       entry: `${__dirname}/authCodes.ts`,
       handler: "authCodes.handler",
       memorySize: 256,

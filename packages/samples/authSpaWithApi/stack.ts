@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import { AuthGateway } from "@beesolve/auth-service/cdk";
-import { Nodejs24Function, StaticWebsite } from "@beesolve/cdk-constructs";
+import { Nodejs26Function, StaticWebsite } from "@beesolve/cdk-constructs";
 import type { App, StackProps } from "aws-cdk-lib";
 import { Fn, Stack } from "aws-cdk-lib";
 import {
@@ -43,7 +43,7 @@ export class SpaWithApiStack extends Stack {
       authorizerCache: "disabled",
     });
 
-    const api = new Nodejs24Function(this, "Api", {
+    const api = new Nodejs26Function(this, "Api", {
       entry: `${__dirname}/api/handler.ts`,
       handler: "handler.handler",
     });

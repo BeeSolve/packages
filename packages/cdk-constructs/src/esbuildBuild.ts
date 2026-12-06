@@ -1,22 +1,36 @@
-import { type BuildOptions, build, buildSync, type Message } from "esbuild";
+import { type BuildOptions, type BuildResult, build, buildSync, type Message } from "esbuild";
+
+import { writeDependencyManifest } from "./dependencyManifest";
+
+export type EsbuildTarget = "node24" | "node26";
 
 interface BuildProps {
   readonly entryPoints: Array<string>;
   readonly outDir: string;
+  /**
+   * @default "node24"
+   */
+  readonly target?: EsbuildTarget;
 }
 
 export async function esmBuild(props: BuildProps): Promise<void> {
   const buildResult = await build(toBuildConfig(props));
-  if (buildResult.errors.length !== 0) {
-    throw new BuildError(buildResult.errors);
-  }
+  finishBuild({ buildResult, outDir: props.outDir });
 }
 
 export function esmBuildSync(props: BuildProps): void {
   const buildResult = buildSync(toBuildConfig(props));
-  if (buildResult.errors.length !== 0) {
-    throw new BuildError(buildResult.errors);
+  finishBuild({ buildResult, outDir: props.outDir });
+}
+
+function finishBuild(props: { readonly buildResult: BuildResult; readonly outDir: string }): void {
+  if (props.buildResult.errors.length !== 0) {
+    throw new BuildError(props.buildResult.errors);
   }
+  if (props.buildResult.metafile == null) {
+    throw new Error("esbuild did not return a metafile.");
+  }
+  writeDependencyManifest({ metafile: props.buildResult.metafile, outDir: props.outDir });
 }
 
 function toBuildConfig(props: BuildProps): BuildOptions {
@@ -27,13 +41,14 @@ function toBuildConfig(props: BuildProps): BuildOptions {
     },
     charset: "utf8",
     bundle: true,
+    metafile: true,
     external: [],
     format: "esm",
     keepNames: true,
     mainFields: ["module", "main"],
     minify: true,
     sourcemap: "external",
-    target: "node24",
+    target: props.target ?? "node24",
     platform: "node",
     resolveExtensions: [".ts", ".js", ".mjs", ".json"],
     legalComments: "none",

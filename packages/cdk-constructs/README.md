@@ -10,22 +10,24 @@ npm i @beesolve/cdk-constructs
 
 ---
 
-## Nodejs24Function
+## Nodejs24Function / Nodejs26Function
 
-Deploys a Node.js 24 Lambda with opinionated defaults: ARM64, esbuild ESM bundling, JSON logging, and a managed log group with 2-week retention.
+Deploys a Node.js 24 (`Nodejs24Function`) or Node.js 26 (`Nodejs26Function`) Lambda with opinionated defaults: ARM64, esbuild ESM bundling, JSON logging, and a managed log group with 2-week retention.
 
 ```typescript
 // Build from TypeScript source
-new Nodejs24Function(this, "Api", {
+new Nodejs26Function(this, "Api", {
   entry: "src/handlers/api.ts",
 });
 
 // Pre-built ZIP or directory — handler is required
-new Nodejs24Function(this, "Api", {
+new Nodejs26Function(this, "Api", {
   entry: "dist/api.zip",
   handler: "api.handler",
 });
 ```
+
+When the code is built, a minimal `package-lock.json` (package names and versions only) listing the bundled dependencies is written to the root of the artifact. Scanners such as Amazon Inspector Lambda standard scanning and Datadog Cloud Security read it, because bundled dependencies are otherwise invisible in the artifact. It is for inventory only, do not use it for `npm ci` or `npm audit`. The same file is written by `esmBuild` / `esmBuildSync`. The idea comes from the [`bundledManifest` option of serverless-esbuild](https://github.com/floydspace/serverless-esbuild#dependency-manifest).
 
 > [!TIP]
 > When deploying functions that access DynamoDB, consider placing them in a VPC with a DynamoDB VPC Gateway Endpoint. Gateway endpoints are free and keep traffic off the public internet.

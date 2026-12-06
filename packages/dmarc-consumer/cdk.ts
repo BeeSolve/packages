@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { Nodejs24Function, SqsWithDlq } from "@beesolve/cdk-constructs";
+import { Nodejs26Function, SqsWithDlq } from "@beesolve/cdk-constructs";
 import { detailType, eventSource, statsDetailType } from "@beesolve/dmarc-reports";
 import { SqsHandler } from "@beesolve/sqs-handler/cdk";
 import { Duration, RemovalPolicy } from "aws-cdk-lib";
@@ -64,7 +64,7 @@ export class DmarcConsumer extends Construct {
       projectionType: ProjectionType.ALL,
     });
 
-    const consumer = new Nodejs24Function(this, "Consumer", {
+    const consumer = new Nodejs26Function(this, "Consumer", {
       description: "DMARC dashboard consumer — persists parsed reports to DynamoDB",
       entry: `${fileURLToPath(new URL(".", import.meta.url))}consumer/`,
       handler: "consumer.handler",
@@ -108,7 +108,7 @@ export class DmarcConsumer extends Construct {
 
     this.tasks.grantAccess(consumer);
 
-    const dnsCron = new Nodejs24Function(this, "DnsCron", {
+    const dnsCron = new Nodejs26Function(this, "DnsCron", {
       description: "DMARC DNS refresh cron — enqueues DNS refresh tasks for stale domains",
       entry: `${fileURLToPath(new URL(".", import.meta.url))}dnsCron/`,
       handler: "dnsCron.handler",

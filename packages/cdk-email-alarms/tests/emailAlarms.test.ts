@@ -16,7 +16,7 @@ function makeStack() {
 
 function makeLambda(stack: Stack) {
   return new Function(stack, "Fn", {
-    runtime: Runtime.NODEJS_24_X,
+    runtime: Runtime.NODEJS_26_X,
     code: Code.fromInline("exports.handler = async () => {}"),
     handler: "index.handler",
   });
@@ -51,7 +51,7 @@ describe("EmailAlarms.reportLambdaErrors", () => {
     const alarms = new EmailAlarms(stack, "Alarms", { emailAddress: EMAIL });
     alarms.reportLambdaErrors(makeLambda(stack));
     const second = new Function(stack, "Fn2", {
-      runtime: Runtime.NODEJS_24_X,
+      runtime: Runtime.NODEJS_26_X,
       code: Code.fromInline("exports.handler = async () => {}"),
       handler: "index.handler",
     });

@@ -169,7 +169,7 @@ describe("FileStorage key group", () => {
     built.resourceCountIs("AWS::CloudFormation::CustomResource", 1);
     expect(keyPairLogGroups(built)).toHaveLength(2);
     built.hasResourceProperties("AWS::Lambda::Function", {
-      Runtime: "nodejs24.x",
+      Runtime: "nodejs26.x",
       Handler: Match.stringLikeRegexp("\\.handler$"),
       Architectures: ["arm64"],
       Timeout: 60,
@@ -353,7 +353,7 @@ describe("FileStorage malwareScan", () => {
     const template = createScanned().template();
     template.hasResourceProperties("AWS::Lambda::Function", {
       Handler: Match.stringLikeRegexp("\\.handler$"),
-      Runtime: "nodejs24.x",
+      Runtime: "nodejs26.x",
       Architectures: ["arm64"],
       MemorySize: 256,
       Timeout: 900,

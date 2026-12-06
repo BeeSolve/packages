@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import { LambdaKeepActive } from "@beesolve/lambda-keep-active";
 import { Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { Rule } from "aws-cdk-lib/aws-events";
@@ -99,7 +99,7 @@ export class DmarcReports extends Construct {
       installLatestAwsSdk: false,
     });
 
-    const handler = new Nodejs24Function(this, "Handler", {
+    const handler = new Nodejs26Function(this, "Handler", {
       description: "DMARC report parser — processes emails from S3 and emits parsed events",
       entry: `${fileURLToPath(new URL(".", import.meta.url))}handler/`,
       handler: "handler.handler",

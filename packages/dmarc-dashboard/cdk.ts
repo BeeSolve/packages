@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import type { AuthGateway } from "@beesolve/auth-service/cdk";
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import type { DmarcConsumer } from "@beesolve/dmarc-consumer/cdk";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Duration, Fn } from "aws-cdk-lib";
@@ -64,7 +64,7 @@ export class DmarcDashboard extends Construct {
 
     emails.grantAccess(site.handler);
 
-    const authConsumer = new Nodejs24Function(this, "AuthConsumer", {
+    const authConsumer = new Nodejs26Function(this, "AuthConsumer", {
       description: "DMARC dashboard auth events consumer — sends OTP emails",
       entry: `${dir}authConsumer/`,
       handler: "authConsumer.handler",

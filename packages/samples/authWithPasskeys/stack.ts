@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import { AuthGateway } from "@beesolve/auth-service/cdk";
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import { EmailAlarms } from "@beesolve/cdk-email-alarms";
 import type { App, StackProps } from "aws-cdk-lib";
 import { Duration, Fn, Stack } from "aws-cdk-lib";
@@ -55,7 +55,7 @@ export class AuthWithPasskeysStack extends Stack {
     const authBehaviour = auth.createAuthBehavior(site.distribution);
     site.distribution.addBehavior("/auth/*", authBehaviour.origin, authBehaviour);
 
-    const consumer = new Nodejs24Function(this, "Consumer", {
+    const consumer = new Nodejs26Function(this, "Consumer", {
       entry: `${__dirname}/consumer.ts`,
       handler: "consumer.handler",
       memorySize: 256,

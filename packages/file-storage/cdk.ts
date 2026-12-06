@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { Nodejs24Function, SqsWithDlq } from "@beesolve/cdk-constructs";
+import { Nodejs26Function, SqsWithDlq } from "@beesolve/cdk-constructs";
 import type { EmailAlarms } from "@beesolve/cdk-email-alarms";
 import { ImageOptimizer } from "@beesolve/image-optimizer/cdk";
 import type { ImageOptimizerProps } from "@beesolve/image-optimizer/cdk";
@@ -133,7 +133,7 @@ export class FileStorage extends Construct {
   /** Id of the first public key, the `cloudFront.keyPairId` of the SDK. */
   readonly keyPairId: string;
   /** Moves scanned uploads out of quarantine. Only with `malwareScan`. */
-  readonly promoter: Nodejs24Function | undefined;
+  readonly promoter: Nodejs26Function | undefined;
   /** Queue between the scan result rule and the promoter, with its dead-letter queue. Only with `malwareScan`. */
   readonly promoterQueue: SqsWithDlq | undefined;
   /** Only with `malwareScan`. */
@@ -311,7 +311,7 @@ export class FileStorage extends Construct {
 
     const builtDir = fileURLToPath(new URL(".", import.meta.url));
 
-    const promoter = new Nodejs24Function(this, "Promoter", {
+    const promoter = new Nodejs26Function(this, "Promoter", {
       entry: `${builtDir}promoter/`,
       handler: "promoter.handler",
       memorySize: 256,
@@ -394,7 +394,7 @@ export class FileStorage extends Construct {
       removalPolicy,
     });
 
-    const handler = new Nodejs24Function(this, "KeyPairHandler", {
+    const handler = new Nodejs26Function(this, "KeyPairHandler", {
       entry: `${fileURLToPath(new URL(".", import.meta.url))}keyPair/`,
       handler: "keyPair.handler",
       timeout: Duration.seconds(60),
@@ -435,7 +435,7 @@ export class FileStorage extends Construct {
 }
 
 interface MalwareScan {
-  promoter: Nodejs24Function;
+  promoter: Nodejs26Function;
   promoterQueue: SqsWithDlq;
   plan: CfnMalwareProtectionPlan;
 }

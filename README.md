@@ -14,7 +14,7 @@ All packages target Node.js 24+ and are published as ESM.
 | [`@beesolve/action-tokens`](packages/action-tokens)                                   | DynamoDB-backed one-time action tokens (OTP codes, magic links, email verification)             |
 | [`@beesolve/lambda-fetch-api`](packages/lambda-fetch-api)                             | Fetch API adapter for AWS Lambda — write handlers as `(request: Request) => Response`           |
 | [`@beesolve/sqs-handler`](packages/sqs-handler)                                       | Type-safe SQS consumer with CDK construct and dead-letter queue                                 |
-| [`@beesolve/cdk-constructs`](packages/cdk-constructs)                                 | Opinionated CDK constructs: Nodejs24Function, SqsWithDlq, StaticWebsite                         |
+| [`@beesolve/cdk-constructs`](packages/cdk-constructs)                                 | Opinionated CDK constructs: Nodejs24Function, Nodejs26Function, SqsWithDlq, StaticWebsite       |
 | [`@beesolve/cdk-email-alarms`](packages/cdk-email-alarms)                             | CDK construct for email-based CloudWatch alarms                                                 |
 | [`@beesolve/lambda-keep-active`](packages/lambda-keep-active)                         | Lambda warmer — periodic invocations to prevent cold starts                                     |
 | [`@beesolve/lambda-function-url-protection`](packages/lambda-function-url-protection) | Fail-closed origin-token protection for a Lambda Function URL behind CloudFront                 |

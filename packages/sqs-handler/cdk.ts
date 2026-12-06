@@ -1,6 +1,6 @@
 import {
-  Nodejs24Function,
-  type Nodejs24FunctionProps,
+  Nodejs26Function,
+  type Nodejs26FunctionProps,
   SqsWithDlq,
   type SqsWithDlqLambdaInputProps,
 } from "@beesolve/cdk-constructs";
@@ -25,8 +25,8 @@ export interface SqsHandlerProps {
    * }
    *
    */
-  readonly handlerProps: Nodejs24FunctionProps &
-    Required<Pick<Nodejs24FunctionProps, "memorySize" | "timeout" | "entry">>;
+  readonly handlerProps: Nodejs26FunctionProps &
+    Required<Pick<Nodejs26FunctionProps, "memorySize" | "timeout" | "entry">>;
 
   /**
    * You can set up additional properties through this config.
@@ -53,7 +53,7 @@ export interface SqsHandlerProps {
    */
   readonly additionalConfigurations?: Record<
     string,
-    Pick<Nodejs24FunctionProps, "memorySize" | "timeout">
+    Pick<Nodejs26FunctionProps, "memorySize" | "timeout">
   >;
 
   /**
@@ -75,7 +75,7 @@ export class SqsHandler extends Construct {
     string,
     {
       readonly queue: SqsWithDlq;
-      readonly handler: Nodejs24Function;
+      readonly handler: Nodejs26Function;
     }
   > = {};
 
@@ -93,7 +93,7 @@ export class SqsHandler extends Construct {
     const { description, memorySize, timeout, reservedConcurrentExecutions, ...mainConfig } =
       handlerProps;
 
-    const configurations: Record<string, Pick<Nodejs24FunctionProps, "memorySize" | "timeout">> = {
+    const configurations: Record<string, Pick<Nodejs26FunctionProps, "memorySize" | "timeout">> = {
       ...additionalHandlerConfigurations,
       [mainQueueLabel]: {
         memorySize,
@@ -104,7 +104,7 @@ export class SqsHandler extends Construct {
     for (const [name, config] of Object.entries(configurations)) {
       const prefix = capitalizeFirstLetter(name);
       const handlerId = `${prefix}Handler`;
-      const handler = new Nodejs24Function(this, handlerId, {
+      const handler = new Nodejs26Function(this, handlerId, {
         description: `${description ?? "Tasks queue handler"} - ${name}`,
         reservedConcurrentExecutions: reservedConcurrentExecutions ?? 2,
         ...mainConfig,
@@ -141,7 +141,7 @@ export class SqsHandler extends Construct {
     env.forEach(({ key, value }) => grantee.addEnvironment(key, value));
   };
 
-  readonly forEachHandler = (callback: (handler: Nodejs24Function) => void): void => {
+  readonly forEachHandler = (callback: (handler: Nodejs26Function) => void): void => {
     Object.values(this.configurations).forEach(({ handler }) => callback(handler));
   };
 

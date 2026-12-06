@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { Nodejs24Function, SqsWithDlq } from "@beesolve/cdk-constructs";
+import { Nodejs26Function, SqsWithDlq } from "@beesolve/cdk-constructs";
 import { Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { EventBus } from "aws-cdk-lib/aws-events";
 import type { LogGroupProps } from "aws-cdk-lib/aws-events-targets";
@@ -119,7 +119,7 @@ export class Emails extends Construct {
       ],
     });
 
-    const handler = new Nodejs24Function(this, "SqsHandler", {
+    const handler = new Nodejs26Function(this, "SqsHandler", {
       description: "Email queue handler",
       entry: `${fileURLToPath(new URL(".", import.meta.url))}handler.zip`,
       handler: "handler.handler",

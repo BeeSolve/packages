@@ -18,7 +18,11 @@ for (const entry of [
   "src/edgeBodyHash",
 ] as const) {
   const outDir = `${lambdaDir}/${entry}`;
-  await esmBuild({ entryPoints: [`${root}${entry}.ts`], outDir });
+  await esmBuild({
+    entryPoints: [`${root}${entry}.ts`],
+    outDir,
+    target: "node26",
+  });
   const zipName = entry.includes("/") ? entry.split("/").pop() : entry;
   if (zipName == null) throw Error(`Cannot parse zipName.`);
   execSync(`zip -r ${distDir}/${zipName}.zip *`, { cwd: outDir });

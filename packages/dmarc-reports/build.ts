@@ -8,4 +8,5 @@ await rm(outDir, { force: true, recursive: true });
 await esmBuild({
   entryPoints: ["./src/handler.ts"],
   outDir,
+  target: "node26",
 });

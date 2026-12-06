@@ -15,6 +15,7 @@ for (const handler of handlers) {
   await esmBuild({
     entryPoints: [handler.entry],
     outDir: handler.outDir,
+    target: "node26",
   });
 }
 
@@ -32,7 +33,7 @@ for (const command of commands) {
     bundle: true,
     platform: "node",
     format: "esm",
-    target: "node24",
+    target: "node26",
     minify: true,
     sourcemap: "external",
     legalComments: "none",

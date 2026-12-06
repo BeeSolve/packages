@@ -1,37 +1,16 @@
 import { execSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { basename, extname, resolve } from "node:path";
 
-import { Aspects, type IAspect, RemovalPolicy, type Stack, Tags } from "aws-cdk-lib";
-import { Architecture, Code, Function, LoggingFormat, Runtime } from "aws-cdk-lib/aws-lambda";
-import type { NodejsFunctionProps } from "aws-cdk-lib/aws-lambda-nodejs";
-import { LogGroup, type LogGroupProps, RetentionDays } from "aws-cdk-lib/aws-logs";
+import { Aspects, type IAspect, type Stack, Tags } from "aws-cdk-lib";
+import { Function, Runtime } from "aws-cdk-lib/aws-lambda";
 import type { Construct, IConstruct } from "constructs";
 
-import { esmBuildSync } from "./esbuildBuild";
+import { type NodejsFunctionBaseProps, toFunctionProps } from "./functionCode";
 
-export type Nodejs24FunctionProps = Omit<
-  NodejsFunctionProps,
-  | "runtime"
-  | "architecture"
-  | "logGroup"
-  | "entry"
-  | "handler"
-  | "code"
-  | "bundling"
-  | "awsSdkConnectionReuse"
-> & {
-  readonly entry: `${string}.ts` | `${string}/` | `${string}.zip`;
-  readonly logGroupProps?: LogGroupProps;
-  readonly loggingFormat?: LoggingFormat;
+export { parseHandlerName } from "./functionCode";
+
+export type Nodejs24FunctionProps = NodejsFunctionBaseProps & {
   readonly runtime?: typeof Runtime.NODEJS_24_X;
-  readonly architecture?: typeof Architecture.ARM_64;
-  readonly handler?: string;
 };
-
-export function parseHandlerName(entry: string): string {
-  return `${basename(entry, extname(entry))}.handler`;
-}
 
 /**
  * This construct provides easy way of deploying Node.js function with opinionated defaults.
@@ -64,45 +43,9 @@ export function parseHandlerName(entry: string): string {
  */
 export class Nodejs24Function extends Function {
   constructor(scope: Construct, id: string, props: Nodejs24FunctionProps) {
-    const {
-      entry,
-      handler,
-      logGroupProps = {
-        retention: RetentionDays.TWO_WEEKS,
-        removalPolicy: RemovalPolicy.DESTROY,
-      },
-      loggingFormat = LoggingFormat.JSON,
-      ...rest
-    } = props;
-
-    const shouldBuild = entry.endsWith(".ts");
-
-    if (!shouldBuild && handler == null) {
-      throw Error(
-        `Missing "handler". When using prebuilt code (entry ends with "/" or ".zip") you must provide the "handler" property in the format "filename.functionName".`,
-      );
-    }
-    const outDir = shouldBuild
-      ? resolve(`${tmpdir()}/cdk.out/beesolve-nodejs-bundling-${id}-${Date.now()}`)
-      : entry;
-
-    if (shouldBuild) {
-      esmBuildSync({
-        entryPoints: [props.entry],
-        outDir,
-      });
-    }
-
-    const handlerName = handler ?? parseHandlerName(entry);
-
     super(scope, id, {
-      ...rest,
-      code: Code.fromAsset(outDir),
-      architecture: Architecture.ARM_64,
+      ...toFunctionProps({ scope, id, target: "node24", props }),
       runtime: Runtime.NODEJS_24_X,
-      handler: handlerName,
-      logGroup: new LogGroup(scope, `${id}LogGroup`, logGroupProps),
-      loggingFormat: loggingFormat,
     });
   }
 }

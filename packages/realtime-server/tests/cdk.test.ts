@@ -17,7 +17,7 @@ function makeStack(): Stack {
 
 function makeFunction(stack: Stack, id: string): LambdaFunction {
   return new LambdaFunction(stack, id, {
-    runtime: Runtime.NODEJS_24_X,
+    runtime: Runtime.NODEJS_26_X,
     handler: "index.handler",
     code: Code.fromInline("exports.handler = async () => ({})"),
   });

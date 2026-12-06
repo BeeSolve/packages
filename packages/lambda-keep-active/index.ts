@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import { Duration, Tags } from "aws-cdk-lib";
 import { Rule, RuleTargetInput, Schedule } from "aws-cdk-lib/aws-events";
 import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
@@ -35,7 +35,7 @@ export class LambdaKeepActive extends Construct {
   constructor(scope: Construct, id: string, props: LambdaKeepActiveProps = {}) {
     super(scope, id);
 
-    const handler = new Nodejs24Function(this, "LambdaKeepActive", {
+    const handler = new Nodejs26Function(this, "LambdaKeepActive", {
       description: "LambdaKeepActive handler",
       entry: `${distDir}handler.zip`,
       handler: "handler.handler",

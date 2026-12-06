@@ -32,7 +32,7 @@ function addFunction(props: {
   readonly environment: Record<string, string>;
 }): lambda.Function {
   return new lambda.Function(props.stack, props.id, {
-    runtime: lambda.Runtime.NODEJS_24_X,
+    runtime: lambda.Runtime.NODEJS_26_X,
     handler: "index.handler",
     code: lambda.Code.fromInline("exports.handler = async () => {}"),
     environment: props.environment,

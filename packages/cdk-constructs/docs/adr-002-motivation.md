@@ -22,7 +22,7 @@ as a dependency.
 Maintain `@beesolve/cdk-constructs` as a standalone CDK library of opinionated
 constructs:
 
-- `Nodejs24Function`: ARM64, esbuild ESM bundling, JSON logging, managed log group
+- `Nodejs24Function` / `Nodejs26Function`: ARM64, esbuild ESM bundling, JSON logging, managed log group
   with 2-week retention, and `tagFunctionsWithRevision`
 - `SqsWithDlq`: queue plus DLQ with SQS-managed encryption, SSL enforced, and
   `asLambdaInput` for event source wiring
@@ -30,7 +30,10 @@ constructs:
   basic auth, and SPA/MPA modes
 - `CloudFrontAccessLoggingSettings`: log bucket with optional Glue and Athena
   querying (see ADR-001)
-- `esmBuild` / `esmBuildSync`: the esbuild wrapper used by the function construct
+- `esmBuild` / `esmBuildSync`: the esbuild wrapper used by the function constructs. It also writes a
+  names-and-versions `package-lock.json` of the bundled packages so dependency scanners can see them
+  (idea credited to the `bundledManifest` option of
+  [serverless-esbuild](https://github.com/floydspace/serverless-esbuild#dependency-manifest))
 
 ## Rationale
 
@@ -42,7 +45,7 @@ the construct. Stacks state only what differs.
 ### 2. Shared by packages with their own CDK entry points
 
 Packages such as `@beesolve/dmarc-reports` ship their own construct and build on
-`Nodejs24Function`, instead of each configuring bundling and logging itself.
+`Nodejs24Function` or `Nodejs26Function`, instead of each configuring bundling and logging itself.
 
 ### 3. Peer-dependency CDK
 

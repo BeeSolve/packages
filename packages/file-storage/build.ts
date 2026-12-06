@@ -12,5 +12,6 @@ for (const handler of handlers) {
   await esmBuild({
     entryPoints: [handler.entry],
     outDir: handler.outDir,
+    target: "node26",
   });
 }

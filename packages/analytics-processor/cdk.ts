@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import { CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { AttributeType, Billing, ProjectionType, TableV2 } from "aws-cdk-lib/aws-dynamodb";
 import { Rule, Schedule } from "aws-cdk-lib/aws-events";
@@ -173,7 +173,7 @@ export class AnalyticsProcessor extends Construct {
 
     const builtDir = fileURLToPath(new URL(".", import.meta.url));
 
-    const hourly = new Nodejs24Function(this, "Hourly", {
+    const hourly = new Nodejs26Function(this, "Hourly", {
       description: "CloudFront analytics hourly processor — Athena query to DynamoDB totals",
       entry: `${builtDir}hourly/`,
       handler: "hourly.handler",
@@ -190,7 +190,7 @@ export class AnalyticsProcessor extends Construct {
     this.table.grantReadWriteData(hourly);
     grantAthena(hourly);
 
-    const dailyRollup = new Nodejs24Function(this, "DailyRollup", {
+    const dailyRollup = new Nodejs26Function(this, "DailyRollup", {
       description: "CloudFront analytics daily rollup — sums hourly items, URL directory, uniques",
       entry: `${builtDir}dailyRollup/`,
       handler: "dailyRollup.handler",
@@ -205,7 +205,7 @@ export class AnalyticsProcessor extends Construct {
     this.table.grantReadWriteData(dailyRollup);
     grantAthena(dailyRollup);
 
-    const monthlyRollup = new Nodejs24Function(this, "MonthlyRollup", {
+    const monthlyRollup = new Nodejs26Function(this, "MonthlyRollup", {
       description: "CloudFront analytics monthly rollup — sums daily items, month uniques",
       entry: `${builtDir}monthlyRollup/`,
       handler: "monthlyRollup.handler",
@@ -220,7 +220,7 @@ export class AnalyticsProcessor extends Construct {
     this.table.grantReadWriteData(monthlyRollup);
     grantAthena(monthlyRollup);
 
-    const sdk = new Nodejs24Function(this, "Sdk", {
+    const sdk = new Nodejs26Function(this, "Sdk", {
       description: "CloudFront analytics SDK handler — privileged writes to the analytics table",
       entry: `${builtDir}sdkHandler/`,
       handler: "sdkHandler.handler",

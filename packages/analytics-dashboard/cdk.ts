@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import type { AnalyticsProcessor } from "@beesolve/analytics-processor/cdk";
 import type { AuthGateway } from "@beesolve/auth-service/cdk";
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Duration, Fn, RemovalPolicy } from "aws-cdk-lib";
 import type { CfnDistribution, Distribution } from "aws-cdk-lib/aws-cloudfront";
@@ -83,7 +83,7 @@ export class AnalyticsDashboard extends Construct {
 
     emails.grantAccess(site.handler);
 
-    const authConsumer = new Nodejs24Function(this, "AuthConsumer", {
+    const authConsumer = new Nodejs26Function(this, "AuthConsumer", {
       description: "Analytics dashboard auth events consumer — sends OTP emails",
       entry: `${dir}authConsumer/`,
       handler: "authConsumer.handler",

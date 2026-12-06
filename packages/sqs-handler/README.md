@@ -73,7 +73,7 @@ sqsHandler.forEachHandler((handler) => {
 
 | Prop                                        | Type                                                     | Required | Description                                                      |
 | ------------------------------------------- | -------------------------------------------------------- | -------- | ---------------------------------------------------------------- |
-| `handlerProps`                              | `Nodejs24FunctionProps & { memorySize, timeout, entry }` | Yes      | Lambda configuration. `entry` points to your tasks file.         |
+| `handlerProps`                              | `Nodejs26FunctionProps & { memorySize, timeout, entry }` | Yes      | Lambda configuration. `entry` points to your tasks file.         |
 | `handlerProps.reservedConcurrentExecutions` | `number`                                                 | No       | Defaults to `2`.                                                 |
 | `additionalConfigurations`                  | `Record<string, { memorySize?, timeout? }>`              | No       | Extra queue+handler pairs with different resource limits.        |
 | `queueProps`                                | `SqsWithDlqLambdaInputProps` (minus `lambda`)            | No       | Forwarded to `SqsWithDlq` (e.g. FIFO settings).                  |

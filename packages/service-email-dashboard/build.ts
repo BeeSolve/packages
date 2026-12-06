@@ -8,6 +8,7 @@ await rm(authConsumerOutDir, { force: true, recursive: true });
 await esmBuild({
   entryPoints: ["./src/authConsumer.ts"],
   outDir: authConsumerOutDir,
+  target: "node26",
 });
 
 const eventConsumerOutDir = "./dist/eventConsumer";
@@ -16,4 +17,5 @@ await rm(eventConsumerOutDir, { force: true, recursive: true });
 await esmBuild({
   entryPoints: ["./src/eventConsumer.ts"],
   outDir: eventConsumerOutDir,
+  target: "node26",
 });

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { ActionTokens } from "@beesolve/action-tokens/cdk";
-import { Nodejs24Function } from "@beesolve/cdk-constructs";
+import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import type { EmailAlarms } from "@beesolve/cdk-email-alarms";
 import type { LambdaKeepActive } from "@beesolve/lambda-keep-active";
 import { SqsHandler } from "@beesolve/sqs-handler/cdk";
@@ -292,7 +292,7 @@ export class AuthGateway extends Construct {
 
     this.ensureCookieFunction = createEnsureCookieFunction(this);
 
-    const apiAuthorizer = new Nodejs24Function(this, "ApiAuthorizerHandler", {
+    const apiAuthorizer = new Nodejs26Function(this, "ApiAuthorizerHandler", {
       description: "API authorizer",
       entry: `${distDir}authorizer.zip`,
       handler: "authorizer.handler",
@@ -698,7 +698,7 @@ function createRealtimeAuthorizer(
     logGroupProps?: LogGroupProps;
   },
 ): RealtimeAuthorizerFunction {
-  const handler = new Nodejs24Function(scope, id, {
+  const handler = new Nodejs26Function(scope, id, {
     description: "Realtime authorizer",
     entry: `${distDir}realtimeAuthorizer.zip`,
     handler: "realtimeAuthorizer.handler",
@@ -820,7 +820,7 @@ function createAuthHandler(
     authHandlerEnv["RP_NAME"] = coreProps.rpName;
   }
 
-  const authHandler = new Nodejs24Function(scope, "AuthHandler", {
+  const authHandler = new Nodejs26Function(scope, "AuthHandler", {
     entry: `${distDir}api.zip`,
     handler: "api.handler",
     memorySize: 1024,
@@ -883,7 +883,7 @@ function createAuthBehaviorResources(
   });
 
   const edgeBodyHash = new experimental.EdgeFunction(scope, "EdgeBodyHash", {
-    runtime: Runtime.NODEJS_24_X,
+    runtime: Runtime.NODEJS_26_X,
     architecture: Architecture.X86_64,
     handler: "edgeBodyHash.handler",
     code: Code.fromAsset(edgeBodyHashAssetPath),
@@ -923,7 +923,7 @@ function createSdkHandler(
     reservedConcurrency?: number;
   },
 ) {
-  const sdkHandler = new Nodejs24Function(scope, "SdkHandler", {
+  const sdkHandler = new Nodejs26Function(scope, "SdkHandler", {
     description: "SDK handler",
     entry: `${distDir}sdkHandler.zip`,
     handler: "sdkHandler.handler",

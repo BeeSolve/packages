@@ -75,7 +75,7 @@ describe("DmarcReports construct", () => {
 
     const template = Template.fromStack(stack);
     template.hasResourceProperties("AWS::Lambda::Function", {
-      Runtime: "nodejs24.x",
+      Runtime: "nodejs26.x",
       Environment: {
         Variables: Match.objectLike({
           EVENT_BUS_ARN: "arn:aws:events:us-east-1:123456789012:event-bus/default",
