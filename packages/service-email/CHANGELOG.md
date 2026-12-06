@@ -1,5 +1,16 @@
 # @beesolve/email-service
 
+## 1.1.0
+
+### Minor Changes
+
+- 994213c: Deploy Lambda functions on the Node.js 26 runtime by using `Nodejs26Function` from `@beesolve/cdk-constructs`.
+
+### Patch Changes
+
+- Updated dependencies [994213c]
+  - @beesolve/cdk-constructs@1.2.0
+
 ## 1.0.1
 
 ### Patch Changes
