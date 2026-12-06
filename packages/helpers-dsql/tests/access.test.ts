@@ -230,6 +230,91 @@ describe("planAccess", () => {
   });
 });
 
+describe("planAccess excluded tables", () => {
+  const rw = (extra: Partial<AccessManifest["roles"][number]> = {}) => ({
+    name: "app_readwrite",
+    privileges: all,
+    principals: [site],
+    ...extra,
+  });
+  const base = {
+    existingRoles: new Set(["app_readwrite"]),
+    schemaUsage: new Map([["app_readwrite", true]]),
+  };
+
+  test("never grants a default excluded table to a role without tables", () => {
+    const plan = planAccess({
+      manifest: makeManifest({ roles: [rw()] }),
+      state: makeState({
+        ...base,
+        tables: ["__reylo_migrations", "users"],
+        schemaUsage: new Map([["app_readwrite", true]]),
+      }),
+    });
+    expect(plan.statements.filter((statement) => statement.includes("__reylo_migrations"))).toEqual(
+      [],
+    );
+    expect(plan.statements).toContain(
+      'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."users" TO app_readwrite',
+    );
+  });
+
+  test("revokes existing privileges on an excluded table, then the plan is clean", () => {
+    const manifest = makeManifest({ roles: [rw()] });
+    const mappings = [{ role: "app_readwrite", arn: site }];
+    const state = makeState({
+      ...base,
+      mappings,
+      tables: ["__reylo_migrations"],
+      schemaUsage: new Map([["app_readwrite", true]]),
+      tablePrivileges: new Map([
+        ["app_readwrite", new Map([["__reylo_migrations", new Set<DsqlPrivilege>(all)]])],
+      ]),
+    });
+    expect(planAccess({ manifest, state }).statements).toEqual([
+      'REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."__reylo_migrations" FROM app_readwrite',
+    ]);
+    const after = makeState({
+      ...base,
+      mappings,
+      tables: ["__reylo_migrations"],
+      schemaUsage: new Map([["app_readwrite", true]]),
+      tablePrivileges: new Map([["app_readwrite", new Map([["__reylo_migrations", new Set()]])]]),
+    });
+    expect(planAccess({ manifest, state: after }).statements).toEqual([]);
+  });
+
+  test("keeps an explicit request for an excluded table", () => {
+    const plan = planAccess({
+      manifest: makeManifest({ roles: [rw({ tables: ["__reylo_migrations"] })] }),
+      state: makeState({ ...base, tables: ["__reylo_migrations"] }),
+    });
+    expect(plan.problems).toEqual([]);
+    expect(plan.statements.some((statement) => statement.startsWith("GRANT"))).toBe(true);
+  });
+
+  test("a custom excludeTables replaces the default list", () => {
+    const plan = planAccess({
+      manifest: makeManifest({ roles: [rw()], excludeTables: ["tool_history"] }),
+      state: makeState({ ...base, tables: ["__reylo_migrations", "tool_history"] }),
+    });
+    const grants = plan.statements.filter((statement) => statement.startsWith("GRANT"));
+    expect(grants.some((statement) => statement.includes("tool_history"))).toBe(false);
+    expect(grants.some((statement) => statement.includes("__reylo_migrations"))).toBe(true);
+  });
+
+  test("does not fail when excluded tables do not exist", () => {
+    const plan = planAccess({ manifest: makeManifest({ roles: [rw()] }), state: makeState(base) });
+    expect(plan.problems).toEqual([]);
+  });
+
+  test("parses excludeTables and rejects invalid names", () => {
+    const manifest = { ...makeManifest(), excludeTables: ["tool_history"] };
+    expect(parseAccessManifest(manifest).excludeTables).toEqual(["tool_history"]);
+    expect(() => parseAccessManifest({ ...manifest, excludeTables: ['x"; drop'] })).toThrow();
+  });
+});
+
 describe("parseAccessManifest", () => {
   test("rejects identifiers and ARNs that could inject SQL", () => {
     const base = makeManifest();

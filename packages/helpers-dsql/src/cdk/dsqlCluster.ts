@@ -32,6 +32,12 @@ export type DsqlClusterProps<TRoles extends string> = {
   readonly roleNamePrefix?: string;
   /** Schema the roles' privileges apply to. Default `public`. */
   readonly schema?: string;
+  /**
+   * Tables that roles without `tables` never receive, for example a migration tool's history
+   * table. Privileges already granted on them are revoked. Default `__reylo_migrations` and
+   * `__drizzle_migrations`. A role that lists such a table in `tables` still gets it.
+   */
+  readonly excludeTables?: ReadonlyArray<string>;
   /** Default `true`. */
   readonly deletionProtection?: boolean;
   /** Default `RemovalPolicy.RETAIN`. */
@@ -88,6 +94,7 @@ export class DsqlCluster<TRoles extends string = never> extends Construct {
   /** `<cluster id>.dsql.<region>.on.aws`, the host the connector expects. */
   readonly endpoint: string;
   readonly schema: string;
+  readonly excludeTables?: ReadonlyArray<string>;
   readonly accessManifestParameter: StringParameter;
 
   private readonly roleNamePrefix: string;
@@ -101,6 +108,10 @@ export class DsqlCluster<TRoles extends string = never> extends Construct {
 
     this.schema = props.schema ?? "public";
     assertSchemaName(this.schema);
+    for (const table of props.excludeTables ?? []) {
+      assertTableName(table);
+    }
+    this.excludeTables = props.excludeTables;
     this.roleNamePrefix = props.roleNamePrefix ?? "app";
 
     for (const [name, role] of Object.entries<DsqlRoleProps>(props.roles ?? {})) {
@@ -159,6 +170,7 @@ export class DsqlCluster<TRoles extends string = never> extends Construct {
       clusterId: this.clusterId,
       account: stack.account,
       schema: this.schema,
+      ...(this.excludeTables == null ? {} : { excludeTables: this.excludeTables }),
       roles: [...this.roles.entries()].map(([name, role]) => ({
         name,
         privileges: role.privileges,

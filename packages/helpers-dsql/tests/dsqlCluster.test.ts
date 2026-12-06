@@ -25,6 +25,20 @@ function resolvedManifest(stack: Stack, dsql: DsqlCluster<string>) {
   return stack.resolve(dsql.toAccessManifest());
 }
 
+describe("DsqlCluster excludeTables", () => {
+  test("is written to the manifest only when set", () => {
+    const stack = makeStack();
+    const plain = new DsqlCluster(stack, "Plain");
+    const custom = new DsqlCluster(stack, "Custom", { excludeTables: ["tool_history"] });
+    expect(resolvedManifest(stack, plain).excludeTables).toBeUndefined();
+    expect(resolvedManifest(stack, custom).excludeTables).toEqual(["tool_history"]);
+  });
+
+  test("rejects invalid table names", () => {
+    expect(() => new DsqlCluster(makeStack(), "Bad", { excludeTables: ["Bad Name"] })).toThrow();
+  });
+});
+
 describe("DsqlCluster", () => {
   test("keeps the construct id as the cluster logical id", () => {
     const stack = makeStack();

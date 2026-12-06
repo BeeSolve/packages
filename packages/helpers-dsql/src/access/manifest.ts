@@ -13,6 +13,12 @@ const reservedRoleNames: ReadonlySet<string> = new Set(["admin", "public", "none
 /** ARNs are interpolated into a quoted literal, so only the IAM role/user ARN charset is accepted. */
 const principalArnPattern = /^arn:aws[a-z-]*:iam::(\d{12}):(role|user)\/[\w+=,.@/-]+$/;
 
+/** Migration-tool history tables that roles without a `tables` list never receive. */
+export const defaultExcludedTables: ReadonlyArray<string> = [
+  "__reylo_migrations",
+  "__drizzle_migrations",
+];
+
 export function assertRoleName(name: string): void {
   if (!identifierPattern.test(name) || name.startsWith("pg_") || reservedRoleNames.has(name)) {
     throw new Error(
@@ -86,6 +92,11 @@ const accessManifestSchema = v.pipe(
     account: v.pipe(v.string(), v.regex(/^\d{12}$/, "Invalid account id.")),
     schema: schemaNameSchema,
     roles: v.pipe(v.array(accessRoleSchema), v.readonly()),
+    /**
+     * Tables left out of the "all tables" scope of roles without `tables`. Privileges they still
+     * hold on these tables are revoked. Absent means {@link defaultExcludedTables}.
+     */
+    excludeTables: v.optional(v.pipe(v.array(tableNameSchema), v.readonly())),
   }),
   v.check(
     (manifest) => new Set(manifest.roles.map((role) => role.name)).size === manifest.roles.length,

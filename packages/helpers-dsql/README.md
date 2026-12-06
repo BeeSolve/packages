@@ -52,20 +52,21 @@ dsql.grantWrite(importer); // role app_write: INSERT, UPDATE, DELETE, no SELECT
 dsql.grant(digestHandler, "digest"); // custom role, typed: only declared names compile
 ```
 
-- A role without `tables` covers every table in the schema, including tables created by later migrations. With `tables`, it covers only those.
+- A role without `tables` covers every table in the schema, including tables created by later migrations, except migration-tool history tables (`__reylo_migrations`, `__drizzle_migrations`, or your `excludeTables`): those are never granted to it, and privileges it still holds on them are revoked. With `tables`, it covers only those, even if one is an excluded table.
 - `grantWrite` has no `SELECT`. PostgreSQL also needs `SELECT` for `UPDATE`/`DELETE` with a `WHERE` clause and for `RETURNING`, so it only suits append-only writers.
 - An IAM principal maps to one database role. Granting a second, different role to the same function throws at synth; declare a role that combines both.
 - Grantees are Lambda functions or IAM roles (IAM permission only, no env vars).
 - `new DsqlCluster(this, "Dsql")` gives the cluster the logical ID `Dsql`, so replacing an existing `new CfnCluster(this, "Dsql")` keeps the same cluster.
 
-| Prop                    | Default           | Description                                                       |
-| ----------------------- | ----------------- | ----------------------------------------------------------------- |
-| `roles`                 | `{}`              | Custom roles: `privileges` and optional `tables`                  |
-| `roleNamePrefix`        | `app`             | Prefix of `<prefix>_read`, `<prefix>_write`, `<prefix>_readwrite` |
-| `schema`                | `public`          | Schema the privileges apply to                                    |
-| `deletionProtection`    | `true`            | Cluster deletion protection                                       |
-| `removalPolicy`         | `RETAIN`          | Cluster removal policy                                            |
-| `manifestParameterTier` | `STANDARD` (4 KB) | SSM tier of the manifest parameter                                |
+| Prop                    | Default                          | Description                                                       |
+| ----------------------- | -------------------------------- | ----------------------------------------------------------------- |
+| `roles`                 | `{}`                             | Custom roles: `privileges` and optional `tables`                  |
+| `roleNamePrefix`        | `app`                            | Prefix of `<prefix>_read`, `<prefix>_write`, `<prefix>_readwrite` |
+| `schema`                | `public`                         | Schema the privileges apply to                                    |
+| `excludeTables`         | Reylo and Drizzle history tables | Tables roles without `tables` never receive                       |
+| `deletionProtection`    | `true`                           | Cluster deletion protection                                       |
+| `removalPolicy`         | `RETAIN`                         | Cluster removal policy                                            |
+| `manifestParameterTier` | `STANDARD` (4 KB)                | SSM tier of the manifest parameter                                |
 
 Properties: `cluster` (`CfnCluster`), `clusterId`, `clusterArn`, `endpoint`, `schema`, `accessManifestParameter`, and `toAccessManifest()`.
 

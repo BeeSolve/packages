@@ -4,6 +4,7 @@ import {
   assertRoleName,
   assertSchemaName,
   assertTableName,
+  defaultExcludedTables,
   type DsqlPrivilege,
   dsqlPrivileges,
   toPrincipalAccount,
@@ -55,6 +56,10 @@ export function planAccess(props: {
     problems.push(`Schema "${schema}" does not exist. Create it in a migration first.`);
   }
 
+  const excludedTables = new Set(manifest.excludeTables ?? defaultExcludedTables);
+  for (const table of excludedTables) {
+    assertTableName(table);
+  }
   const existingTables = new Set(state.tables);
   const creates: Array<string> = [];
   const usageGrants: Array<string> = [];
@@ -92,7 +97,9 @@ export function planAccess(props: {
       }
     }
 
-    const scopedTables = new Set(role.tables ?? state.tables);
+    const scopedTables = new Set(
+      role.tables ?? state.tables.filter((table) => !excludedTables.has(table)),
+    );
     const current = state.tablePrivileges.get(role.name);
     for (const table of state.tables) {
       const desired: ReadonlySet<DsqlPrivilege> = scopedTables.has(table)
