@@ -28,10 +28,17 @@ const assetsPrefixes = v.pipe(
   v.array(v.pipe(v.string(), v.minLength(1))),
 );
 
+const pendingScanPrefixes = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.record(v.pipe(v.string(), v.minLength(1)), v.pipe(v.string(), v.minLength(1))),
+);
+
 const environmentSchema = v.object({
   [environmentNames.sourceBucket]: v.pipe(v.string(), v.minLength(1)),
   [environmentNames.intermediateBucket]: v.pipe(v.string(), v.minLength(1)),
   [environmentNames.assetsPrefixes]: assetsPrefixes,
+  [environmentNames.pendingScanPrefixes]: v.optional(pendingScanPrefixes, "{}"),
   [environmentNames.cacheTtlSeconds]: positiveInteger,
   [environmentNames.sizeBuckets]: sizeBuckets,
   [environmentNames.maxSourceBytes]: positiveInteger,
@@ -51,6 +58,11 @@ export interface ImageOptimizerConfig {
   sourceBucket: string;
   intermediateBucket: string;
   assetsPrefixes: ReadonlyArray<string>;
+  /**
+   * Key prefix of the unscanned copy of the files under an assets prefix, for example
+   * `{ public: "quarantine/public" }` makes `public/cat.jpg` wait as `quarantine/public/cat.jpg`.
+   */
+  pendingScanPrefixes?: Readonly<Record<string, string>>;
   cacheTtlSeconds: number;
   sizeBuckets: ReadonlyArray<number>;
   maxSourceBytes: number;
@@ -72,6 +84,7 @@ export function parseConfig(env: Record<string, string | undefined>): ImageOptim
     sourceBucket: parsed.SOURCE_BUCKET,
     intermediateBucket: parsed.INTERMEDIATE_BUCKET,
     assetsPrefixes: parsed.ASSETS_PREFIXES,
+    pendingScanPrefixes: parsed.PENDING_SCAN_PREFIXES,
     cacheTtlSeconds: parsed.CACHE_TTL_SECONDS,
     sizeBuckets: parsed.SIZE_BUCKETS,
     maxSourceBytes: parsed.MAX_SOURCE_BYTES,

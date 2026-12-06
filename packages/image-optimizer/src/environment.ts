@@ -2,6 +2,7 @@ export const environmentNames = {
   sourceBucket: "SOURCE_BUCKET",
   intermediateBucket: "INTERMEDIATE_BUCKET",
   assetsPrefixes: "ASSETS_PREFIXES",
+  pendingScanPrefixes: "PENDING_SCAN_PREFIXES",
   cacheTtlSeconds: "CACHE_TTL_SECONDS",
   sizeBuckets: "SIZE_BUCKETS",
   maxSourceBytes: "MAX_SOURCE_BYTES",

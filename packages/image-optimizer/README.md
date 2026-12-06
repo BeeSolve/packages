@@ -111,6 +111,7 @@ One optimizer can serve several path prefixes. Each `ImageOptimizerPrefix` has i
 | `pathPrefix`            | Path prefix, for example `public` or `private/users`. Must not be empty, contain wildcards or commas        |
 | `trustedKeyGroups`      | CloudFront key groups. Viewers need a signed URL or signed cookies for one of them. Default: no restriction |
 | `responseHeadersPolicy` | Response headers policy of the behaviors of this prefix                                                     |
+| `pendingScanKeyPrefix`  | Key prefix where an upload of this path prefix waits for a malware scan, see [Pending Scan](#pending-scan)  |
 
 ```ts
 new ImageOptimizer(this, "ImageOptimizer", {
@@ -123,6 +124,12 @@ new ImageOptimizer(this, "ImageOptimizer", {
 Both the image behaviors and the bucket behavior of a restricted prefix require the signature. CloudFront validates it before the viewer-request function runs, and the function drops `Policy`, `Signature`, `Key-Pair-Id` and `Expires` from the cache key, so signed requests share cached images. Equal prefixes and prefixes that are a path prefix of another (`a` and `a/b`) are rejected. The Lambda receives the prefixes as `ASSETS_PREFIXES` (comma separated) and returns 404 for paths outside all of them.
 
 The construct exposes `handler`, `intermediateBucket` and `edgeFunction`.
+
+### Pending Scan
+
+`@beesolve/file-storage` can hold new uploads in `quarantine/{access}/{identifier}` until a malware scan finishes. While the file waits, a request for `public/{identifier}` finds no key. Set `pendingScanKeyPrefix: "quarantine/public"` on the `public` prefix (and `quarantine/private` on `private`) to answer that case: when the key is missing and `{pendingScanKeyPrefix}/{rest of the key}` exists, the function answers `202` with `X-Image-Optimizer: pending-scan`, `Retry-After: 2` and `Cache-Control: no-store`, body `Pending malware scan`. A key that exists in neither place stays a 404. The check costs one extra `HEAD` only for a missing key. `FileStorage` sets this for you when `malwareScan` is on.
+
+The function needs no new permission, `bucket.grantRead` already includes `s3:List*`, which makes S3 answer `NoSuchKey` instead of `AccessDenied` for a missing key. The pending prefix must not equal or lie inside a served path prefix, the construct throws otherwise, and it never gets a behavior. The function receives the mapping as `PENDING_SCAN_PREFIXES` (JSON, only set when a prefix has one). Files that are not JPEG, PNG or WebP never reach the function, CloudFront serves them from the bucket and a pending one is a 403 there, ask your backend instead (`status` of `@beesolve/file-storage`). See ADR-027.
 
 `createImageOptimizerDistribution({ scope, id, bucket, distributionProps? })` returns the `Distribution`. `distributionProps` takes every `DistributionProps` setting except `defaultBehavior`.
 
@@ -270,12 +277,12 @@ Without `fm`, the response is WebP when the request's `Accept` header lists `ima
 
 ## Response Headers
 
-| Header                   | Value                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `Cache-Control`          | `public, max-age={cacheTtl}` on images, `no-store` on errors                                |
-| `Vary`                   | `Accept` (not set for `original=1`)                                                         |
-| `X-Content-Type-Options` | `nosniff`                                                                                   |
-| `X-Image-Optimizer`      | `optimized`, `placeholder`, `original`, or `passthrough; reason={reason}; format={sniffed}` |
+| Header                   | Value                                                                                                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cache-Control`          | `public, max-age={cacheTtl}` on images, `no-store` on errors                                                                                                |
+| `Vary`                   | `Accept` (not set for `original=1`)                                                                                                                         |
+| `X-Content-Type-Options` | `nosniff`                                                                                                                                                   |
+| `X-Image-Optimizer`      | `optimized`, `placeholder`, `original`, `passthrough; reason={reason}; format={sniffed}`, or `pending-scan` (status 202, see [Pending Scan](#pending-scan)) |
 
 `reason` is `unsupported-format` (SVG and other formats, or an animation without the native module) or `not-smaller` (see [Animated Images](#animated-images)). `X-Image-Optimizer` is cached with the response. It is absent on errors and on files served from the bucket by the `/{prefix}/*` behavior, so its absence means the optimizer did not process the request.
 
@@ -284,6 +291,7 @@ Without `fm`, the response is WebP when the request's `Accept` header lists `ima
 | Status | When                                                                                                                                  |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | 400    | Unsupported or invalid parameter, value out of range, path traversal, output over `maxOutputPixels`                                   |
+| 202    | The object is missing and its unscanned copy waits under `pendingScanKeyPrefix` (`Retry-After: 2`, never cached)                      |
 | 404    | Missing object, path outside the assets prefix                                                                                        |
 | 422    | Original over `maxSourceBytes` or `maxPixels` (the body names the limit and the setting), animation over its limits, or not decodable |
 | 501    | `fit=crop`, `fit=fill`, `fit=fillmax` or `rect` without the native module                                                             |

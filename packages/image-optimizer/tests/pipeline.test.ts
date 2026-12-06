@@ -32,6 +32,7 @@ interface RunProps {
   query?: string;
   accept?: string;
   key?: string;
+  pendingKey?: string;
   settings?: Partial<PipelineConfig>;
 }
 
@@ -51,12 +52,14 @@ async function call(props: {
   query?: string;
   accept?: string;
   key?: string;
+  pendingKey?: string;
   settings?: Partial<PipelineConfig>;
 }): Promise<Response> {
   return processImage({
     source: props.fake.source,
     store: props.fakeStore.store,
     key: props.key ?? "photo",
+    pendingKey: props.pendingKey,
     params: parseParams(props.query ?? ""),
     accept: props.accept,
     config: { ...config, ...props.settings },
@@ -71,6 +74,53 @@ async function dimensionsOf(response: Response): Promise<{ width: number; height
 async function formatOf(response: Response): Promise<string> {
   return (await new Bun.Image(new Uint8Array(await response.arrayBuffer())).metadata()).format;
 }
+
+describe("processImage pending scan", () => {
+  const text = new TextEncoder().encode("waiting");
+
+  it("answers 202 with Retry-After for a missing key whose unscanned copy exists", async () => {
+    const { response, fake } = await run({
+      files: { "quarantine/photo": file({ bytes: text, contentType: "image/jpeg" }) },
+      key: "photo",
+      pendingKey: "quarantine/photo",
+      query: "w=100",
+    });
+
+    expect(response.status).toBe(202);
+    expect(response.headers.get("X-Image-Optimizer")).toBe("pending-scan");
+    expect(response.headers.get("Retry-After")).toBe("2");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.text()).toBe("Pending malware scan");
+    expect(fake.stats.read + fake.stats.readRange + fake.stats.stream).toBe(0);
+  });
+
+  it("answers 404 when neither the key nor the unscanned copy exists", async () => {
+    const { response } = await run({ files: {}, pendingKey: "quarantine/photo" });
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get("X-Image-Optimizer")).toBeNull();
+  });
+
+  it("answers 404 without looking when no pending key is configured", async () => {
+    const { response, fake } = await run({
+      files: { "quarantine/photo": file({ bytes: text, contentType: "image/jpeg" }) },
+    });
+
+    expect(response.status).toBe(404);
+    expect(fake.stats.stat).toBe(1);
+  });
+
+  it("does not ask for the unscanned copy when the key exists", async () => {
+    const bytes = await createImage({ width: 20, height: 10, format: "jpeg" });
+    const { response, fake } = await run({
+      files: { photo: file({ bytes, contentType: "image/jpeg" }) },
+      pendingKey: "quarantine/photo",
+    });
+
+    expect(response.status).toBe(200);
+    expect(fake.stats.stat).toBe(1);
+  });
+});
 
 describe("processImage", () => {
   it("returns 404 for a missing key without the outcome header", async () => {

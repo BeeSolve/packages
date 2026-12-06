@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "bun:test";
 
 import { defaultMinSourceToBucketRatio, defaultSizeBuckets } from "../src/buckets";
 import type { ImageOptimizerConfig } from "../src/config";
-import { createFetchHandler, pathToKey } from "../src/fetchHandler";
+import { handleRequest, pathToKey, pendingScanKey } from "../src/handleRequest";
 import { createFakeSource, createFakeStore } from "./fakes";
 import { createImage } from "./fixtures";
 
@@ -32,20 +32,18 @@ async function handle(props: { path: string; method?: string; headers?: Record<s
     "private/u1/cat.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
     "secret/cat.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
   });
-  const handler = createFetchHandler({
+  return handleRequest({
+    request: new Request(`https://cdn.example.com${props.path}`, {
+      method: props.method ?? "GET",
+      headers: props.headers,
+    }),
     config,
     source: fake.source,
     store: createFakeStore().store,
   });
-  return handler(
-    new Request(`https://cdn.example.com${props.path}`, {
-      method: props.method ?? "GET",
-      headers: props.headers,
-    }),
-  );
 }
 
-describe("createFetchHandler", () => {
+describe("handleRequest", () => {
   it("serves an optimized image", async () => {
     const response = await handle({
       path: "/assets/photos/cat.jpg?w=100",
@@ -211,13 +209,12 @@ describe("Cache-Control on every response", () => {
     const fake = createFakeSource({
       "assets/bad.jpg": { bytes: valid.slice(0, 40), etag: '"e"', contentType: "image/jpeg" },
     });
-    const handler = createFetchHandler({
+    const response = await handleRequest({
+      request: new Request("https://cdn.example.com/assets/bad.jpg?w=100"),
       config,
       source: fake.source,
       store: createFakeStore().store,
     });
-
-    const response = await handler(new Request("https://cdn.example.com/assets/bad.jpg?w=100"));
 
     expect(response.status).toBe(422);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -279,5 +276,66 @@ describe("pathToKey", () => {
       error: "Not Found",
       status: 404,
     });
+  });
+});
+
+describe("pending scan", () => {
+  const scanConfig: ImageOptimizerConfig = {
+    ...config,
+    assetsPrefixes: ["public", "private", "docs/images"],
+    pendingScanPrefixes: { public: "quarantine/public", "docs/images": "wait/docs" },
+  };
+
+  async function handleWith(path: string): Promise<Response> {
+    const bytes = await createImage({ width: 200, height: 100, format: "jpeg" });
+    const fake = createFakeSource({
+      "public/ready.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
+      "quarantine/public/waiting.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
+      "quarantine/private/waiting.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
+      "wait/docs/waiting.jpg": { bytes, etag: '"e"', contentType: "image/jpeg" },
+    });
+    return handleRequest({
+      request: new Request(`https://cdn.example.com${path}`),
+      config: scanConfig,
+      source: fake.source,
+      store: createFakeStore().store,
+    });
+  }
+
+  it("answers pending for a file that waits in quarantine", async () => {
+    const response = await handleWith("/public/waiting.jpg?w=100");
+
+    expect(response.status).toBe(202);
+    expect(response.headers.get("X-Image-Optimizer")).toBe("pending-scan");
+  });
+
+  it("serves a file that was promoted and 404s an unknown one", async () => {
+    expect((await handleWith("/public/ready.jpg?w=100")).status).toBe(200);
+    expect((await handleWith("/public/unknown.jpg")).status).toBe(404);
+  });
+
+  it("does not look in quarantine for a prefix without a pending scan prefix", async () => {
+    expect((await handleWith("/private/waiting.jpg")).status).toBe(404);
+  });
+
+  it("uses the pending prefix of nested path prefixes", async () => {
+    expect((await handleWith("/docs/images/waiting.jpg")).status).toBe(202);
+  });
+
+  it("derives the unscanned key with the longest matching prefix", () => {
+    expect(
+      pendingScanKey({
+        key: "docs/images/a/b.jpg",
+        assetsPrefixes: ["docs", "docs/images"],
+        pendingScanPrefixes: { docs: "q/docs", "docs/images": "q/images" },
+      }),
+    ).toBe("q/images/a/b.jpg");
+    expect(
+      pendingScanKey({
+        key: "other/a.jpg",
+        assetsPrefixes: ["public"],
+        pendingScanPrefixes: { public: "q/public" },
+      }),
+    ).toBeUndefined();
   });
 });

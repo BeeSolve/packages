@@ -7,38 +7,41 @@ import { processImage } from "./pipeline";
 import { textResponse } from "./responses";
 import type { ImageSource } from "./source";
 
-export interface FetchHandlerProps {
+export interface HandleRequestProps {
+  request: Request;
   config: ImageOptimizerConfig;
   source: ImageSource;
   store: IntermediateStore;
   native?: Native | undefined;
 }
 
-export function createFetchHandler(
-  props: FetchHandlerProps,
-): (request: Request) => Promise<Response> {
-  return async (request) => {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return textResponse(405, "Method Not Allowed");
-    }
-    const url = new URL(request.url);
+export async function handleRequest(props: HandleRequestProps): Promise<Response> {
+  const { request, config } = props;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return textResponse(405, "Method Not Allowed");
+  }
+  const url = new URL(request.url);
 
-    const key = pathToKey({ pathname: url.pathname, assetsPrefixes: props.config.assetsPrefixes });
-    if ("error" in key) return textResponse(key.status, key.error);
+  const key = pathToKey({ pathname: url.pathname, assetsPrefixes: config.assetsPrefixes });
+  if ("error" in key) return textResponse(key.status, key.error);
 
-    const params = tryParseParams(url.search);
-    if ("error" in params) return textResponse(400, params.error);
+  const params = tryParseParams(url.search);
+  if ("error" in params) return textResponse(400, params.error);
 
-    return processImage({
-      source: props.source,
-      store: props.store,
+  return processImage({
+    source: props.source,
+    store: props.store,
+    key: key.key,
+    pendingKey: pendingScanKey({
       key: key.key,
-      params: params.params,
-      accept: request.headers.get("accept") ?? undefined,
-      config: props.config,
-      native: props.native,
-    });
-  };
+      assetsPrefixes: config.assetsPrefixes,
+      pendingScanPrefixes: config.pendingScanPrefixes ?? {},
+    }),
+    params: params.params,
+    accept: request.headers.get("accept") ?? undefined,
+    config,
+    native: props.native,
+  });
 }
 
 export interface PathToKeyProps {
@@ -72,6 +75,28 @@ export function pathToKey(props: PathToKeyProps): PathToKeyResult {
     decoded.push(value);
   }
   return { key: [...prefixSegments, ...decoded].join("/") };
+}
+
+export interface PendingScanKeyProps {
+  key: string;
+  assetsPrefixes: ReadonlyArray<string>;
+  pendingScanPrefixes: Readonly<Record<string, string>>;
+}
+
+/**
+ * Key of the unscanned copy of `key`: the assets prefix it lies under is replaced by the pending
+ * scan prefix configured for it. `undefined` when that prefix has none.
+ */
+export function pendingScanKey(props: PendingScanKeyProps): string | undefined {
+  const prefixSegments = findPrefixSegments({
+    prefixes: props.assetsPrefixes,
+    segments: props.key.split("/"),
+  });
+  if (prefixSegments == null) return undefined;
+  const prefix = prefixSegments.join("/");
+  const pendingPrefix = props.pendingScanPrefixes[prefix];
+  if (pendingPrefix == null) return undefined;
+  return `${pendingPrefix}/${props.key.slice(prefix.length + 1)}`;
 }
 
 interface FindPrefixSegmentsProps {

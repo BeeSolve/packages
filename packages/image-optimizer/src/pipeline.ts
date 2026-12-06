@@ -9,7 +9,7 @@ import type { Native, NativeSteps } from "./native";
 import type { ImageParams } from "./params";
 import { entropyCrop } from "./query";
 import type { FlipMode, OutputFormat } from "./query";
-import { textResponse } from "./responses";
+import { pendingScanResponse, textResponse } from "./responses";
 import type { ImageSource, SourceStat } from "./source";
 
 export interface PipelineConfig {
@@ -27,6 +27,8 @@ export interface ProcessImageProps {
   source: ImageSource;
   store: IntermediateStore;
   key: string;
+  /** Key of the unscanned copy. When `key` is missing and this exists the answer is "pending scan". */
+  pendingKey?: string | undefined;
   params: ImageParams;
   accept: string | undefined;
   config: PipelineConfig;
@@ -102,14 +104,24 @@ export function partitionLimitFor(pixels: number): number {
   return Math.min(100, Math.max(0, Math.round(100 * (1 - Math.sqrt(modePartitionBits / pixels)))));
 }
 
+async function missingResponse(props: {
+  source: ImageSource;
+  pendingKey: string | undefined;
+}): Promise<Response> {
+  if (props.pendingKey == null) return textResponse(404, "Not Found");
+  const pending = await props.source.stat(props.pendingKey);
+  return pending == null ? textResponse(404, "Not Found") : pendingScanResponse();
+}
+
 /**
  * Reads the original from the source, decides between passthrough and processing, and returns
- * the response. Missing keys return 404, sources over a limit or undecodable ones return 422.
+ * the response. Missing keys return 404 (202 while the unscanned copy at `pendingKey` exists),
+ * sources over a limit or undecodable ones return 422.
  */
 export async function processImage(props: ProcessImageProps): Promise<Response> {
   const { source, key, config } = props;
   const stat = await source.stat(key);
-  if (stat == null) return textResponse(404, "Not Found");
+  if (stat == null) return missingResponse({ source, pendingKey: props.pendingKey });
   if (props.params.original) return originalResponse({ source, key, stat, config });
 
   const sniffed = await sniff({ source, key, stat, maxPixels: config.maxPixels });

@@ -22,6 +22,7 @@ describe("parseConfig", () => {
       sourceBucket: "source",
       intermediateBucket: "intermediates",
       assetsPrefixes: ["assets"],
+      pendingScanPrefixes: {},
       cacheTtlSeconds: 31536000,
       sizeBuckets: [500, 1000, 1500],
       maxSourceBytes: 52428800,
@@ -31,6 +32,27 @@ describe("parseConfig", () => {
       maxAnimationFrames: 300,
       maxAnimationPixels: 300000000,
     });
+  });
+
+  it("parses the pending scan prefixes", () => {
+    expect(
+      parseConfig({
+        ...valid,
+        PENDING_SCAN_PREFIXES: '{"public":"quarantine/public","private":"quarantine/private"}',
+      }).pendingScanPrefixes,
+    ).toEqual({ public: "quarantine/public", private: "quarantine/private" });
+  });
+
+  it("rejects invalid pending scan prefixes", () => {
+    expect(() => parseConfig({ ...valid, PENDING_SCAN_PREFIXES: "not json" })).toThrow(
+      "PENDING_SCAN_PREFIXES",
+    );
+    expect(() => parseConfig({ ...valid, PENDING_SCAN_PREFIXES: '{"public":""}' })).toThrow(
+      "PENDING_SCAN_PREFIXES",
+    );
+    expect(() => parseConfig({ ...valid, PENDING_SCAN_PREFIXES: '{"public":1}' })).toThrow(
+      "PENDING_SCAN_PREFIXES",
+    );
   });
 
   it("parses several comma separated prefixes", () => {

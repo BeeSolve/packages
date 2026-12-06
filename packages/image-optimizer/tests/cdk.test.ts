@@ -395,6 +395,56 @@ describe("ImageOptimizer prefixes", () => {
     });
   });
 
+  describe("pendingScanKeyPrefix", () => {
+    function createPending(prefixes: Array<{ pathPrefix: string; pendingScanKeyPrefix?: string }>) {
+      return create({ prefixes });
+    }
+
+    it("passes the pending scan prefixes of the path prefixes to the function", () => {
+      createPending([
+        { pathPrefix: "public", pendingScanKeyPrefix: "quarantine/public" },
+        { pathPrefix: "private", pendingScanKeyPrefix: "/quarantine/private/" },
+        { pathPrefix: "docs" },
+      ]).template.hasResourceProperties("AWS::Lambda::Function", {
+        Environment: {
+          Variables: Match.objectLike({
+            PENDING_SCAN_PREFIXES: '{"public":"quarantine/public","private":"quarantine/private"}',
+          }),
+        },
+      });
+    });
+
+    it("sets no variable without a pending scan prefix", () => {
+      const [handler] = Object.values(
+        createPending([{ pathPrefix: "public" }]).template.findResources("AWS::Lambda::Function", {
+          Properties: {
+            Environment: { Variables: Match.objectLike({ ASSETS_PREFIXES: "public" }) },
+          },
+        }),
+      );
+      expect(handler?.Properties.Environment.Variables.PENDING_SCAN_PREFIXES).toBeUndefined();
+    });
+
+    it("does not add a behavior for the pending prefix", () => {
+      const behaviors = createPending([
+        { pathPrefix: "public", pendingScanKeyPrefix: "quarantine/public" },
+      ]).template.findResources("AWS::CloudFront::Distribution");
+      expect(JSON.stringify(behaviors)).not.toContain("/quarantine");
+    });
+
+    it("throws for an empty pending prefix or one that is served", () => {
+      throws({ prefixes: [{ pathPrefix: "public", pendingScanKeyPrefix: "/" }] });
+      throws({ prefixes: [{ pathPrefix: "public", pendingScanKeyPrefix: "public" }] });
+      throws({ prefixes: [{ pathPrefix: "public", pendingScanKeyPrefix: "public/wait" }] });
+      throws({
+        prefixes: [
+          { pathPrefix: "public", pendingScanKeyPrefix: "private/wait" },
+          { pathPrefix: "private" },
+        ],
+      });
+    });
+  });
+
   it("keeps assetsPathPrefix as the shorthand for one unrestricted prefix", () => {
     const behaviors = behaviorsOf(create({ assetsPathPrefix: "img" }).template);
 

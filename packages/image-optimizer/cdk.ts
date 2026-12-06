@@ -65,6 +65,17 @@ export interface ImageOptimizerPrefix {
    * @default none
    */
   readonly responseHeadersPolicy?: IResponseHeadersPolicy;
+  /**
+   * Key prefix in the bucket where an upload of this path prefix waits for a malware scan, for
+   * example `quarantine/public` for `pathPrefix: "public"`. When an image is missing and
+   * `{pendingScanKeyPrefix}/{rest of the key}` exists, the function answers 202 with
+   * `X-Image-Optimizer: pending-scan` and `Retry-After` instead of 404. The prefix must not be
+   * served by the distribution. The existing `bucket.grantRead` includes `s3:List*`, so no further
+   * permission is needed.
+   *
+   * @default no pending scan answer
+   */
+  readonly pendingScanKeyPrefix?: string;
 }
 
 export interface ImageOptimizerProps {
@@ -231,6 +242,7 @@ export class ImageOptimizer extends Construct {
         [environmentNames.assetsPrefixes]: settings.prefixes
           .map((prefix) => prefix.pathPrefix)
           .join(","),
+        ...pendingScanEnvironment(settings.prefixes),
         [environmentNames.cacheTtlSeconds]: String(settings.cacheTtl.toSeconds()),
         [environmentNames.sizeBuckets]: settings.sizeBuckets.join(","),
         [environmentNames.maxSourceBytes]: String(settings.maxSourceBytes),
@@ -340,6 +352,18 @@ export function createImageOptimizerDistribution(
   });
 }
 
+function pendingScanEnvironment(
+  prefixes: ReadonlyArray<ImageOptimizerPrefix>,
+): Record<string, string> {
+  const pending = Object.fromEntries(
+    prefixes.flatMap((prefix) =>
+      prefix.pendingScanKeyPrefix == null ? [] : [[prefix.pathPrefix, prefix.pendingScanKeyPrefix]],
+    ),
+  );
+  if (Object.keys(pending).length === 0) return {};
+  return { [environmentNames.pendingScanPrefixes]: JSON.stringify(pending) };
+}
+
 interface Settings {
   prefixes: ReadonlyArray<ImageOptimizerPrefix>;
   cacheTtl: Duration;
@@ -417,6 +441,11 @@ function resolvePrefixes(props: ImageOptimizerProps): ReadonlyArray<ImageOptimiz
   return prefixes.map((prefix) => ({
     ...prefix,
     pathPrefix: prefix.pathPrefix.replace(/^\/+/, "").replace(/\/+$/, ""),
+    ...(prefix.pendingScanKeyPrefix == null
+      ? {}
+      : {
+          pendingScanKeyPrefix: prefix.pendingScanKeyPrefix.replace(/^\/+/, "").replace(/\/+$/, ""),
+        }),
   }));
 }
 
@@ -433,6 +462,21 @@ function assertPrefixes(prefixes: ReadonlyArray<ImageOptimizerPrefix>): void {
     }
     if (prefix.pathPrefix.includes(",")) {
       throw new Error("ImageOptimizer: pathPrefix must not contain commas");
+    }
+    if (prefix.pendingScanKeyPrefix === "") {
+      throw new Error(
+        `ImageOptimizer: pendingScanKeyPrefix of prefix "${prefix.pathPrefix}" must not be empty`,
+      );
+    }
+    const served = prefixes.find(
+      (other) =>
+        prefix.pendingScanKeyPrefix != null &&
+        isSameOrNested(prefix.pendingScanKeyPrefix, other.pathPrefix),
+    );
+    if (served != null) {
+      throw new Error(
+        `ImageOptimizer: pendingScanKeyPrefix "${prefix.pendingScanKeyPrefix}" overlaps the served prefix "${served.pathPrefix}"`,
+      );
     }
     if (prefix.trustedKeyGroups?.length === 0) {
       throw new Error(

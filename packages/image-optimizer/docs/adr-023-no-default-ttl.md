@@ -15,7 +15,7 @@ Audit of the handler: every response it produces sets `Cache-Control`. Optimized
 - The image cache policy has `DefaultTTL` 0, `MinTTL` 0 and `MaxTTL` = `cacheTtl`. Responses are cached for the `max-age` they carry, capped by `cacheTtl`. Responses without `Cache-Control` are not cached.
 - The `/{prefix}/*` behavior for other bucket files keeps `CachingOptimized` (default TTL one day). S3 objects have no `Cache-Control` by default, so a zero default would make every file a miss.
 - CloudFront error caching is not configured. The minimum TTL of 10 seconds applies to 4xx and 5xx answers, including the 502 and 504 CloudFront generates when the Function URL fails or exceeds the read timeout. It limits the repeat rate of a failing URL to one invocation per 10 seconds and edge location, and no custom error response is needed.
-- `tests/fetchHandler.test.ts` asserts `Cache-Control` on every response path and `tests/cdk.test.ts` asserts the TTLs.
+- `tests/handleRequest.test.ts` asserts `Cache-Control` on every response path and `tests/cdk.test.ts` asserts the TTLs.
 
 ## Rationale
 
