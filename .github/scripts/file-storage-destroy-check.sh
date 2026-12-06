@@ -27,7 +27,7 @@ tolerated=$(jq -r --arg reason "$replicaReason" '.[] | select(.[1] != null and (
 unexpected=$(jq -r --arg reason "$replicaReason" '.[] | select(.[1] == null or (.[1] | test($reason) | not)) | "\(.[0]): \(.[1])"' <<<"$edge_failed")
 
 if [ -n "$tolerated" ]; then
-  echo "::warning::Lambda@Edge stacks in us-east-1 are in DELETE_FAILED because CloudFront still holds replicas. The integration-cleanup workflow retries them:"
+  echo "Lambda@Edge stacks in us-east-1 are in DELETE_FAILED because CloudFront still holds replicas, the integration-cleanup workflow deletes them once CloudFront releases the replicas:"
   echo "$tolerated"
 fi
 
