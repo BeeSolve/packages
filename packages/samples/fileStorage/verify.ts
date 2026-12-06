@@ -105,6 +105,10 @@ const htmlFile = await upload({
   access: "public",
 });
 
+for (const file of [publicImage, privateImage, rotatedImage, pdfFile, htmlFile]) {
+  await waitForStatus({ session: userA, identifier: file.identifier, status: "uploaded" });
+}
+
 await check("public image mutation returns WebP for ?w=200", async () => {
   const { url } = await fileUrl({ session: userA, file: publicImage, width: 200 });
   expect(new URL(url).pathname.startsWith("/public/"), `unexpected path ${url}`);
@@ -291,6 +295,8 @@ const multipart = await uploadMultipart({
   bytes: multipartBytes,
   access: "private",
 });
+
+await waitForStatus({ session: userA, identifier: multipart.identifier, status: "uploaded" });
 
 await check("a 20 MiB multipart upload downloads with the same content", async () => {
   expect(multipart.partCount === 4, `expected 4 parts, got ${multipart.partCount}`);

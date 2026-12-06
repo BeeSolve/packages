@@ -17,3 +17,4 @@ SAMPLES_DMARC_RECIPIENT = "<email-address-for-dmarc-reports>"
 # set a placeholder, deploy, then update this with the real CloudFront URL and redeploy.
 SAMPLES_ANALYTICS_DASHBOARD_FRONTEND_URI = "<cloudfront-distribution-url>"
 SAMPLES_FILE_STORAGE_FRONTEND_URI = "<cloudfront-distribution-url>"
+SAMPLES_FILE_STORAGE_MALWARE_SCAN = "false"

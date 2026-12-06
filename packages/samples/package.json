@@ -29,6 +29,8 @@
     "site:fileStorage": "cd fileStorage/site && bun run vite build",
     "deploy:fileStorage": "bun run build:fileStorage && bun run site:fileStorage && bun run cdk deploy SamplesFileStorage --require-approval never --outputs-file file-storage-outputs.json",
     "verify:fileStorage": "bun fileStorage/verify.ts",
+    "deploy:fileStorage:malwareScan": "SAMPLES_FILE_STORAGE_MALWARE_SCAN=true bun run deploy:fileStorage",
+    "verify:fileStorage:malwareScan": "bun fileStorage/verifyMalwareScan.ts",
     "verify:fileStorage:browser": "bun fileStorage/browserCheck.ts",
     "integ:fileStorage:build": "bun run build:fileStorage && bun run site:fileStorage",
     "integ:fileStorage:cdkDeploy": "cdk --app \"bun fileStorage/app.ts\" deploy --all --require-approval never --outputs-file file-storage-outputs.json",

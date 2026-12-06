@@ -25,6 +25,8 @@ const byUserIndexName = "byUser";
  * - one CloudFront distribution serves the site, `/api/*`, `/auth/*`, `/public/*` and `/private/*`
  * - the API Lambda calls the file storage SDK and keeps an ownership table
  * - a notification Lambda confirms uploads that arrive in the bucket
+ * - with `SAMPLES_FILE_STORAGE_MALWARE_SCAN=true` uploads are scanned by GuardDuty Malware Protection
+ *   for S3 before they are served, `threat.ts` marks infected uploads as rejected
  * - no email delivery: a consumer stores the sign-in codes in the `DevCodes` table and logs them
  */
 export class FileStorageStack extends Stack {
@@ -55,12 +57,6 @@ export class FileStorageStack extends Stack {
       deploymentLambdaMemoryLimit: 3008,
     });
 
-    const storage = new FileStorage(this, "Storage", {
-      distribution: site.distribution,
-      allowedOrigins: [frontendUri],
-      removalPolicy: RemovalPolicy.DESTROY,
-    });
-
     const files = new Table(this, "Files", {
       partitionKey: { name: "pk", type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,
@@ -70,6 +66,28 @@ export class FileStorageStack extends Stack {
       indexName: byUserIndexName,
       partitionKey: { name: "userId", type: AttributeType.STRING },
       sortKey: { name: "createdAt", type: AttributeType.STRING },
+    });
+
+    const malwareScan = process.env.SAMPLES_FILE_STORAGE_MALWARE_SCAN === "true";
+    const threat = malwareScan
+      ? new Nodejs24Function(this, "Threat", {
+          entry: `${__dirname}/threat.ts`,
+          handler: "threat.handler",
+          memorySize: 256,
+          timeout: Duration.seconds(10),
+          environment: { TABLE_NAME: files.tableName, BY_USER_INDEX_NAME: byUserIndexName },
+        })
+      : undefined;
+    if (threat != null) files.grantWriteData(threat);
+
+    const storage = new FileStorage(this, "Storage", {
+      distribution: site.distribution,
+      allowedOrigins: [frontendUri],
+      removalPolicy: RemovalPolicy.DESTROY,
+      malwareScan:
+        threat == null
+          ? undefined
+          : { onThreat: new LambdaFunction(threat), rejectedRetention: Duration.days(1) },
     });
 
     const environment = { TABLE_NAME: files.tableName, BY_USER_INDEX_NAME: byUserIndexName };
@@ -85,6 +103,7 @@ export class FileStorageStack extends Stack {
         ...environment,
         BUCKET_NAME: storage.bucket.bucketName,
         BASE_URL: frontendUri,
+        MALWARE_SCAN: String(malwareScan),
         KEY_PAIR_ID: storage.keyPairId,
         PRIVATE_KEY_SECRET_ARN: privateKeySecret.secretArn,
       },

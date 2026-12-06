@@ -5,7 +5,7 @@ import { queryAll } from "@beesolve/dynamo-helpers";
 import { accessLevels } from "@beesolve/file-storage";
 import * as v from "valibot";
 
-export const fileStatuses = ["pending", "uploaded"] as const;
+export const fileStatuses = ["pending", "uploaded", "rejected"] as const;
 
 const fileRecordSchema = v.object({
   pk: v.string(),
@@ -30,6 +30,7 @@ export interface FileStore {
   getOwned(props: { identifier: string; userId: string }): Promise<FileRecord | undefined>;
   listOwned(userId: string): Promise<Array<FileRecord>>;
   markUploaded(props: { identifier: string; access: string }): Promise<void>;
+  markRejected(props: { identifier: string; access: string }): Promise<void>;
   setDimensions(props: { identifier: string; width: number; height: number }): Promise<void>;
 }
 
@@ -86,6 +87,29 @@ export function createFileStore(props: {
             ExpressionAttributeNames: { "#status": "status", "#access": "access" },
             ExpressionAttributeValues: {
               ":uploaded": "uploaded",
+              ":pending": "pending",
+              ":access": access,
+            },
+          }),
+        );
+      } catch (error) {
+        if (error instanceof ConditionalCheckFailedException) return;
+        throw error;
+      }
+    },
+
+    async markRejected({ identifier, access }) {
+      try {
+        await dynamo.send(
+          new UpdateCommand({
+            TableName: tableName,
+            Key: { pk: identifier },
+            UpdateExpression: "SET #status = :rejected",
+            ConditionExpression:
+              "attribute_exists(pk) AND #status = :pending AND #access = :access",
+            ExpressionAttributeNames: { "#status": "status", "#access": "access" },
+            ExpressionAttributeValues: {
+              ":rejected": "rejected",
               ":pending": "pending",
               ":access": access,
             },

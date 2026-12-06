@@ -98,6 +98,7 @@ async function route(props: { request: Request; userId: string }): Promise<Respo
     const record = await store.getOwned({ identifier, userId });
     if (record == null) return json({ error: "Not found" }, 404);
     if (action === "status") return json({ status: record.status });
+    if (action === "scan") return scan(record);
     if (action === "download") return download(record);
     if (action == null) {
       return fileUrl({ record, query: v.parse(fileQuery, Object.fromEntries(url.searchParams)) });
@@ -248,6 +249,12 @@ function buildMutations(query: v.InferOutput<typeof fileQuery>): Array<Mutation>
   return mutations.length === 0 ? undefined : mutations;
 }
 
+async function scan(record: FileRecord): Promise<Response> {
+  const storage = await getStorage();
+  const scanStatus = await storage.status({ identifier: record.pk, access: record.access });
+  return json({ scan: scanStatus });
+}
+
 async function download(record: FileRecord): Promise<Response> {
   const storage = await getStorage();
   const url = await storage.signDownloadUrl({
@@ -277,6 +284,7 @@ async function createStorage(): Promise<FileStorage> {
     s3: new S3Client(),
     bucketName: requiredEnv("BUCKET_NAME"),
     baseUrl: requiredEnv("BASE_URL"),
+    malwareScan: process.env.MALWARE_SCAN === "true",
     cloudFront: { keyPairId: requiredEnv("KEY_PAIR_ID"), privateKey: secret.SecretString },
   });
 }
