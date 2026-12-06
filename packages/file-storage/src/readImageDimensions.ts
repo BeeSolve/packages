@@ -6,6 +6,7 @@ import { objectKey } from "./identifier";
 import type { Prefixes } from "./identifier";
 import { inspectImageHeader } from "./imageDimensions";
 import type { ImageDimensions } from "./imageDimensions";
+import { isNotFound } from "./s3Errors";
 import { accessLevels } from "./types";
 
 export type ReadImageDimensionsProps = v.InferInput<typeof readImageDimensionsSchema>;
@@ -54,15 +55,14 @@ async function readRange(props: {
     if (response.Body == null) return new Uint8Array();
     return await response.Body.transformToByteArray();
   } catch (error) {
-    if (errorName(error) === "NoSuchKey") {
+    if (isNotFound(error)) {
       throw new Error(`File not found: ${props.key}`, { cause: error });
     }
-    if (errorName(error) === "InvalidRange") return new Uint8Array();
+    if (isInvalidRange(error)) return new Uint8Array();
     throw error;
   }
 }
 
-function errorName(error: unknown): string | undefined {
-  if (error instanceof Error) return error.name;
-  return undefined;
+function isInvalidRange(error: unknown): boolean {
+  return error instanceof Error && error.name === "InvalidRange";
 }

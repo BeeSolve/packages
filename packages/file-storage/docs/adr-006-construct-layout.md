@@ -16,7 +16,7 @@ Accepted
 - The bucket is retained by default. `autoDeleteObjects` is only set when the consumer passes `RemovalPolicy.DESTROY`.
 - There is no HTTP endpoint. The consumer's backend uses the SDK.
 - A `ResponseHeadersPolicy` with `X-Content-Type-Options: nosniff` is attached to both prefixes. Images already get the header from the optimizer Lambda, S3-served files get it from the policy.
-- The key pair handler is plain Node.js 24 code, shipped as the directory `dist/keyPair` and copied there by `build.ts`. It needs no bundling because the Lambda runtime provides the AWS SDK clients.
+- The key pair handler is TypeScript (`src/keyPair.ts`), bundled by `build.ts` with `esmBuild` to `dist/keyPair` and deployed as `Nodejs24Function`, like the handlers of the other packages.
 - The construct owns the log groups of the key pair functions, so stack deletion leaves none behind. The log group of the `autoDeleteObjects` provider is covered by `ownAutoDeleteObjectsLogGroup` from `@beesolve/cdk-constructs`, which the consuming stack calls.
 
 ## Rationale

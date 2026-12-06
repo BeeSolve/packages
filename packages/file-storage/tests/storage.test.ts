@@ -164,6 +164,56 @@ describe("createUpload", () => {
   });
 });
 
+describe("createUpload with malwareScan", () => {
+  it("signs the quarantine key of the access level", async () => {
+    const scanning = storage({ malwareScan: true });
+    const publicUpload = await scanning.createUpload({
+      filename: "a.png",
+      contentType: "image/png",
+    });
+    const privateUpload = await scanning.createUpload({
+      filename: "a.pdf",
+      contentType: "application/pdf",
+      access: "private",
+    });
+    expect(new URL(publicUpload.uploadRequest.url).pathname).toBe(
+      `/quarantine/public/${publicUpload.identifier}`,
+    );
+    expect(new URL(privateUpload.uploadRequest.url).pathname).toBe(
+      `/quarantine/private/${privateUpload.identifier}`,
+    );
+  });
+
+  it("ignores custom prefixes for the quarantine key and keeps the signed headers", async () => {
+    const { identifier, uploadRequest } = await storage({
+      malwareScan: true,
+      prefixes: { public: "pub", private: "priv" },
+    }).createUpload({ filename: "a.png", contentType: "image/png" });
+    const url = new URL(uploadRequest.url);
+    expect(url.pathname).toBe(`/quarantine/public/${identifier}`);
+    expect(url.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toEqual([
+      "content-disposition",
+      "content-type",
+      "host",
+    ]);
+  });
+
+  it("keeps the final prefix when the flag is false or absent", async () => {
+    const { identifier, uploadRequest } = await storage({ malwareScan: false }).createUpload({
+      filename: "a.png",
+      contentType: "image/png",
+    });
+    expect(new URL(uploadRequest.url).pathname).toBe(`/public/${identifier}`);
+  });
+
+  it("does not change the URLs of files", () => {
+    const scanning = storage({ malwareScan: true });
+    expect(scanning.publicUrl({ identifier: `${"a".repeat(43)}.png` })).toBe(
+      `https://example.cloudfront.net/public/${"a".repeat(43)}.png`,
+    );
+  });
+});
+
 async function rejection(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;

@@ -11,8 +11,12 @@ export type {
   CreateMultipartUploadProps,
   SignUploadPartsProps,
 } from "./src/multipart";
+export { fileStatuses } from "./src/status";
+export type { FileStatus, FileStatusProps } from "./src/status";
 export { parseUploadedEvent } from "./src/uploadedEvent";
 export type { UploadedEvent, UploadedFile } from "./src/uploadedEvent";
+export { parseScanResultEvent } from "./src/scanResultEvent";
+export type { ScanResult, ScanResultEvent } from "./src/scanResultEvent";
 export { accessLevels } from "./src/types";
 export type {
   Access,

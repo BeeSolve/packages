@@ -2,6 +2,14 @@ export const accessLevels = ["public", "private"] as const;
 
 export type Access = (typeof accessLevels)[number];
 
+export const scanUnavailableActions = ["reject", "accept"] as const;
+
+export type ScanUnavailableAction = (typeof scanUnavailableActions)[number];
+
+export const rejectedFileActions = ["keep", "delete"] as const;
+
+export type RejectedFileAction = (typeof rejectedFileActions)[number];
+
 export interface UploadRequest {
   url: string;
   httpMethod: "PUT";

@@ -12,7 +12,7 @@ interface Recorded {
   input: Record<string, unknown>;
 }
 
-function setup() {
+function setup(overrides: Partial<Parameters<typeof createFileStorage>[0]> = {}) {
   const sent: Array<Recorded> = [];
   const s3 = new S3Client({
     region: "eu-central-1",
@@ -28,6 +28,7 @@ function setup() {
     s3,
     bucketName: "bucket",
     baseUrl: "https://example.cloudfront.net",
+    ...overrides,
   });
   return { sent, storage };
 }
@@ -303,5 +304,45 @@ describe("abortMultipartUpload", () => {
       storage.abortMultipartUpload({ identifier: "../x", access: "public", uploadId: "u" }),
       "Invalid identifier",
     );
+  });
+});
+
+describe("multipart upload with malwareScan", () => {
+  it("creates, signs, completes and aborts on the quarantine key", async () => {
+    const { sent, storage } = setup({ malwareScan: true });
+    const created = await storage.createMultipartUpload({
+      ...base,
+      access: "private",
+      size: 20 * mib,
+    });
+    const key = `quarantine/private/${created.identifier}`;
+    expect(sent[0]?.input).toMatchObject({ Bucket: "bucket", Key: key });
+    expect(new URL(created.parts[0]?.url ?? "").pathname).toBe(`/${key}`);
+
+    const later = await storage.signUploadParts({
+      identifier: created.identifier,
+      access: "private",
+      uploadId: created.uploadId,
+      size: 20 * mib,
+      partSizeBytes: created.partSizeBytes,
+      partNumbers: [3],
+    });
+    expect(new URL(later[0]?.url ?? "").pathname).toBe(`/${key}`);
+
+    await storage.completeMultipartUpload({
+      identifier: created.identifier,
+      access: "private",
+      uploadId: created.uploadId,
+      parts: [{ partNumber: 1, etag: '"a"' }],
+    });
+    await storage.abortMultipartUpload({
+      identifier: created.identifier,
+      access: "private",
+      uploadId: created.uploadId,
+    });
+    expect(sent.slice(1).map((command) => [command.name, command.input.Key])).toEqual([
+      ["CompleteMultipartUploadCommand", key],
+      ["AbortMultipartUploadCommand", key],
+    ]);
   });
 });

@@ -11,13 +11,15 @@ import {
 } from "./contentTypes";
 import { defaultUploadExpiry, maxExpiresInSeconds } from "./expiry";
 import { contentDisposition } from "./filename";
-import { createIdentifier, defaultPrefixes, objectKey } from "./identifier";
+import { createIdentifier, defaultPrefixes, uploadKey } from "./identifier";
 import type { Prefixes } from "./identifier";
 import type { ImageDimensions } from "./imageDimensions";
 import { createMultipartApi } from "./multipart";
 import type { MultipartApi } from "./multipart";
 import { readImageDimensions } from "./readImageDimensions";
 import type { ReadImageDimensionsProps } from "./readImageDimensions";
+import { readFileStatus } from "./status";
+import type { FileStatus, FileStatusProps } from "./status";
 import { accessLevels } from "./types";
 import type { UploadRequest } from "./types";
 import { buildDownloadUrl, buildPublicUrl, buildSignedPrivateUrl } from "./urls";
@@ -27,6 +29,7 @@ import type { PublicUrlProps, SignDownloadUrlProps, SignPrivateUrlProps } from "
 export function createFileStorage(props: FileStorageProps): FileStorage {
   const prefixes = props.prefixes ?? defaultPrefixes;
   const inlineContentTypes = props.inlineContentTypes ?? defaultInlineContentTypes;
+  const malwareScan = props.malwareScan === true;
 
   return {
     ...createMultipartApi({
@@ -35,6 +38,7 @@ export function createFileStorage(props: FileStorageProps): FileStorage {
       prefixes,
       inlineContentTypes,
       allowedContentTypes: props.allowedContentTypes,
+      malwareScan,
     }),
     async createUpload(uploadProps) {
       const input = v.parse(createUploadSchema, uploadProps);
@@ -53,7 +57,7 @@ export function createFileStorage(props: FileStorageProps): FileStorage {
         props.s3,
         new PutObjectCommand({
           Bucket: props.bucketName,
-          Key: objectKey({ identifier, access, prefixes }),
+          Key: uploadKey({ identifier, access, prefixes, malwareScan }),
           ContentType: contentType,
           ContentDisposition: disposition,
           ContentLength: input.size,
@@ -75,6 +79,14 @@ export function createFileStorage(props: FileStorageProps): FileStorage {
     readImageDimensions(readProps) {
       return readImageDimensions({
         ...readProps,
+        s3: props.s3,
+        bucketName: props.bucketName,
+        prefixes,
+      });
+    },
+    status(statusProps) {
+      return readFileStatus({
+        ...statusProps,
         s3: props.s3,
         bucketName: props.bucketName,
         prefixes,
@@ -115,6 +127,12 @@ export interface FileStorageProps {
   inlineContentTypes?: ReadonlyArray<string>;
   /** Restrict uploads to these types (exact or `type/*`). @default undefined, any type */
   allowedContentTypes?: ReadonlyArray<string>;
+  /**
+   * Must match the `malwareScan` prop of the `FileStorage` construct. Uploads are signed for
+   * `quarantine/{access}/{identifier}` and the construct moves clean files to `{access}/{identifier}`.
+   * @default false
+   */
+  malwareScan?: boolean;
 }
 
 export type CreateUploadProps = v.InferInput<typeof createUploadSchema>;
@@ -134,6 +152,13 @@ export interface FileStorage extends MultipartApi {
    * unreadable headers, throws when the object does not exist. Writes nothing to S3.
    */
   readImageDimensions(props: ReadImageDimensionsProps): Promise<ImageDimensions | undefined>;
+  /**
+   * Where a file is: `clean` (in its final prefix, also every file of a bucket without the scanner),
+   * `pending` (waiting in `quarantine/`), `rejected` (kept in `rejected/`) or `unknown`. At most
+   * three `HeadObject` requests, no table. The caller needs `s3:GetObject` and `s3:ListBucket`,
+   * without list S3 answers 403 for a missing key and the call throws.
+   */
+  status(props: FileStatusProps): Promise<FileStatus>;
   /** Unsigned CloudFront URL, with optimizer mutations for images (jpg, jpeg, png, webp). */
   publicUrl(props: PublicUrlProps): string;
   /**

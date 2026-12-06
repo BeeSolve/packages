@@ -11,6 +11,12 @@ export interface Prefixes {
 
 export const defaultPrefixes: Prefixes = { public: "public", private: "private" };
 
+/** Uploads wait here for the malware scan, `quarantine/{access}/{identifier}`. */
+export const quarantinePrefix = "quarantine";
+
+/** Files that failed the scan are kept here, `rejected/{access}/{identifier}`. */
+export const rejectedPrefix = "rejected";
+
 const identifierPattern = /^[A-Za-z0-9_-]{43}\.[a-z0-9]{1,10}$/;
 
 /** Creates `${43 random base64url characters}.${extension}`. The content type wins over the filename. */
@@ -34,4 +40,23 @@ export function objectKey(props: {
   prefixes: Prefixes;
 }): string {
   return `${props.prefixes[props.access]}/${parseIdentifier(props.identifier)}`;
+}
+
+/** Key an upload is signed for. With the malware scan on it is the quarantine key. */
+export function uploadKey(props: {
+  identifier: string;
+  access: Access;
+  prefixes: Prefixes;
+  malwareScan: boolean;
+}): string {
+  if (props.malwareScan) return quarantineKey(props);
+  return objectKey(props);
+}
+
+export function quarantineKey(props: { identifier: string; access: Access }): string {
+  return `${quarantinePrefix}/${props.access}/${parseIdentifier(props.identifier)}`;
+}
+
+export function rejectedKey(props: { identifier: string; access: Access }): string {
+  return `${rejectedPrefix}/${props.access}/${parseIdentifier(props.identifier)}`;
 }

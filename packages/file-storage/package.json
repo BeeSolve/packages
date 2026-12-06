@@ -52,16 +52,22 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "@beesolve/cdk-constructs": "workspace:^",
+    "@beesolve/cdk-email-alarms": "workspace:^",
     "@beesolve/image-optimizer": "workspace:^",
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@aws-sdk/client-cloudfront": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/client-secrets-manager": "catalog:",
     "@aws-sdk/cloudfront-signer": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
+    "@types/aws-lambda": "catalog:",
     "@types/bun": "catalog:",
     "aws-cdk-lib": "catalog:",
-    "constructs": "catalog:"
+    "constructs": "catalog:",
+    "esbuild": "catalog:"
   },
   "peerDependencies": {
     "@aws-sdk/client-s3": "catalog:",

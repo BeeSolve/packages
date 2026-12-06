@@ -11,7 +11,7 @@ import * as v from "valibot";
 import { assertContentTypeAllowed, matchesContentType, normalizeContentType } from "./contentTypes";
 import { maxExpiresInSeconds } from "./expiry";
 import { contentDisposition } from "./filename";
-import { createIdentifier, objectKey } from "./identifier";
+import { createIdentifier, uploadKey } from "./identifier";
 import type { Prefixes } from "./identifier";
 import { accessLevels } from "./types";
 import type { Access, CreateMultipartUploadResult, MultipartPart } from "./types";
@@ -45,10 +45,13 @@ export interface MultipartApiProps {
   prefixes: Prefixes;
   inlineContentTypes: ReadonlyArray<string>;
   allowedContentTypes?: ReadonlyArray<string> | undefined;
+  /** Uploads target `quarantine/{access}/{identifier}` instead of the final prefix. */
+  malwareScan?: boolean | undefined;
 }
 
 export function createMultipartApi(props: MultipartApiProps): MultipartApi {
   const { s3, bucketName, prefixes } = props;
+  const malwareScan = props.malwareScan === true;
 
   async function signParts(signProps: {
     identifier: string;
@@ -60,10 +63,11 @@ export function createMultipartApi(props: MultipartApiProps): MultipartApi {
     expiresInSeconds: number;
   }): Promise<Array<MultipartPart>> {
     const partCount = countParts(signProps);
-    const key = objectKey({
+    const key = uploadKey({
       identifier: signProps.identifier,
       access: signProps.access,
       prefixes,
+      malwareScan,
     });
     return Promise.all(
       signProps.partNumbers.map(async (partNumber) => {
@@ -102,7 +106,7 @@ export function createMultipartApi(props: MultipartApiProps): MultipartApi {
       const created = await s3.send(
         new CreateMultipartUploadCommand({
           Bucket: bucketName,
-          Key: objectKey({ identifier, access, prefixes }),
+          Key: uploadKey({ identifier, access, prefixes, malwareScan }),
           ContentType: contentType,
           ContentDisposition: contentDisposition({
             filename: input.filename,
@@ -142,7 +146,12 @@ export function createMultipartApi(props: MultipartApiProps): MultipartApi {
       await s3.send(
         new CompleteMultipartUploadCommand({
           Bucket: bucketName,
-          Key: objectKey({ identifier: input.identifier, access: input.access, prefixes }),
+          Key: uploadKey({
+            identifier: input.identifier,
+            access: input.access,
+            prefixes,
+            malwareScan,
+          }),
           UploadId: input.uploadId,
           MultipartUpload: {
             Parts: sorted.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })),
@@ -156,7 +165,12 @@ export function createMultipartApi(props: MultipartApiProps): MultipartApi {
       await s3.send(
         new AbortMultipartUploadCommand({
           Bucket: bucketName,
-          Key: objectKey({ identifier: input.identifier, access: input.access, prefixes }),
+          Key: uploadKey({
+            identifier: input.identifier,
+            access: input.access,
+            prefixes,
+            malwareScan,
+          }),
           UploadId: input.uploadId,
         }),
       );

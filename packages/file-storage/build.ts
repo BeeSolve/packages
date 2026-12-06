@@ -1,16 +1,16 @@
-import { cp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 
-const packageRoot = import.meta.dir;
+import { esmBuild } from "@beesolve/cdk-constructs";
 
-if (import.meta.main) {
-  await buildKeyPairHandler();
-}
+const handlers = [
+  { entry: "./src/keyPair.ts", outDir: "./dist/keyPair" },
+  { entry: "./src/promoter.ts", outDir: "./dist/promoter" },
+];
 
-/** Copies the key pair custom resource handler next to `dist/cdk.js`. It needs no bundling. */
-export async function buildKeyPairHandler(): Promise<string> {
-  const target = join(packageRoot, "dist/keyPair");
-  await rm(target, { recursive: true, force: true });
-  await cp(join(packageRoot, "src/keyPair"), target, { recursive: true });
-  return target;
+for (const handler of handlers) {
+  await rm(handler.outDir, { force: true, recursive: true });
+  await esmBuild({
+    entryPoints: [handler.entry],
+    outDir: handler.outDir,
+  });
 }

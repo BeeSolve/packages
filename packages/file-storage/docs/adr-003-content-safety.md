@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The "No virus scanning" line under "Deliberately Not Done" is superseded by ADR-008.
 
 ## Context
 
@@ -39,7 +39,7 @@ Removing quotes and control characters before building the header prevents heade
 ## Deliberately Not Done
 
 - The declared content type is not checked against the uploaded bytes. Only the image optimizer sniffs the real format of images.
-- No virus scanning and no content moderation. The EventBridge notification can drive both from consumer code.
+- No virus scanning and no content moderation by default. Superseded for virus scanning by ADR-008, which adds an optional GuardDuty scan with quarantine (`malwareScan`). Content moderation stays with the consumer, the EventBridge notification can drive it.
 - No file size limit unless the caller passes `size`, which signs `Content-Length`. Without it S3 accepts up to 5 GiB.
 
 ## Alternatives Considered
