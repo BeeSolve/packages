@@ -1,5 +1,21 @@
 # @beesolve/analytics-dashboard
 
+## 1.1.0
+
+### Minor Changes
+
+- 994213c: Deploy Lambda functions on the Node.js 26 runtime by using `Nodejs26Function` from `@beesolve/cdk-constructs`.
+
+### Patch Changes
+
+- Updated dependencies [994213c]
+- Updated dependencies [994213c]
+  - @beesolve/cdk-constructs@1.2.0
+  - @beesolve/analytics-processor@1.3.0
+  - @beesolve/lambda-keep-active@2.3.0
+  - @beesolve/email-service@1.1.0
+  - @beesolve/auth-service@1.2.0
+
 ## 1.0.3
 
 ### Patch Changes
