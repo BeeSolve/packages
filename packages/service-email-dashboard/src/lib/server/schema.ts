@@ -1,8 +1,8 @@
 import * as v from "valibot";
 
-export const defaultLimit = 100;
+import { emailSchema } from "../messageEvents.ts";
 
-export const emailSchema = v.pipe(v.string(), v.trim(), v.toLowerCase(), v.email());
+export const defaultLimit = 100;
 
 export const countersSchema = v.object({
   received: v.optional(v.number(), 0),

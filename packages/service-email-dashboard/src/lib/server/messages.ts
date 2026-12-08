@@ -15,56 +15,21 @@ import {
 } from "@beesolve/helpers";
 import * as v from "valibot";
 
-import { decodeCursor, defaultLimit, emailSchema, encodeCursor } from "./schema";
-
-export const messageStatuses = ["sent", "delivered", "bounced", "complained", "rejected"] as const;
-export type MessageStatus = (typeof messageStatuses)[number];
-
-export const bounceTypes = ["Permanent", "Transient", "Undetermined"] as const;
-export type BounceType = (typeof bounceTypes)[number];
-
-const dateSchema = v.pipe(v.string(), v.isoTimestamp());
+import {
+  bounceSchema,
+  complainSchema,
+  dateSchema,
+  deliverySchema,
+  emailSchema,
+  type LogEntry,
+  logEntrySchema,
+  rejectSchema,
+  requestSchema,
+  sendSchema,
+} from "../messageEvents.ts";
+import { decodeCursor, defaultLimit, encodeCursor } from "./schema";
 
 const entity = "message" as const;
-
-const requestSchema = v.object({
-  status: v.literal("requested"),
-  requestId: v.string(),
-  timestamp: dateSchema,
-});
-const sendSchema = v.object({ status: v.literal("sent"), timestamp: dateSchema });
-const deliverySchema = v.object({
-  status: v.literal("delivered"),
-  deliveredAt: v.string(),
-  deliveryMs: v.number(),
-  timestamp: dateSchema,
-  recipients: v.array(emailSchema),
-});
-const bounceSchema = v.object({
-  status: v.literal("bounced"),
-  bounceType: v.picklist(bounceTypes),
-  bounceSubType: v.string(),
-  diagnosticCode: v.optional(v.string()),
-  at: v.string(),
-  timestamp: dateSchema,
-  recipients: v.array(emailSchema),
-});
-
-const complainSchema = v.object({
-  status: v.literal("complained"),
-  feedbackType: v.optional(v.string()),
-  at: v.string(),
-  timestamp: dateSchema,
-  recipients: v.array(emailSchema),
-});
-
-const rejectSchema = v.object({
-  status: v.literal("rejected"),
-  reason: v.string(),
-  at: v.string(),
-  timestamp: dateSchema,
-  recipients: v.array(emailSchema),
-});
 
 const upsertSchema = v.object({
   eventId: v.string(),
@@ -83,16 +48,6 @@ const upsertSchema = v.object({
   ]),
 });
 type UpsertProps = v.InferInput<typeof upsertSchema>;
-
-export const logEntrySchema = v.variant("status", [
-  requestSchema,
-  sendSchema,
-  v.omit(deliverySchema, ["recipients"]),
-  v.omit(bounceSchema, ["recipients"]),
-  v.omit(complainSchema, ["recipients"]),
-  v.omit(rejectSchema, ["recipients"]),
-]);
-export type LogEntry = v.InferOutput<typeof logEntrySchema>;
 
 type MessageLogEntry = LogEntry & { readonly recipient: string };
 
@@ -336,6 +291,7 @@ export class Messages {
       new GetCommand({
         TableName: this.props.tableName,
         Key: { pk: messageId, sk: entity },
+        ConsistentRead: true,
       }),
     );
 

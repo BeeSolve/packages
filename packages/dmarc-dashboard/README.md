@@ -82,6 +82,28 @@ The `DmarcDashboard` construct provisions:
 - Auth behavior for `/auth/*` routes
 - Email service for OTP codes
 - EventBridge rule for auth events (sends OTP emails)
+- Optional live updates over AWS IoT Core (see below)
+
+## Live updates (optional)
+
+Pass `realtime: { scope }` to `DmarcDashboard` and the domain page refreshes as soon as an IP
+backfill or DNS refresh finishes, without a reload. The construct adds an IoT Core WebSocket
+behavior (`/mqtt`) to the CloudFront distribution, authorizes it with the auth-service session
+cookie, and lets the `DmarcConsumer` tasks worker publish through `consumer.grantRealtime`.
+
+```typescript
+new DmarcDashboard(stack, "DmarcDashboard", {
+  auth,
+  consumer,
+  realtime: { scope: "dmarc-prod" },
+  emailSender: { name: "DMARC Dashboard", emailAddress: "noreply@example.com" },
+});
+```
+
+Use one scope per app and stage. The message is empty, so it never names a domain, and the
+page re-reads its status through the normal access-checked query. Without `realtime` the status
+shows as of the last load. Cost and limits: see
+[`@beesolve/realtime-server`](https://github.com/BeeSolve/packages/tree/main/packages/realtime-server#cost).
 
 ## Data layer (remote functions)
 

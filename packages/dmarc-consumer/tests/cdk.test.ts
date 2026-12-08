@@ -1,4 +1,4 @@
-import { describe, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { fileURLToPath } from "node:url";
 
 import { Nodejs26Function } from "@beesolve/cdk-constructs";
@@ -135,6 +135,16 @@ describe("DmarcConsumer construct", () => {
         ]),
       },
     });
+  });
+
+  it("grantRealtime passes the tasks worker to the realtime publish grant", () => {
+    const stack = makeStack();
+    const consumer = new DmarcConsumer(stack, "Consumer");
+    const granted: Array<unknown> = [];
+
+    consumer.grantRealtime({ grantPublish: (handler) => granted.push(handler) });
+
+    expect(granted).toHaveLength(1);
   });
 
   it("grants the consumer Lambda tasks-queue enqueue access and the queue-url env", () => {

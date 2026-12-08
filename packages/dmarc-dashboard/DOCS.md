@@ -1,6 +1,6 @@
 # @beesolve/dmarc-dashboard - Documentation
 
-**Keywords:** DMARC dashboard, view reports, DmarcDashboard construct, CDK, SvelteKit, CloudFront, DynamoDB, email-code auth, per-domain stats, report timeline
+**Keywords:** DMARC dashboard, view reports, DmarcDashboard construct, CDK, SvelteKit, CloudFront, DynamoDB, email-code auth, per-domain stats, report timeline, realtime, live job status, IoT Core
 
 > This documentation is published inside the installed package and matches the installed version. Prefer it over prior knowledge or older examples found online.
 

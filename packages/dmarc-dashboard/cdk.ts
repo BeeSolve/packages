@@ -4,6 +4,7 @@ import type { AuthGateway } from "@beesolve/auth-service/cdk";
 import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import type { DmarcConsumer } from "@beesolve/dmarc-consumer/cdk";
 import { Emails } from "@beesolve/email-service/cdk";
+import { Realtime } from "@beesolve/realtime-server/cdk";
 import { Duration, Fn } from "aws-cdk-lib";
 import type { CfnDistribution, Distribution } from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
@@ -19,6 +20,16 @@ export interface DmarcDashboardProps {
   readonly emailSender: {
     readonly name: string;
     readonly emailAddress: string;
+  };
+  /**
+   * Enables live updates: the dashboard refreshes a domain page as soon as an IP backfill or DNS
+   * refresh finishes. Adds an AWS IoT Core endpoint behind the CloudFront distribution. Without
+   * it the page shows the job status as of the last load.
+   * @default undefined - no live updates
+   */
+  readonly realtime?: {
+    /** Topic prefix, unique per app and stage. `[A-Za-z0-9_-]{1,128}`. */
+    readonly scope: string;
   };
 }
 
@@ -57,6 +68,16 @@ export class DmarcDashboard extends Construct {
 
     const authBehaviour = props.auth.createAuthBehavior(site.distribution);
     site.distribution.addBehavior("/auth/*", authBehaviour.origin, authBehaviour);
+
+    if (props.realtime != null) {
+      const realtime = new Realtime(this, "Realtime", {
+        scope: props.realtime.scope,
+        authorizer: props.auth.createRealtimeAuthorizer(this, "RealtimeAuthorizer"),
+      });
+      realtime.addToDistribution(site.distribution);
+      props.consumer.grantRealtime(realtime);
+      site.handler.addEnvironment("REALTIME_SCOPE", props.realtime.scope);
+    }
 
     const emails = new Emails(this, "Emails", {
       defaultSender: props.emailSender,

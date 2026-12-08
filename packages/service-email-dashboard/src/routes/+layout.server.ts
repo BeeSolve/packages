@@ -1,3 +1,5 @@
+import { REALTIME_SCOPE } from "$app/env/private";
+
 import type { LayoutServerLoad } from "./$types.js";
 
 export const load: LayoutServerLoad = async ({ locals }) => {
@@ -8,5 +10,6 @@ export const load: LayoutServerLoad = async ({ locals }) => {
   return {
     user: locals.user,
     startDate: config.completedAt,
+    realtimeScope: locals.user != null ? (REALTIME_SCOPE ?? null) : null,
   };
 };

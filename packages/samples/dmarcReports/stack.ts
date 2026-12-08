@@ -41,6 +41,7 @@ export class DmarcReportsStack extends Stack {
     new DmarcDashboard(this, "Dashboard", {
       auth,
       consumer,
+      realtime: { scope: "samples-dmarc-dev" },
       emailSender: {
         name: "DMARC Dashboard",
         emailAddress: `no-reply@${recipient.split("@")[1]}`,

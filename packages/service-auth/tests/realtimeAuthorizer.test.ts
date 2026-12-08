@@ -43,13 +43,13 @@ afterEach(() => {
   send.mockReset();
 });
 
-function sessionItem(expiresInMs: number) {
+function sessionItem(expiresInMs: number, userId = "user-1") {
   const now = Date.now();
 
   return {
     id: "session-id-123",
     sessionId: "logical-session-id",
-    userId: "user-1",
+    userId,
     startedAt: new Date(now - 86_400_000).toISOString(),
     createdAt: new Date(now).toISOString(),
     expiresAt: Math.round((now + expiresInMs) / 1000),
@@ -79,6 +79,17 @@ describe("realtime authorizer", () => {
     expect(result.isAuthenticated).toBe(true);
     expect(JSON.stringify(result.policyDocuments)).toContain("topic/myapp-dev/user-1/*");
     expect(JSON.stringify(result.policyDocuments)).toContain("topic/myapp-dev/__all__/*");
+  });
+
+  it("hashes a user id that is not topic-safe, such as an email address", async () => {
+    storeReturns(sessionItem(2_592_000_000, "jane@example.com"));
+
+    const result = await handler(eventWithCookie("__Host-SID=session-id-123"), context);
+
+    const policies = JSON.stringify(result.policyDocuments);
+    expect(result.isAuthenticated).toBe(true);
+    expect(policies).toContain("topic/myapp-dev/h-");
+    expect(policies).not.toContain("jane@example.com");
   });
 
   it("closes the connection when the session expires before the max duration", async () => {

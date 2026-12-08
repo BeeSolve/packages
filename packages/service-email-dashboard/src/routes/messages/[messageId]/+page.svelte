@@ -3,10 +3,21 @@
 
   import MessageStatusBadge from "#lib/components/messageStatusBadge.svelte";
   import RequestModal from "#lib/components/requestModal.svelte";
+  import { messageChanged } from "#lib/messageEvents.js";
   import { getMessage, loadMessageBody } from "#lib/remote/messages.remote.js";
+  import { subscribeRealtime } from "#lib/subscribeRealtime.svelte.js";
   import type { EmailRequest } from "#lib/server/requests.js";
 
   const messageId = $derived(page.params.messageId ?? "");
+
+  subscribeRealtime({
+    scope: () => page.data.realtimeScope,
+    channel: messageChanged,
+    onMessage: (message) => {
+      if (message.id === messageId) getMessage({ messageId }).set({ message });
+    },
+    onReconnect: () => void getMessage({ messageId }).refresh(),
+  });
 
   let requesting = $state(false);
   let modalOpen = $state(false);

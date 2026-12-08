@@ -3,8 +3,10 @@
 
   import MessageStatusBadge from "#lib/components/messageStatusBadge.svelte";
   import MonthPicker from "#lib/components/monthPicker.svelte";
+  import { messageChanged } from "#lib/messageEvents.js";
   import { listMessages } from "#lib/remote/messages.remote.js";
   import { listRecipientEmails } from "#lib/remote/recipients.remote.js";
+  import { subscribeRealtime } from "#lib/subscribeRealtime.svelte.js";
 
   let { data } = $props();
 
@@ -15,6 +17,41 @@
     toInt(page.url.searchParams.get("month")) ?? new Date().getUTCMonth() + 1,
   );
   const cursorParam = $derived(page.url.searchParams.get("cursor") ?? undefined);
+
+  function currentList() {
+    return listMessages({ year: yearParam, month: monthParam, cursor: cursorParam });
+  }
+
+  subscribeRealtime({
+    scope: () => page.data.realtimeScope,
+    channel: messageChanged,
+    onMessage: (message) => {
+      const list = currentList();
+      const current = list.current;
+      if (current == null) return;
+
+      const row = {
+        id: message.id,
+        createdAt: message.createdAt,
+        recipients: message.recipients,
+        subject: message.subject,
+        status: message.status,
+      };
+      if (current.items.some((item) => item.id === message.id)) {
+        list.set({
+          ...current,
+          items: current.items.map((item) => (item.id === message.id ? row : item)),
+        });
+        return;
+      }
+
+      const listMonth = `${current.year}-${String(current.month).padStart(2, "0")}`;
+      if (cursorParam == null && message.createdAt.startsWith(listMonth)) {
+        list.set({ ...current, items: [row, ...current.items] });
+      }
+    },
+    onReconnect: () => void currentList().refresh(),
+  });
 
   let searchEmail = $state("");
   let recipientEmails = $state<Array<string>>([]);

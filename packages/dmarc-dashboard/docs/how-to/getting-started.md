@@ -49,7 +49,12 @@ new DmarcDashboard(stack, "DmarcDashboard", {
 });
 ```
 
-### 3. Deploy
+### 3. Optional: live job status
+
+Add `realtime: { scope: "dmarc-prod" }` to the `DmarcDashboard` props. The domain page then
+updates when an IP backfill or DNS refresh finishes. See the README section "Live updates".
+
+### 4. Deploy
 
 ```sh
 bunx cdk deploy

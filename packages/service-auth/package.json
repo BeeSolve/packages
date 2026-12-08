@@ -89,6 +89,7 @@
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@beesolve/realtime-core": "workspace:^",
     "@beesolve/realtime-server": "workspace:^",
     "@types/aws-lambda": "catalog:",
     "@types/node": "catalog:",

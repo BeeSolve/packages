@@ -1,7 +1,18 @@
 <script lang="ts">
+  import { page } from "$app/state";
+
   import MessageStatusBadge from "#lib/components/messageStatusBadge.svelte";
   import SummaryCard from "#lib/components/summaryCard.svelte";
+  import { messageChanged } from "#lib/messageEvents.js";
   import { getOverview } from "#lib/remote/overview.remote.js";
+  import { subscribeRealtime } from "#lib/subscribeRealtime.svelte.js";
+
+  subscribeRealtime({
+    scope: () => page.data.realtimeScope,
+    channel: messageChanged,
+    onMessage: () => void getOverview().refresh(),
+    onReconnect: () => void getOverview().refresh(),
+  });
 
   function rate(part: number, whole: number): number {
     if (whole <= 0) return 0;

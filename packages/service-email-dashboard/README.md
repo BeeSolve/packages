@@ -101,6 +101,15 @@ The `EmailServiceDashboard` construct provisions:
 > bound accordingly: the auth rule to `auth.eventBus`, the email-events rule to
 > `default`. The dashboard therefore has no `eventBusName` prop.
 
+## Live updates (optional)
+
+Pass `realtime: { scope }` to `EmailServiceDashboard` and the overview, the messages list and the
+message detail page update as delivery events arrive, without a reload. The event consumer
+publishes the updated message after each event over AWS IoT Core behind the CloudFront
+distribution, authorized by the auth-service session cookie. Every signed-in user can see every
+message, so the message is broadcast. Use one scope per app and stage. Cost and limits: see
+[`@beesolve/realtime-server`](https://github.com/BeeSolve/packages/tree/main/packages/realtime-server#cost).
+
 ## Data layer (remote functions)
 
 The dashboard reads and writes its data through SvelteKit remote functions, not

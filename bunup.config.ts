@@ -46,6 +46,7 @@ const workspace: Array<DefineWorkspaceItem> = [
         "dns.ts",
         "dnsRecord.ts",
         "processingStats.ts",
+        "realtime.ts",
         "sdk.ts",
         "cdk.ts",
       ],

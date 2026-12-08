@@ -11,9 +11,11 @@ import {
   isSesSend,
   parseEmailEvent,
 } from "@beesolve/email-service/events";
+import { createRealtimePublisher } from "@beesolve/realtime-server/publish";
 import type { SQSBatchResponse, SQSEvent } from "aws-lambda";
 import * as v from "valibot";
 
+import { messageChanged } from "./lib/messageEvents";
 import { Messages } from "./lib/server/messages";
 import { Requests } from "./lib/server/requests";
 import { GlobalStats } from "./lib/server/stats";
@@ -23,6 +25,7 @@ const env = v.parse(
     DASHBOARD_TABLE_NAME: v.string(),
     DASHBOARD_REVERSE_INDEX: v.string(),
     DASHBOARD_REQUESTS_BUCKET: v.string(),
+    BEESOLVE_REALTIME_ENDPOINT: v.optional(v.string()),
   }),
   process.env,
 );
@@ -48,15 +51,33 @@ const requests = new Requests({
   bucketName: env.DASHBOARD_REQUESTS_BUCKET,
 });
 
+const publisher = env.BEESOLVE_REALTIME_ENDPOINT != null ? createRealtimePublisher() : undefined;
+
 export const createHandler = ({
   messages,
   stats,
   requests,
 }: {
-  readonly messages: Pick<Messages, "upsert">;
+  readonly messages: Pick<Messages, "upsert" | "getById">;
   readonly stats: Pick<GlobalStats, "addFailure">;
   readonly requests: Pick<Requests, "put">;
 }): ((event: SQSEvent) => Promise<SQSBatchResponse>) => {
+  const upsertAndPublish = async (props: Parameters<Messages["upsert"]>[0]): Promise<void> => {
+    await messages.upsert(props);
+    if (publisher == null) return;
+    try {
+      const message = await messages.getById({ messageId: props.messageId });
+      if (message == null) return;
+      await publisher.publish({
+        channel: messageChanged,
+        to: { broadcast: true },
+        payload: message,
+      });
+    } catch (error) {
+      console.error("Failed to publish message change", error);
+    }
+  };
+
   return async (event: SQSEvent): Promise<SQSBatchResponse> => {
     const batchItemFailures: Array<{ itemIdentifier: string }> = [];
 
@@ -72,7 +93,7 @@ export const createHandler = ({
 
         if (isEmailSentSuccess(parsed)) {
           const now = new Date().toISOString();
-          await messages.upsert({
+          await upsertAndPublish({
             eventId: parsed.id,
             messageId: parsed.detail.messageId,
             recipients: parsed.detail.request.recipients,
@@ -97,7 +118,7 @@ export const createHandler = ({
         }
 
         if (isSesSend(parsed)) {
-          await messages.upsert({
+          await upsertAndPublish({
             eventId: parsed.id,
             messageId: parsed.detail.mail.messageId,
             recipients: parsed.detail.mail.destination,
@@ -110,7 +131,7 @@ export const createHandler = ({
         }
 
         if (isSesDelivery(parsed)) {
-          await messages.upsert({
+          await upsertAndPublish({
             eventId: parsed.id,
             messageId: parsed.detail.mail.messageId,
             recipients: parsed.detail.mail.destination,
@@ -132,7 +153,7 @@ export const createHandler = ({
           const diagnosticCode = parsed.detail.bounce.bouncedRecipients.find(
             (bouncedRecipient) => bouncedRecipient.diagnosticCode != null,
           )?.diagnosticCode;
-          await messages.upsert({
+          await upsertAndPublish({
             eventId: parsed.id,
             messageId: parsed.detail.mail.messageId,
             recipients: parsed.detail.mail.destination,
@@ -155,7 +176,7 @@ export const createHandler = ({
         }
 
         if (isSesComplaint(parsed)) {
-          await messages.upsert({
+          await upsertAndPublish({
             eventId: parsed.id,
             messageId: parsed.detail.mail.messageId,
             recipients: parsed.detail.mail.destination,
@@ -178,7 +199,7 @@ export const createHandler = ({
         }
 
         if (isSesReject(parsed)) {
-          await messages.upsert({
+          await upsertAndPublish({
             eventId: parsed.id,
             messageId: parsed.detail.mail.messageId,
             recipients: parsed.detail.mail.destination,

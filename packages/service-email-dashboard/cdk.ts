@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { AuthGateway } from "@beesolve/auth-service/cdk";
 import { Nodejs26Function, SqsWithDlq } from "@beesolve/cdk-constructs";
 import { Emails } from "@beesolve/email-service/cdk";
+import { Realtime } from "@beesolve/realtime-server/cdk";
 import { Duration, Fn, type RemovalPolicy } from "aws-cdk-lib";
 import type { CfnDistribution, Distribution } from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
@@ -24,6 +25,15 @@ export interface EmailServiceDashboardProps {
   readonly emailSender: {
     readonly name: string;
     readonly emailAddress: string;
+  };
+  /**
+   * Enables live updates: message status, the messages list and the overview update as delivery
+   * events arrive. Adds an AWS IoT Core endpoint behind the CloudFront distribution.
+   * @default undefined - no live updates
+   */
+  readonly realtime?: {
+    /** Topic prefix, unique per app and stage. `[A-Za-z0-9_-]{1,128}`. */
+    readonly scope: string;
   };
   readonly isProd?: boolean;
   readonly removalPolicy?: RemovalPolicy;
@@ -145,6 +155,16 @@ export class EmailServiceDashboard extends Construct {
     eventConsumer.addEnvironment("DASHBOARD_TABLE_NAME", table.tableName);
     eventConsumer.addEnvironment("DASHBOARD_REVERSE_INDEX", reverseIndexName);
     eventConsumer.addEnvironment("DASHBOARD_REQUESTS_BUCKET", requests.bucketName);
+
+    if (props.realtime != null) {
+      const realtime = new Realtime(this, "Realtime", {
+        scope: props.realtime.scope,
+        authorizer: props.auth.createRealtimeAuthorizer(this, "RealtimeAuthorizer"),
+      });
+      realtime.addToDistribution(site.distribution);
+      realtime.grantPublish(eventConsumer);
+      site.handler.addEnvironment("REALTIME_SCOPE", props.realtime.scope);
+    }
 
     const { queue } = SqsWithDlq.asLambdaInput({ lambda: eventConsumer });
 

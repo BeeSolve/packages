@@ -47,6 +47,12 @@
         "default": "./dist/processingStats.js"
       }
     },
+    "./realtime": {
+      "import": {
+        "types": "./dist/realtime.d.ts",
+        "default": "./dist/realtime.js"
+      }
+    },
     "./report": {
       "import": {
         "types": "./dist/report.d.ts",
@@ -68,6 +74,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "catalog:",
+    "@aws-sdk/client-iot-data-plane": "catalog:",
     "@aws-sdk/client-sqs": "catalog:",
     "@aws-sdk/lib-dynamodb": "catalog:",
     "@beesolve/cdk-constructs": "workspace:^",
@@ -75,6 +82,8 @@
     "@beesolve/dmarc-reports": "workspace:^",
     "@beesolve/helpers": "workspace:^",
     "@beesolve/ip-info": "workspace:^",
+    "@beesolve/realtime-core": "workspace:^",
+    "@beesolve/realtime-server": "workspace:^",
     "@beesolve/sqs-handler": "workspace:^",
     "valibot": "catalog:"
   },

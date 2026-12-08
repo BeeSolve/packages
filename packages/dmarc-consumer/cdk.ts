@@ -29,6 +29,11 @@ export interface DmarcConsumerProps {
   readonly ipInfoApiKey?: string;
 }
 
+/** Anything that can grant a Lambda permission to publish realtime messages, such as `Realtime` from `@beesolve/realtime-server/cdk`. */
+export interface RealtimePublishGrant {
+  grantPublish(handler: LambdaFunction): void;
+}
+
 export class DmarcConsumer extends Construct {
   readonly table: TableV2;
   readonly reverseIndexName = "reverse";
@@ -44,6 +49,14 @@ export class DmarcConsumer extends Construct {
     this.tasks.grantAccess(handler);
     handler.addEnvironment("TABLE_NAME", this.table.tableName);
     handler.addEnvironment("REVERSE_INDEX_NAME", this.reverseIndexName);
+  }
+
+  /**
+   * Lets the tasks worker broadcast `jobRunChanged` (see `@beesolve/dmarc-consumer/realtime`)
+   * when an IP backfill or DNS refresh finishes or fails.
+   */
+  grantRealtime(realtime: RealtimePublishGrant): void {
+    this.tasks.forEachHandler((handler) => realtime.grantPublish(handler));
   }
 
   constructor(scope: Construct, id: string, props?: DmarcConsumerProps) {

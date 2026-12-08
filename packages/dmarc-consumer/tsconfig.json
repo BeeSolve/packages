@@ -6,6 +6,7 @@
     "report.ts",
     "processingStats.ts",
     "jobRuns.ts",
+    "realtime.ts",
     "sdk.ts",
     "cdk.ts",
     "src/**/*",

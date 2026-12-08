@@ -1,11 +1,14 @@
 <script lang="ts">
   import { page } from "$app/state";
 
+  import { jobRunChanged } from "@beesolve/dmarc-consumer/realtime";
+
   import Calendar from "#lib/components/calendar.svelte";
   import LastRunStatus from "#lib/components/lastRunStatus.svelte";
   import SummaryCard from "#lib/components/summaryCard.svelte";
   import { ipOrigin } from "#lib/ipOrigin.js";
   import { getDomainOverview, refreshDomain } from "#lib/remote/domains.remote.js";
+  import { subscribeRealtime } from "#lib/subscribeRealtime.svelte.js";
   import { encodeReportKey } from "#lib/reportKey.js";
 
   const domain = $derived(page.params.domain ?? "");
@@ -41,10 +44,21 @@
     confirmIntent = null;
   }
 
+  async function refreshOverview(): Promise<void> {
+    await getDomainOverview({ domain, cursor, date: dateParam, month: monthParam }).refresh();
+  }
+
   const enhancedRefresh = refreshDomain.enhance(async ({ submit }) => {
     closeConfirm();
     await submit();
-    await getDomainOverview({ domain, cursor, date: dateParam, month: monthParam }).refresh();
+    await refreshOverview();
+  });
+
+  subscribeRealtime({
+    scope: () => page.data.realtimeScope,
+    channel: jobRunChanged,
+    onMessage: () => void refreshOverview(),
+    onReconnect: () => void refreshOverview(),
   });
 
   $effect(() => {

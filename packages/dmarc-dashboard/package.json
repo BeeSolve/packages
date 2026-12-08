@@ -47,11 +47,15 @@
     "@beesolve/lambda-fetch-api": "workspace:^",
     "@beesolve/lambda-function-url-protection": "workspace:^",
     "@beesolve/lambda-keep-active": "workspace:^",
+    "@beesolve/realtime-client": "workspace:^",
+    "@beesolve/realtime-core": "workspace:^",
+    "@beesolve/realtime-server": "workspace:^",
     "@drop-in/graffiti": "^4.30.0",
     "kit-on-lambda": "^2.0.1",
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@standard-schema/spec": "catalog:",
     "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/aws-lambda": "catalog:",
