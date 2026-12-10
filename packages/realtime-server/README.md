@@ -80,12 +80,12 @@ Subscribe in the browser with `@beesolve/realtime-client`.
 
 ### `@beesolve/realtime-server/publish`
 
-| Export                                                | Description                                                                                                                        |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `createRealtimePublisher(props?)`                     | Returns a `RealtimePublisher`. `endpoint` and `scope` default to the environment variables.                                        |
-| `RealtimePublisher.publish({ channel, to, payload })` | Validates, then publishes with QoS 1 to each target group. Throws `AggregateError` if any topic fails. Payloads over 128 KB throw. |
-| `RealtimeTarget`                                      | `{ userId }`, `{ userIds }`, `{ group }` or `{ broadcast: true }`.                                                                 |
-| `RealtimePublisherProps`, `RealtimePublisherClient`   | Props (`endpoint`, `scope`, `client`) and the client interface for tests.                                                          |
+| Export                                                | Description                                                                                                                                                                                                                         |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createRealtimePublisher(props?)`                     | Returns a `RealtimePublisher`. `endpoint` and `scope` default to the environment variables.                                                                                                                                         |
+| `RealtimePublisher.publish({ channel, to, payload })` | Validates, then publishes with QoS 1 to each target group. Throws `AggregateError` if any topic fails. Bodies above `maxChunkBytes` (default 100 KiB) are split into chunks. Bodies above `maxPayloadBytes` (default 16 MiB) throw. |
+| `RealtimeTarget`                                      | `{ userId }`, `{ userIds }`, `{ group }` or `{ broadcast: true }`.                                                                                                                                                                  |
+| `RealtimePublisherProps`, `RealtimePublisherClient`   | Props (`endpoint`, `scope`, `client`, `maxPayloadBytes`, `maxChunkBytes`) and the client interface for tests.                                                                                                                       |
 
 ## Cost
 

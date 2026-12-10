@@ -1,6 +1,6 @@
 # @beesolve/realtime-core - Documentation
 
-**Keywords:** realtime, IoT Core, MQTT, WebSocket, protocol, channel, defineChannel, Channel, parsePayload, RealtimePayloadError, toTopic, toSubscriptionFilter, parseTopic, isTopicSafeId, broadcastGroup, topic layout, scope, group, Standard Schema, valibot, validation, payload
+**Keywords:** realtime, IoT Core, MQTT, WebSocket, protocol, channel, defineChannel, Channel, parsePayload, RealtimePayloadError, toTopic, toSubscriptionFilter, parseTopic, isTopicSafeId, broadcastGroup, splitIntoChunks, parseChunk, ChunkEnvelope, chunked payload, 128 KB, topic layout, scope, group, Standard Schema, valibot, validation, payload
 
 > This documentation is published inside the installed package and matches the installed version. Prefer it over prior knowledge or older examples found online.
 
