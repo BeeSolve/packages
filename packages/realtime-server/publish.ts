@@ -1,11 +1,20 @@
 import { IoTDataPlaneClient, PublishCommand } from "@aws-sdk/client-iot-data-plane";
 import type { Channel } from "@beesolve/realtime-core";
-import { broadcastGroup, isTopicSafeId, parsePayload, toTopic } from "@beesolve/realtime-core";
+import {
+  broadcastGroup,
+  defaultMaxChunkBytes,
+  isTopicSafeId,
+  maxChunkedBodyBytes,
+  parsePayload,
+  splitIntoChunks,
+  toTopic,
+} from "@beesolve/realtime-core";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { parsePublisherEnv } from "./src/env.ts";
 
-const maxPayloadBytes = 128 * 1024;
+const defaultMaxPayloadBytes = 16 * 1024 * 1024;
+const awsMaxPayloadBytes = 128 * 1024;
 
 /** Who receives a published message. */
 export type RealtimeTarget =
@@ -25,13 +34,25 @@ export interface RealtimePublisherProps {
   /** Topic scope. Defaults to `BEESOLVE_REALTIME_SCOPE`. */
   readonly scope?: string;
   readonly client?: RealtimePublisherClient;
+  /**
+   * Largest JSON body `publish()` accepts. Larger bodies throw. Defaults to 16 MiB and cannot
+   * exceed the 32 MiB the client reassembles.
+   */
+  readonly maxPayloadBytes?: number;
+  /**
+   * Largest size of one MQTT publish in bytes, envelope included. Bodies above it are split into
+   * chunks. Defaults to 100 KiB, below the 128 KB AWS IoT Core limit.
+   */
+  readonly maxChunkBytes?: number;
 }
 
 export interface RealtimePublisher {
   /**
    * Validates the payload against the channel schema, then publishes the validated output with
-   * QoS 1 to every target group. Throws an `AggregateError` listing the failed topics when any
-   * send fails; the other topics are still sent.
+   * QoS 1 to every target group. A body above `maxChunkBytes` is split into chunks that the
+   * client reassembles; each chunk is one billed message. Throws when the body exceeds
+   * `maxPayloadBytes`. Throws an `AggregateError` listing the failed topics when any send fails;
+   * the other topics are still sent.
    */
   publish<TSchema extends StandardSchemaV1>(props: {
     readonly channel: Channel<string, TSchema>;
@@ -45,6 +66,14 @@ export interface RealtimePublisher {
  * so importing this module never throws.
  */
 export function createRealtimePublisher(props: RealtimePublisherProps = {}): RealtimePublisher {
+  const maxPayloadBytes = props.maxPayloadBytes ?? defaultMaxPayloadBytes;
+  const maxChunkBytes = props.maxChunkBytes ?? defaultMaxChunkBytes;
+  if (!(maxPayloadBytes > 0 && maxPayloadBytes <= maxChunkedBodyBytes)) {
+    throw new Error(`maxPayloadBytes must be between 1 and ${maxChunkedBodyBytes}`);
+  }
+  if (!(maxChunkBytes > 0 && maxChunkBytes <= awsMaxPayloadBytes)) {
+    throw new Error(`maxChunkBytes must be between 1 and ${awsMaxPayloadBytes}`);
+  }
   let resolved: { client: RealtimePublisherClient; scope: string } | undefined;
 
   function resolve(): { client: RealtimePublisherClient; scope: string } {
@@ -65,13 +94,17 @@ export function createRealtimePublisher(props: RealtimePublisherProps = {}): Rea
       if (size > maxPayloadBytes) {
         throw new Error(`Payload is ${size} bytes, the maximum is ${maxPayloadBytes} bytes`);
       }
+      const chunked = size > maxChunkBytes || hasReservedKey(validated);
       const groups = resolveGroups(to);
       const { client, scope } = resolve();
       const topics = groups.map((group) => toTopic({ scope, group, channel: channel.name }));
       const results = await Promise.allSettled(
-        topics.map((topic) =>
-          client.send(new PublishCommand({ topic, payload: Buffer.from(body), qos: 1 })),
-        ),
+        topics.map(async (topic) => {
+          const messages = chunked ? splitIntoChunks({ body, maxChunkBytes }) : [body];
+          for (const message of messages) {
+            await client.send(new PublishCommand({ topic, payload: Buffer.from(message), qos: 1 }));
+          }
+        }),
       );
       const failures = results.flatMap((result, index) =>
         result.status === "rejected" ? [{ topic: topics[index], reason: result.reason }] : [],
@@ -85,6 +118,10 @@ export function createRealtimePublisher(props: RealtimePublisherProps = {}): Rea
       );
     },
   };
+}
+
+function hasReservedKey(value: unknown): boolean {
+  return typeof value === "object" && value != null && !Array.isArray(value) && "$rt" in value;
 }
 
 function createClient(endpoint: string | undefined): RealtimePublisherClient {

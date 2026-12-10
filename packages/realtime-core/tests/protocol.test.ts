@@ -6,9 +6,11 @@ import {
   broadcastGroup,
   defineChannel,
   isTopicSafeId,
+  parseChunk,
   parsePayload,
   parseTopic,
   RealtimePayloadError,
+  splitIntoChunks,
   toSubscriptionFilter,
   toTopic,
 } from "../index.ts";
@@ -126,5 +128,68 @@ describe("topics", () => {
     expect(() =>
       toSubscriptionFilter({ scope: "s".repeat(128), channel: longFilterChannel }),
     ).toThrow("256");
+  });
+});
+
+describe("chunks", () => {
+  function join(chunks: ReadonlyArray<string>): string {
+    return chunks.map((chunk) => parseChunk(chunk)?.data).join("");
+  }
+
+  it("round trips a body and keeps every chunk within the byte limit", () => {
+    const body = JSON.stringify({ text: 'a"b\\c\n'.repeat(5_000) });
+    const chunks = splitIntoChunks({ body, maxChunkBytes: 2_000 });
+    expect(chunks.length).toBeGreaterThan(5);
+    for (const chunk of chunks)
+      expect(new TextEncoder().encode(chunk).length).toBeLessThanOrEqual(2_000);
+    expect(join(chunks)).toBe(body);
+    const first = parseChunk(chunks[0] ?? "");
+    expect(first?.total).toBe(chunks.length);
+    expect(first?.len).toBe(new TextEncoder().encode(body).length);
+  });
+
+  it("never splits multibyte characters or surrogate pairs", () => {
+    const body = JSON.stringify("é€😀".repeat(3_000));
+    const chunks = splitIntoChunks({ body, maxChunkBytes: 500 });
+    for (const chunk of chunks) {
+      expect(new TextEncoder().encode(chunk).length).toBeLessThanOrEqual(500);
+      const data = parseChunk(chunk)?.data ?? "";
+      expect(data.isWellFormed()).toBe(true);
+    }
+    expect(join(chunks)).toBe(body);
+  });
+
+  it("returns one chunk for an empty or small body", () => {
+    expect(splitIntoChunks({ body: "" })).toHaveLength(1);
+    expect(splitIntoChunks({ body: '{"a":1}' })).toHaveLength(1);
+  });
+
+  it("uses the given id and rejects an invalid one", () => {
+    const [chunk] = splitIntoChunks({ body: "1", id: "abcdefgh" });
+    expect(parseChunk(chunk ?? "")?.id).toBe("abcdefgh");
+    expect(() => splitIntoChunks({ body: "1", id: "short" })).toThrow("Invalid chunk id");
+  });
+
+  it("rejects a chunk limit without room for data", () => {
+    expect(() => splitIntoChunks({ body: "1", maxChunkBytes: 20 })).toThrow("too small");
+  });
+
+  it("returns null for messages that are not chunks", () => {
+    expect(parseChunk('{"orderId":"1"}')).toBeNull();
+    expect(parseChunk('"text"')).toBeNull();
+    expect(parseChunk("not json")).toBeNull();
+  });
+
+  it("throws RealtimePayloadError for malformed chunks", () => {
+    const bad = [
+      '{"$rt":1,',
+      '{"$rt":2,"id":"abcdefgh","seq":0,"total":1,"len":1,"data":"1"}',
+      '{"$rt":1,"id":"x","seq":0,"total":1,"len":1,"data":"1"}',
+      '{"$rt":1,"id":"abcdefgh","seq":1,"total":1,"len":1,"data":"1"}',
+      '{"$rt":1,"id":"abcdefgh","seq":0,"total":0,"len":1,"data":"1"}',
+      '{"$rt":1,"id":"abcdefgh","seq":0,"total":1,"len":-1,"data":"1"}',
+      '{"$rt":1,"id":"abcdefgh","seq":0,"total":1,"len":1,"data":1}',
+    ];
+    for (const payload of bad) expect(() => parseChunk(payload)).toThrow(RealtimePayloadError);
   });
 });

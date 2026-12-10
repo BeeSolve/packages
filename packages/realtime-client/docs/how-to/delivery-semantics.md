@@ -7,6 +7,7 @@ Delivery is best effort. The client uses `cleanSession: true` and there is no of
 - A message sent while a client is disconnected is lost.
 - The client reports `connected` after the first connection and after every reconnect. Refetch on it.
 - Subscriptions use QoS 0 by default. Set `qos: 1` in `createRealtimeClient` for broker acknowledgements. It can raise outbound messaging cost.
+- Large payloads arrive as several chunks. When a chunk is missing (QoS 0 can lose one), the whole message is dropped after `chunkTimeoutMs` (default 30s) and reported through `onInvalid`. Incomplete messages are also discarded on disconnect and reconnect.
 - The backend publishes with QoS 1, so `publish()` resolves after the broker accepted the message. It does not mean a browser received it.
 
 ## Pattern: notify, then refetch or apply

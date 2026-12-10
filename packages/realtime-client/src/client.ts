@@ -1,11 +1,13 @@
 import {
   RealtimePayloadError,
   isTopicSafeId,
+  maxChunkedBodyBytes,
+  parseChunk,
   parsePayload,
   parseTopic,
   toSubscriptionFilter,
 } from "@beesolve/realtime-core";
-import type { Channel } from "@beesolve/realtime-core";
+import type { Channel, ChunkEnvelope } from "@beesolve/realtime-core";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { pahoTransport } from "../paho.ts";
@@ -30,10 +32,18 @@ export interface RealtimeClientProps {
   readonly keepAliveSeconds?: number;
   /** Subscription QoS. Defaults to 0, which is cheaper. Use 1 to get broker acknowledgements. */
   readonly qos?: 0 | 1;
+  /**
+   * How long an incomplete chunked message waits for its missing chunks before it is dropped and
+   * reported through `onInvalid`. Counted from the first chunk. Defaults to 30000.
+   */
+  readonly chunkTimeoutMs?: number;
 }
 
 export interface RealtimeSubscribeOptions {
-  /** Called when a payload is not valid JSON or does not satisfy the channel schema. */
+  /**
+   * Called when a payload is not valid JSON or does not satisfy the channel schema, and when a
+   * chunked message is malformed, inconsistent or incomplete after `chunkTimeoutMs`.
+   */
   readonly onInvalid?: (error: RealtimePayloadError) => void;
 }
 
@@ -60,6 +70,7 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
     keepAliveSeconds = defaultKeepAliveSeconds,
     qos = 0,
     inactivityTimeoutMs = defaultInactivityTimeoutMs,
+    chunkTimeoutMs = defaultChunkTimeoutMs,
   } = props;
   const initialDelayMs = props.retry?.initialDelayMs ?? defaultInitialDelayMs;
   const maxDelayMs = props.retry?.maxDelayMs ?? defaultMaxDelayMs;
@@ -77,6 +88,7 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
   const channels: Record<string, Set<ChannelHandler>> = {};
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
   const subscribedFilters = new Set<string>();
+  const assemblies = new Map<string, Assembly>();
 
   let status: RealtimeStatus = "idle";
   let transport: RealtimeTransport | undefined;
@@ -180,6 +192,7 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
     const previous = transport;
     transport = activeTransport = undefined;
     subscribedFilters.clear();
+    clearAssemblies();
     if (previous != null) {
       try {
         previous.disconnect();
@@ -320,6 +333,7 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
     const lost = transport;
     transport = activeTransport = undefined;
     subscribedFilters.clear();
+    clearAssemblies();
     dropTransport(lost);
     if (!hasSubscriptions()) {
       setStatus("idle");
@@ -354,14 +368,111 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
       if (parsed == null) return;
       const handlers = channels[parsed.channel];
       if (handlers == null) return;
-      const incoming = parseJson(message.payload);
-      for (const handler of handlers) {
-        await handler(incoming);
+      let chunk: ChunkEnvelope | null;
+      try {
+        chunk = parseChunk(message.payload);
+      } catch (error) {
+        if (error instanceof RealtimePayloadError) {
+          await dispatch(handlers, { error });
+          return;
+        }
+        throw error;
       }
+      if (chunk == null) {
+        await dispatch(handlers, parseJson(message.payload));
+        return;
+      }
+      await addChunk({ topic: message.topic, channel: parsed.channel, chunk });
     } catch (error) {
       console.error("[realtime] failed to route message", error);
     }
   }
+
+  async function dispatch(handlers: Iterable<ChannelHandler>, incoming: Incoming): Promise<void> {
+    for (const handler of handlers) {
+      await handler(incoming);
+    }
+  }
+
+  async function addChunk(props: {
+    readonly topic: string;
+    readonly channel: string;
+    readonly chunk: ChunkEnvelope;
+  }): Promise<void> {
+    const { topic, channel, chunk } = props;
+    const key = `${topic}\n${chunk.id}`;
+    let assembly = assemblies.get(key);
+    if (assembly == null) {
+      if (assemblies.size >= maxAssemblies || pendingBytes() + chunk.len > maxPendingBytes) {
+        await fail(channel, "Too many incomplete chunked messages");
+        return;
+      }
+      assembly = {
+        channel,
+        total: chunk.total,
+        len: chunk.len,
+        parts: Array.from<string | undefined>({ length: chunk.total }),
+        received: 0,
+        timer: setTimeout(() => {
+          assemblies.delete(key);
+          void fail(channel, "Chunked message timed out before all chunks arrived");
+        }, chunkTimeoutMs),
+      };
+      assemblies.set(key, assembly);
+    }
+    if (assembly.total !== chunk.total || assembly.len !== chunk.len) {
+      discard(key);
+      await fail(channel, "Chunk total or len does not match earlier chunks of the message");
+      return;
+    }
+    if (assembly.parts[chunk.seq] != null) return;
+    assembly.parts[chunk.seq] = chunk.data;
+    assembly.received++;
+    if (assembly.received < assembly.total) return;
+    discard(key);
+    const body = assembly.parts.join("");
+    if (new TextEncoder().encode(body).length !== assembly.len) {
+      await fail(channel, "Reassembled chunked message does not match its announced length");
+      return;
+    }
+    const handlers = channels[channel];
+    if (handlers != null) await dispatch(handlers, parseJson(body));
+  }
+
+  async function fail(channel: string, message: string): Promise<void> {
+    const error = new RealtimePayloadError([{ message }]);
+    const handlers = channels[channel];
+    if (handlers == null || handlers.size === 0) {
+      console.error("[realtime] invalid payload", error);
+      return;
+    }
+    await dispatch(handlers, { error });
+  }
+
+  function discard(key: string): void {
+    clearTimeout(assemblies.get(key)?.timer);
+    assemblies.delete(key);
+  }
+
+  function clearAssemblies(): void {
+    for (const assembly of assemblies.values()) clearTimeout(assembly.timer);
+    assemblies.clear();
+  }
+
+  function pendingBytes(): number {
+    let sum = 0;
+    for (const assembly of assemblies.values()) sum += assembly.len;
+    return sum;
+  }
+}
+
+interface Assembly {
+  readonly channel: string;
+  readonly total: number;
+  readonly len: number;
+  readonly parts: Array<string | undefined>;
+  received: number;
+  readonly timer: ReturnType<typeof setTimeout>;
 }
 
 type Incoming = { readonly value: unknown } | { readonly error: RealtimePayloadError };
@@ -374,6 +485,9 @@ const defaultInitialDelayMs = 1_000;
 const defaultMaxDelayMs = 30_000;
 const stableConnectionMs = 60_000;
 const syncDebounceMs = 50;
+const defaultChunkTimeoutMs = 30_000;
+const maxAssemblies = 64;
+const maxPendingBytes = 2 * maxChunkedBodyBytes;
 
 function parseJson(payload: string): Incoming {
   try {

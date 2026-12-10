@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest, spyOn } from "bun:test";
 
-import { defineChannel } from "@beesolve/realtime-core";
+import { defineChannel, splitIntoChunks } from "@beesolve/realtime-core";
 import * as v from "valibot";
 
 import { createRealtimeClient } from "../index.ts";
@@ -343,5 +343,158 @@ describe("createRealtimeClient", () => {
     await advance(100);
     expect(hub.transports).toHaveLength(2);
     expect(statuses.at(-1)).toBe("connected");
+  });
+
+  describe("chunked messages", () => {
+    const body = JSON.stringify({ orderId: "é😀".repeat(500) });
+    const topic = "app/user1/orders/paid";
+
+    async function subscribed(props: Partial<Parameters<typeof createRealtimeClient>[0]> = {}) {
+      const ctx = setup(props);
+      const received: Array<unknown> = [];
+      const invalid: Array<Error> = [];
+      ctx.client.subscribe(channel, (payload) => received.push(payload), {
+        onInvalid: (error) => invalid.push(error),
+      });
+      await advance(100);
+      const transport = ctx.hub.transports[0];
+      if (transport == null) throw new Error("no transport");
+      return { ...ctx, transport, received, invalid };
+    }
+
+    function chunksOf(id: string, maxChunkBytes = 600): Array<string> {
+      return splitIntoChunks({ body, maxChunkBytes, id });
+    }
+
+    it("delivers a payload once regardless of arrival order", async () => {
+      const { transport, received, invalid } = await subscribed();
+      const chunks = chunksOf("abcdefgh");
+      expect(chunks.length).toBeGreaterThan(2);
+      for (const payload of [...chunks].reverse()) transport.receive({ topic, payload });
+      await advance(0);
+      expect(received).toEqual([JSON.parse(body)]);
+      expect(invalid).toEqual([]);
+    });
+
+    it("ignores duplicate chunks", async () => {
+      const { transport, received } = await subscribed();
+      const chunks = chunksOf("abcdefgh");
+      for (const payload of [
+        chunks[0] ?? "",
+        chunks[0] ?? "",
+        ...chunks.slice(1),
+        chunks[1] ?? "",
+      ]) {
+        transport.receive({ topic, payload });
+      }
+      await advance(0);
+      expect(received).toHaveLength(1);
+    });
+
+    it("keeps interleaved messages apart", async () => {
+      const { transport, received } = await subscribed();
+      const first = chunksOf("aaaaaaaa");
+      const second = splitIntoChunks({
+        body: '{"orderId":"second"}'.padEnd(2_000, " "),
+        maxChunkBytes: 600,
+        id: "bbbbbbbb",
+      });
+      const max = Math.max(first.length, second.length);
+      for (let index = 0; index < max; index++) {
+        for (const list of [first, second]) {
+          const payload = list[index];
+          if (payload != null) transport.receive({ topic, payload });
+        }
+      }
+      await advance(0);
+      expect(received).toHaveLength(2);
+      expect(received).toContainEqual({ orderId: "second" });
+    });
+
+    it("keeps the same id on different topics apart", async () => {
+      const { transport, received } = await subscribed();
+      const chunks = chunksOf("abcdefgh");
+      for (const payload of chunks) {
+        transport.receive({ topic: "app/user1/orders/paid", payload });
+        transport.receive({ topic: "app/user2/orders/paid", payload });
+      }
+      await advance(0);
+      expect(received).toHaveLength(2);
+    });
+
+    it("drops an incomplete message after the timeout and reports it", async () => {
+      const { transport, received, invalid } = await subscribed({ chunkTimeoutMs: 1_000 });
+      const chunks = chunksOf("abcdefgh");
+      transport.receive({ topic, payload: chunks[0] ?? "" });
+      await advance(999);
+      expect(invalid).toHaveLength(0);
+      await advance(2);
+      expect(invalid).toHaveLength(1);
+      expect(invalid[0]?.message).toContain("timed out");
+      for (const payload of chunks.slice(1)) transport.receive({ topic, payload });
+      await advance(0);
+      expect(received).toEqual([]);
+    });
+
+    it("reports a length mismatch", async () => {
+      const { transport, received, invalid } = await subscribed();
+      const chunks = splitIntoChunks({ body, maxChunkBytes: 600, id: "abcdefgh" }).map((chunk) =>
+        chunk.replace(/"len":\d+/, '"len":5'),
+      );
+      for (const payload of chunks) transport.receive({ topic, payload });
+      await advance(0);
+      expect(received).toEqual([]);
+      expect(invalid).toHaveLength(1);
+      expect(invalid[0]?.message).toContain("length");
+    });
+
+    it("reports chunks that disagree on total", async () => {
+      const { transport, invalid } = await subscribed();
+      const chunks = chunksOf("abcdefgh");
+      transport.receive({ topic, payload: chunks[0] ?? "" });
+      transport.receive({ topic, payload: (chunks[1] ?? "").replace(/"total":\d+/, '"total":99') });
+      await advance(0);
+      expect(invalid).toHaveLength(1);
+    });
+
+    it("reports a malformed chunk", async () => {
+      const { transport, invalid } = await subscribed();
+      transport.receive({ topic, payload: '{"$rt":1,"id":"x"}' });
+      await advance(0);
+      expect(invalid).toHaveLength(1);
+    });
+
+    it("reports a reassembled body that fails the schema", async () => {
+      const { transport, received, invalid } = await subscribed();
+      for (const payload of splitIntoChunks({
+        body: '{"wrong":1}'.padEnd(1_500, " "),
+        maxChunkBytes: 600,
+        id: "abcdefgh",
+      })) {
+        transport.receive({ topic, payload });
+      }
+      await advance(0);
+      expect(received).toEqual([]);
+      expect(invalid).toHaveLength(1);
+    });
+
+    it("discards partial messages when the connection is lost", async () => {
+      const { hub, transport, received } = await subscribed({ chunkTimeoutMs: 100_000 });
+      const chunks = chunksOf("abcdefgh");
+      transport.receive({ topic, payload: chunks[0] ?? "" });
+      transport.drop();
+      await advance(60_000);
+      const next = hub.transports[1];
+      for (const payload of chunks.slice(1)) next?.receive({ topic, payload });
+      await advance(0);
+      expect(received).toEqual([]);
+    });
+
+    it("still delivers messages that are not chunks", async () => {
+      const { transport, received } = await subscribed();
+      transport.receive({ topic, payload: '{"orderId":"1"}' });
+      await advance(0);
+      expect(received).toEqual([{ orderId: "1" }]);
+    });
   });
 });

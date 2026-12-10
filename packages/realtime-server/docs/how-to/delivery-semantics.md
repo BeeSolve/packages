@@ -5,6 +5,8 @@ Delivery is best effort. Sessions are clean (`cleanSession: true`), there is no 
 ## Server side facts
 
 - `publish()` sends with QoS 1 and resolves after the IoT broker accepted the message. It does not confirm delivery to a browser.
+- A payload above `maxChunkBytes` is published as several chunk messages, in order, one topic at a time. If a chunk fails to publish, the remaining chunks of that topic are not sent and the call throws an `AggregateError`.
+- A client subscribed with QoS 0 can lose a single chunk. The client then drops the whole message after `chunkTimeoutMs` (default 30s) and reports it through `onInvalid`. Use `qos: 1` on the client, or refetch on `connected`, when large messages must not be lost.
 - With several targets the other topics are still sent when one fails. The call then throws an `AggregateError` that names the failed topics.
 - **Revocation latency equals `refreshAfter`.** IoT refreshes lazily, on the first message after the interval, using the original handshake headers. With the default of 1 hour a signed-out user can receive messages for up to 1 hour. Lower `refreshAfter` (down to 5 minutes) when that matters. The cost is one authorizer run per active connection per interval.
 - **Session rotation causes a reconnect about once an hour with auth-service.** It rotates the session id every `refreshInterval` and lets the old id expire after about 30 seconds. An IoT refresh after a rotation presents a dead id, IoT closes the connection, and the client reconnects with the new cookie.

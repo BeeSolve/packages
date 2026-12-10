@@ -37,17 +37,19 @@ Publish with `@beesolve/realtime-server/publish` and subscribe with `@beesolve/r
 
 ## API
 
-| Export                                     | Description                                                                                    |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `defineChannel({ name, schema })`          | Returns a `Channel`. Throws unless the name is 1-6 levels of `[A-Za-z0-9_-]` separated by `/`. |
-| `Channel<TName, TSchema>`                  | `{ name, schema }`.                                                                            |
-| `parsePayload({ schema, value })`          | Validates with the schema and returns the output. Throws `RealtimePayloadError`.               |
-| `RealtimePayloadError`                     | Error with an `issues` array of Standard Schema issues.                                        |
-| `toTopic({ scope, group, channel })`       | Builds `<scope>/<group>/<channel>`. Throws on unsafe ids or a topic of 256 bytes or more.      |
-| `toSubscriptionFilter({ scope, channel })` | Builds `<scope>/+/<channel>`, which matches every group of a channel.                          |
-| `parseTopic({ scope, topic })`             | Returns `{ group, channel }`, or `null` for a foreign scope or malformed topic.                |
-| `isTopicSafeId(value)`                     | True for `[A-Za-z0-9_-]{1,128}`. Used for scope, user ids and group ids.                       |
-| `broadcastGroup`                           | `"__all__"`, the group every connected client receives.                                        |
+| Export                                           | Description                                                                                                                        |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `defineChannel({ name, schema })`                | Returns a `Channel`. Throws unless the name is 1-6 levels of `[A-Za-z0-9_-]` separated by `/`.                                     |
+| `Channel<TName, TSchema>`                        | `{ name, schema }`.                                                                                                                |
+| `parsePayload({ schema, value })`                | Validates with the schema and returns the output. Throws `RealtimePayloadError`.                                                   |
+| `RealtimePayloadError`                           | Error with an `issues` array of Standard Schema issues.                                                                            |
+| `toTopic({ scope, group, channel })`             | Builds `<scope>/<group>/<channel>`. Throws on unsafe ids or a topic of 256 bytes or more.                                          |
+| `toSubscriptionFilter({ scope, channel })`       | Builds `<scope>/+/<channel>`, which matches every group of a channel.                                                              |
+| `parseTopic({ scope, topic })`                   | Returns `{ group, channel }`, or `null` for a foreign scope or malformed topic.                                                    |
+| `isTopicSafeId(value)`                           | True for `[A-Za-z0-9_-]{1,128}`. Used for scope, user ids and group ids.                                                           |
+| `splitIntoChunks({ body, maxChunkBytes?, id? })` | Splits a JSON body into serialized chunk envelopes of at most `maxChunkBytes` (default 100 KiB). Used by the publisher.            |
+| `parseChunk(payload)`                            | Returns the `ChunkEnvelope` of a chunk message, `null` for any other message. Throws `RealtimePayloadError` for a malformed chunk. |
+| `broadcastGroup`                                 | `"__all__"`, the group every connected client receives.                                                                            |
 
 ## Cost
 

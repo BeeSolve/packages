@@ -50,18 +50,19 @@ The client connects lazily on the first `subscribe`, shares one MQTT subscriptio
 | `transport`           | `pahoTransport()`                             | A `RealtimeTransportFactory`. See the transport export below.                 |
 | `canConnect`          | none                                          | Checked before every attempt. Returning `false` sets the status to `blocked`. |
 | `retry`               | `{ initialDelayMs: 1000, maxDelayMs: 30000 }` | Exponential backoff bounds with full jitter.                                  |
+| `chunkTimeoutMs`      | `30000`                                       | How long an incomplete chunked message waits for its missing chunks.          |
 | `inactivityTimeoutMs` | `30000`                                       | Delay between the last unsubscribe and the disconnect.                        |
 | `keepAliveSeconds`    | `60`                                          | MQTT keepalive. Values under 30 throw, because shorter pings are billed.      |
 | `qos`                 | `0`                                           | Subscription QoS. `1` asks for broker acknowledgements and may cost more.     |
 
 ### `RealtimeClient`
 
-| Method                                  | Description                                                                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `subscribe(channel, handler, options?)` | Registers a handler and returns a function that removes it. `options.onInvalid` receives `RealtimePayloadError` for bad JSON or schema failures. |
-| `onStatus(listener)`                    | Listens to status changes and returns an unsubscribe function.                                                                                   |
-| `reconnect()`                           | Drops the connection and connects again right away.                                                                                              |
-| `disconnect()`                          | Closes the connection. A later `subscribe` or `reconnect` connects again.                                                                        |
+| Method                                  | Description                                                                                                                                                                              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subscribe(channel, handler, options?)` | Registers a handler and returns a function that removes it. `options.onInvalid` receives `RealtimePayloadError` for bad JSON, schema failures and broken or incomplete chunked messages. |
+| `onStatus(listener)`                    | Listens to status changes and returns an unsubscribe function.                                                                                                                           |
+| `reconnect()`                           | Drops the connection and connects again right away.                                                                                                                                      |
+| `disconnect()`                          | Closes the connection. A later `subscribe` or `reconnect` connects again.                                                                                                                |
 
 `RealtimeStatus` is `"idle" | "connecting" | "connected" | "reconnecting" | "blocked"`. The status becomes `connected` after every reconnect, so use it to refetch state.
 
