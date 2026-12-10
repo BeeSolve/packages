@@ -74,6 +74,8 @@ export function createRealtimePublisher(props: RealtimePublisherProps = {}): Rea
   if (!(maxChunkBytes > 0 && maxChunkBytes <= awsMaxPayloadBytes)) {
     throw new Error(`maxChunkBytes must be between 1 and ${awsMaxPayloadBytes}`);
   }
+  // Throws when maxChunkBytes leaves no room for chunk data.
+  splitIntoChunks({ body: "0", maxChunkBytes });
   let resolved: { client: RealtimePublisherClient; scope: string } | undefined;
 
   function resolve(): { client: RealtimePublisherClient; scope: string } {
@@ -98,11 +100,22 @@ export function createRealtimePublisher(props: RealtimePublisherProps = {}): Rea
       const groups = resolveGroups(to);
       const { client, scope } = resolve();
       const topics = groups.map((group) => toTopic({ scope, group, channel: channel.name }));
+      // Split once before the fan-out. Subscribers key assemblies by topic and id, so topics can
+      // share the id.
+      const messages = chunked ? splitIntoChunks({ body, maxChunkBytes }) : [body];
+      const attempts = chunked ? chunkSendAttempts : 1;
       const results = await Promise.allSettled(
         topics.map(async (topic) => {
-          const messages = chunked ? splitIntoChunks({ body, maxChunkBytes }) : [body];
           for (const message of messages) {
-            await client.send(new PublishCommand({ topic, payload: Buffer.from(message), qos: 1 }));
+            const command = new PublishCommand({ topic, payload: Buffer.from(message), qos: 1 });
+            for (let attempt = 1; ; attempt++) {
+              try {
+                await client.send(command);
+                break;
+              } catch (error) {
+                if (attempt >= attempts) throw error;
+              }
+            }
           }
         }),
       );
@@ -119,6 +132,8 @@ export function createRealtimePublisher(props: RealtimePublisherProps = {}): Rea
     },
   };
 }
+
+const chunkSendAttempts = 2;
 
 function hasReservedKey(value: unknown): boolean {
   return typeof value === "object" && value != null && !Array.isArray(value) && "$rt" in value;

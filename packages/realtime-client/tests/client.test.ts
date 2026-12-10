@@ -457,6 +457,51 @@ describe("createRealtimeClient", () => {
       expect(invalid).toHaveLength(1);
     });
 
+    it("reports a rejected message once when the pending cap is hit", async () => {
+      const { transport, invalid } = await subscribed({ chunkTimeoutMs: 100_000 });
+      for (let index = 0; index < 64; index++) {
+        const first = chunksOf(`fill${String(index).padStart(4, "0")}`)[0] ?? "";
+        transport.receive({ topic, payload: first });
+      }
+      const rejected = chunksOf("rejected");
+      for (const payload of rejected) transport.receive({ topic, payload });
+      await advance(0);
+      expect(invalid).toHaveLength(1);
+      expect(invalid[0]?.message).toContain("Too many");
+    });
+
+    it("does not start a new assembly after a mismatch", async () => {
+      const { transport, invalid } = await subscribed({ chunkTimeoutMs: 1_000 });
+      const chunks = chunksOf("abcdefgh");
+      transport.receive({ topic, payload: chunks[0] ?? "" });
+      transport.receive({ topic, payload: (chunks[1] ?? "").replace(/"total":\d+/, '"total":99') });
+      for (const payload of chunks.slice(2)) transport.receive({ topic, payload });
+      await advance(5_000);
+      expect(invalid).toHaveLength(1);
+    });
+
+    it("ignores a redelivered chunk after the message completed", async () => {
+      const { transport, received, invalid } = await subscribed({ chunkTimeoutMs: 1_000 });
+      const chunks = chunksOf("abcdefgh");
+      for (const payload of chunks) transport.receive({ topic, payload });
+      transport.receive({ topic, payload: chunks[0] ?? "" });
+      await advance(5_000);
+      expect(received).toHaveLength(1);
+      expect(invalid).toEqual([]);
+    });
+
+    it("fails early when received data exceeds the announced length", async () => {
+      const { transport, received, invalid } = await subscribed({ chunkTimeoutMs: 1_000 });
+      const chunks = chunksOf("abcdefgh");
+      const oversize = (chunks[0] ?? "").replace(/"data":"/, '"data":"' + "x".repeat(5_000));
+      transport.receive({ topic, payload: oversize });
+      for (const payload of chunks.slice(1)) transport.receive({ topic, payload });
+      await advance(5_000);
+      expect(received).toEqual([]);
+      expect(invalid).toHaveLength(1);
+      expect(invalid[0]?.message).toContain("exceeds");
+    });
+
     it("reports a malformed chunk", async () => {
       const { transport, invalid } = await subscribed();
       transport.receive({ topic, payload: '{"$rt":1,"id":"x"}' });

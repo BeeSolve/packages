@@ -170,7 +170,55 @@ describe("createRealtimePublisher", () => {
     expect(chunks[0]?.len).toBe(Buffer.byteLength(body));
   });
 
-  it("uses one id per topic and sends chunks of a topic in order", async () => {
+  it("rejects a maxChunkBytes too small for the envelope", () => {
+    expect(() => createRealtimePublisher({ scope: "app", maxChunkBytes: 50 })).toThrow("too small");
+  });
+
+  it("splits once and sends the same chunks to every topic", async () => {
+    const client = createFakeClient();
+    const bigChannel = defineChannel({ name: "big", schema: v.string() });
+    const publisher = createRealtimePublisher({ scope: "app", client, maxChunkBytes: 4096 });
+    await publisher.publish({
+      channel: bigChannel,
+      to: { userIds: ["a", "b"] },
+      payload: "x".repeat(10_000),
+    });
+    const of = (topic: string) =>
+      client.commands.filter((c) => c.input.topic === topic).map((c) => payloadText(c));
+    expect(of("app/a/big")).toEqual(of("app/b/big"));
+  });
+
+  it("retries a failed chunk once before giving up", async () => {
+    const client = createFakeClient();
+    const original = client.send.bind(client);
+    let calls = 0;
+    client.send = async (command: PublishCommand) => {
+      if (++calls === 2) throw new Error("transient");
+      return original(command);
+    };
+    const bigChannel = defineChannel({ name: "big", schema: v.string() });
+    const publisher = createRealtimePublisher({ scope: "app", client, maxChunkBytes: 4096 });
+    await publisher.publish({
+      channel: bigChannel,
+      to: { userId: "a" },
+      payload: "x".repeat(10_000),
+    });
+    const chunks = client.commands.map((c) => parseChunk(payloadText(c)));
+    expect(chunks.map((chunk) => chunk?.seq)).toEqual(chunks.map((_, index) => index));
+    expect(chunks).toHaveLength(chunks[0]?.total ?? -1);
+  });
+
+  it("sends the first chunk twice at most when a topic keeps failing", async () => {
+    const client = createFakeClient({ failTopics: ["app/a/big"] });
+    const bigChannel = defineChannel({ name: "big", schema: v.string() });
+    const publisher = createRealtimePublisher({ scope: "app", client, maxChunkBytes: 4096 });
+    await rejection(
+      publisher.publish({ channel: bigChannel, to: { userId: "a" }, payload: "x".repeat(10_000) }),
+    );
+    expect(client.commands).toHaveLength(2);
+  });
+
+  it("uses one id per publish and sends chunks of each topic in order", async () => {
     const client = createFakeClient();
     const bigChannel = defineChannel({ name: "big", schema: v.string() });
     const publisher = createRealtimePublisher({ scope: "app", client, maxChunkBytes: 4096 });
@@ -189,7 +237,7 @@ describe("createRealtimePublisher", () => {
     expect(a.length).toBeGreaterThan(1);
     expect(a.map((chunk) => chunk?.seq)).toEqual(a.map((_, index) => index));
     expect(b.map((chunk) => chunk?.seq)).toEqual(b.map((_, index) => index));
-    expect(a[0]?.id).not.toBe(b[0]?.id);
+    expect(a[0]?.id).toBe(b[0]?.id);
   });
 
   it("sends a small payload unchanged", async () => {
@@ -228,7 +276,7 @@ describe("createRealtimePublisher", () => {
     const bCommands = client.commands.filter((command) => command.input.topic === "app/b/big");
     expect(bCommands.length).toBeGreaterThan(1);
     const aCommands = client.commands.filter((command) => command.input.topic === "app/a/big");
-    expect(aCommands).toHaveLength(1);
+    expect(aCommands).toHaveLength(2);
   });
 
   it("throws an AggregateError on partial failure and still sends the rest", async () => {

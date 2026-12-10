@@ -89,6 +89,7 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
   const statusListeners = new Set<(status: RealtimeStatus) => void>();
   const subscribedFilters = new Set<string>();
   const assemblies = new Map<string, Assembly>();
+  const settled = new Map<string, ReturnType<typeof setTimeout>>();
 
   let status: RealtimeStatus = "idle";
   let transport: RealtimeTransport | undefined;
@@ -401,9 +402,11 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
   }): Promise<void> {
     const { topic, channel, chunk } = props;
     const key = `${topic}\n${chunk.id}`;
+    if (settled.has(key)) return;
     let assembly = assemblies.get(key);
     if (assembly == null) {
       if (assemblies.size >= maxAssemblies || pendingBytes() + chunk.len > maxPendingBytes) {
+        settle(key);
         await fail(channel, "Too many incomplete chunked messages");
         return;
       }
@@ -413,8 +416,10 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
         len: chunk.len,
         parts: Array.from<string | undefined>({ length: chunk.total }),
         received: 0,
+        bytes: 0,
         timer: setTimeout(() => {
           assemblies.delete(key);
+          settle(key);
           void fail(channel, "Chunked message timed out before all chunks arrived");
         }, chunkTimeoutMs),
       };
@@ -422,14 +427,23 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
     }
     if (assembly.total !== chunk.total || assembly.len !== chunk.len) {
       discard(key);
+      settle(key);
       await fail(channel, "Chunk total or len does not match earlier chunks of the message");
       return;
     }
     if (assembly.parts[chunk.seq] != null) return;
+    assembly.bytes += new TextEncoder().encode(chunk.data).length;
+    if (assembly.bytes > assembly.len) {
+      discard(key);
+      settle(key);
+      await fail(channel, "Chunked message data exceeds its announced length");
+      return;
+    }
     assembly.parts[chunk.seq] = chunk.data;
     assembly.received++;
     if (assembly.received < assembly.total) return;
     discard(key);
+    settle(key);
     const body = assembly.parts.join("");
     if (new TextEncoder().encode(body).length !== assembly.len) {
       await fail(channel, "Reassembled chunked message does not match its announced length");
@@ -454,9 +468,28 @@ export function createRealtimeClient(props: RealtimeClientProps): RealtimeClient
     assemblies.delete(key);
   }
 
+  /** Remembers a completed or failed message so late or redelivered chunks are ignored. */
+  function settle(key: string): void {
+    clearTimeout(settled.get(key));
+    settled.delete(key);
+    if (settled.size >= maxSettled) {
+      const oldest = settled.keys().next().value;
+      if (oldest != null) {
+        clearTimeout(settled.get(oldest));
+        settled.delete(oldest);
+      }
+    }
+    settled.set(
+      key,
+      setTimeout(() => settled.delete(key), chunkTimeoutMs),
+    );
+  }
+
   function clearAssemblies(): void {
     for (const assembly of assemblies.values()) clearTimeout(assembly.timer);
     assemblies.clear();
+    for (const timer of settled.values()) clearTimeout(timer);
+    settled.clear();
   }
 
   function pendingBytes(): number {
@@ -472,6 +505,7 @@ interface Assembly {
   readonly len: number;
   readonly parts: Array<string | undefined>;
   received: number;
+  bytes: number;
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
@@ -487,6 +521,7 @@ const stableConnectionMs = 60_000;
 const syncDebounceMs = 50;
 const defaultChunkTimeoutMs = 30_000;
 const maxAssemblies = 64;
+const maxSettled = 1024;
 const maxPendingBytes = 2 * maxChunkedBodyBytes;
 
 function parseJson(payload: string): Incoming {
