@@ -1,6 +1,10 @@
 import { describe, expect, mock, test } from "bun:test";
 
-import { TokenInvalidError } from "@beesolve/action-tokens/model";
+import {
+  ExpiredTokenError,
+  TokenDoesNotExistError,
+  TokenInvalidError,
+} from "@beesolve/action-tokens/model";
 
 import { signInComplete } from "../src/handlers/signInComplete.ts";
 
@@ -146,6 +150,22 @@ describe("signInComplete", () => {
     expect(signInComplete(deps)).rejects.toBeInstanceOf(TokenInvalidError);
 
     await signInComplete(deps).catch(() => {});
+    const event = mockCalls(deps.events.putEvents)[0]?.[0];
+    expect(event.type).toBe("UnsuccessfulAuth");
+    expect(event.detail.code).toBe("invalidToken");
+  });
+
+  test("a token that no longer exists is reported as an expired code", async () => {
+    const deps = createDeps({
+      actionTokens: {
+        use: mock(() => Promise.reject(new TokenDoesNotExistError("Token not found."))),
+      },
+    });
+
+    const error = await signInComplete(deps).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ExpiredTokenError);
+    expect(error).toMatchObject({ message: "Token has expired." });
     const event = mockCalls(deps.events.putEvents)[0]?.[0];
     expect(event.type).toBe("UnsuccessfulAuth");
     expect(event.detail.code).toBe("invalidToken");

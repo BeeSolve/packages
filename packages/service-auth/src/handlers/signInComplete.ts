@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import {
   ExpiredTokenError,
   TokenAlreadyUsedUpError,
+  TokenDoesNotExistError,
   TokenInvalidError,
 } from "@beesolve/action-tokens/model";
 import type { ActionTokensClient } from "@beesolve/action-tokens/sdk";
@@ -65,13 +66,17 @@ export async function signInComplete({
       if (
         error instanceof TokenInvalidError ||
         error instanceof ExpiredTokenError ||
-        error instanceof TokenAlreadyUsedUpError
+        error instanceof TokenAlreadyUsedUpError ||
+        error instanceof TokenDoesNotExistError
       ) {
         await events.putEvents({
           type: "UnsuccessfulAuth",
           detail: { code: "invalidToken", reason: error.message },
         });
       }
+      // Expired sign-in tokens are removed, so a missing token is an expired code to the user.
+      if (error instanceof TokenDoesNotExistError)
+        throw new ExpiredTokenError("Token has expired.");
       throw error;
     });
 
