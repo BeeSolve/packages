@@ -2,6 +2,13 @@ name: Image optimizer integration
 
 on:
   workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - "packages/image-optimizer/**"
+      - "packages/lambda-keep-active/**"
+      - "packages/samples/imageOptimizer/**"
+      - ".github/workflows/image-optimizer-integration.yml"
   pull_request:
     paths:
       - "packages/image-optimizer/**"
@@ -28,8 +35,10 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      actions: read
     outputs:
       url: ${{ steps.outputs.outputs.url }}
+      regression: ${{ steps.compare.outputs.regression }}
     defaults:
       run:
         working-directory: packages/samples
@@ -80,6 +89,28 @@ jobs:
           name: image-optimizer-screenshots
           path: packages/samples/image-optimizer-screenshots
 
+      - name: Download the baseline of the last successful run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/image-optimizer-baseline"
+          for id in $(gh run list --workflow image-optimizer-integration.yml --branch main --status success --limit 10 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$id" -n image-optimizer-baseline -D "$RUNNER_TEMP/image-optimizer-baseline"; then
+              echo "Baseline from run $id"
+              break
+            fi
+          done
+
+      - name: Compare with the baseline
+        id: compare
+        run: bun run compare:imageOptimizer "$RUNNER_TEMP/image-optimizer-baseline" image-optimizer-screenshots image-optimizer-diffs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-optimizer-diffs
+          path: packages/samples/image-optimizer-diffs
+          if-no-files-found: ignore
+
       - name: Summary
         run: |
           {
@@ -87,19 +118,36 @@ jobs:
             echo
             echo "Live test pages: ${{ steps.outputs.outputs.url }}/assets/test/index.html"
             echo
-            echo "Screenshots are attached as the \`image-optimizer-screenshots\` artifact."
-            echo "Compare every image with its expected result, then approve the \`visual-review\` job."
+            echo "Screenshots and timings are attached as the \`image-optimizer-screenshots\` artifact, diffs as \`image-optimizer-diffs\`."
+            echo "Approval of the \`visual-review\` job is needed only when the comparison above flags a regression."
             echo "The stack \`$IMAGE_OPTIMIZER_STACK_NAME\` is destroyed after the review."
           } >> "$GITHUB_STEP_SUMMARY"
 
   visual-review:
     needs: deploy
+    if: needs.deploy.outputs.regression == 'true'
     runs-on: ubuntu-24.04
     environment:
       name: image-optimizer-visual-review
       url: ${{ needs.deploy.outputs.url }}/assets/test/index.html
     steps:
       - run: echo "Visual review approved"
+
+  baseline:
+    needs: [deploy, visual-review]
+    if: always() && github.ref == 'refs/heads/main' && needs.deploy.result == 'success' && (needs.visual-review.result == 'success' || needs.visual-review.result == 'skipped')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: image-optimizer-screenshots
+          path: image-optimizer-baseline
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-optimizer-baseline
+          path: image-optimizer-baseline
+          retention-days: 90
 
   destroy:
     needs: [native, deploy, visual-review]
