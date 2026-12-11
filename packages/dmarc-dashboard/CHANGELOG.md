@@ -1,5 +1,17 @@
 # @beesolve/dmarc-dashboard
 
+## 1.2.1
+
+### Patch Changes
+
+- Updated dependencies [1c9a081]
+- Updated dependencies [70b010e]
+  - @beesolve/auth-service@1.3.1
+  - @beesolve/realtime-core@0.2.0
+  - @beesolve/realtime-server@0.2.0
+  - @beesolve/realtime-client@0.2.0
+  - @beesolve/dmarc-consumer@1.2.1
+
 ## 1.2.0
 
 ### Minor Changes

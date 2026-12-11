@@ -1,5 +1,13 @@
 # @beesolve/dmarc-consumer
 
+## 1.2.1
+
+### Patch Changes
+
+- Updated dependencies [70b010e]
+  - @beesolve/realtime-core@0.2.0
+  - @beesolve/realtime-server@0.2.0
+
 ## 1.2.0
 
 ### Minor Changes

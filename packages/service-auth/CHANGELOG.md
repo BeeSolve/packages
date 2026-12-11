@@ -1,5 +1,11 @@
 # @beesolve/auth-service
 
+## 1.3.1
+
+### Patch Changes
+
+- 1c9a081: `signInComplete` reports a sign-in token that no longer exists as `ExpiredTokenError` (403, "Token has expired.") instead of an unmapped `TokenDoesNotExistError`, which returned a 500 "Unexpected error." once an expired code had been removed. It also emits the `UnsuccessfulAuth` event for it.
+
 ## 1.3.0
 
 ### Minor Changes
