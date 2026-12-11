@@ -78,11 +78,11 @@ jobs:
           url=$(jq -r --arg stack "$IMAGE_OPTIMIZER_STACK_NAME" '.[$stack].ImageOptimizerUrl' image-optimizer-outputs.json)
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
+      - name: Screenshots of the test pages (before the checks so that the first loads are cache misses)
+        run: bun run screenshots:imageOptimizer "${{ steps.outputs.outputs.url }}" image-optimizer-screenshots
+
       - name: Automated checks
         run: bun run verify:imageOptimizer "${{ steps.outputs.outputs.url }}"
-
-      - name: Screenshots of the test pages
-        run: bun run screenshots:imageOptimizer "${{ steps.outputs.outputs.url }}" image-optimizer-screenshots
 
       - uses: actions/upload-artifact@v7
         with:
@@ -94,12 +94,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/image-optimizer-baseline"
-          for id in $(gh run list --workflow image-optimizer-integration.yml --branch main --status success --limit 10 --json databaseId --jq '.[].databaseId'); do
+          if ! ids=$(gh run list --workflow image-optimizer-integration.yml --branch main --status success --limit 10 --json databaseId --jq '.[].databaseId'); then
+            echo "::warning::Listing the runs on main failed, the comparison has no baseline"
+            ids=""
+          fi
+          found=false
+          for id in $ids; do
             if gh run download "$id" -n image-optimizer-baseline -D "$RUNNER_TEMP/image-optimizer-baseline"; then
               echo "Baseline from run $id"
+              found=true
               break
             fi
           done
+          if [ "$found" = false ]; then
+            echo "::warning::No image-optimizer-baseline artifact found (first run, expired after 90 days, or the lookup failed), this run passes without review"
+          fi
 
       - name: Compare with the baseline
         id: compare

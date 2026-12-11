@@ -75,6 +75,7 @@ const identical: Array<string> = [];
 const regressedPages: Array<{ page: string; detail: string }> = [];
 const newPages: Array<string> = [];
 const tolerated: Array<{ page: string; percent: number }> = [];
+const removedPages = [...baselinePages].filter((page) => !currentPages.includes(page));
 
 if (baselineFound) {
   await mkdir(diffDirectory, { recursive: true });
@@ -89,8 +90,18 @@ if (baselineFound) {
       identical.push(page);
       continue;
     }
-    const baselineImage = decodePng(baselineBytes);
-    const currentImage = decodePng(currentBytes);
+    let baselineImage: Raster;
+    let currentImage: Raster;
+    try {
+      baselineImage = decodePng(baselineBytes);
+      currentImage = decodePng(currentBytes);
+    } catch (error) {
+      regressedPages.push({
+        page,
+        detail: `bytes differ and the PNG could not be decoded: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      continue;
+    }
     const result = diff(baselineImage, currentImage);
     const limit = animatedPages.has(page) ? animatedMaxPercent : maxPercent;
     const dimensionsDiffer =
@@ -113,6 +124,10 @@ const baselineTimings = await readTimings(baselineDirectory);
 const currentTimings = await readTimings(currentDirectory);
 const timingRows = timingComparison();
 const timingFlags = timingRows.filter((row) => row.flag !== undefined);
+
+for (const page of removedPages) {
+  regressedPages.push({ page, detail: "present in the baseline, missing in the current run" });
+}
 
 const regression = regressedPages.length > 0 || timingFlags.length > 0;
 const summary = renderSummary();
@@ -212,7 +227,7 @@ function timingComparison() {
 function renderSummary(): string {
   const lines = ["## Image optimizer visual regression", ""];
   lines.push(
-    `Baseline: ${baselineFound ? "found" : "missing, nothing to compare"}. Regression: ${regression ? "**yes**" : "no"}.`,
+    `Baseline: ${baselineFound ? "found" : "missing, nothing to compare, so this run passes without review and becomes the baseline when it runs on main"}. Regression: ${regression ? "**yes**" : "no"}.`,
     "",
   );
   if (baselineFound) {

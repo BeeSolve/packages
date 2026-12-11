@@ -68,12 +68,16 @@ process.exit(0);
 
 /**
  * The first load of a page is the CloudFront cache miss, so timings are read here and not from the screenshot view.
+ * Lazy images are made eager so that every image is requested in this view.
  * The resource timing API does not expose response headers, so `x-cache` is unavailable; entries with
  * `transferSize` 0 are flagged because they were not fetched from the network.
  */
 async function pageHeight(url: string): Promise<{ height: number; images: Array<ImageTiming> }> {
   const view = new Bun.WebView({ backend: "chrome", width: viewportWidth, height: 1000 });
   await view.navigate(url);
+  await view.evaluate(
+    `document.querySelectorAll("img[loading=lazy]").forEach((image) => { image.loading = "eager"; })`,
+  );
   await view.evaluate(waitForImages);
   const height = await view.evaluate<number>("document.documentElement.scrollHeight");
   const entries = JSON.parse(await view.evaluate<string>(collectImageTimings)) as Array<{

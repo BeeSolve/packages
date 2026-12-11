@@ -52,7 +52,7 @@ The comparison first checks the PNGs byte for byte. Pages that differ are decode
 
 While both timing thresholds are unset, timings are only recorded and listed in the summary. Set them in the `env` of the workflow after collecting reference data (below).
 
-A run without a baseline (for example the first run on a branch before any run on `main` published one) passes automatically. On `main` that run becomes the baseline. The environment `image-optimizer-visual-review` needs no change.
+A missing baseline is reported as a warning annotation on the download step and in the summary. A run without a baseline (for example the first run on a branch before any run on `main` published one) passes automatically. On `main` that run becomes the baseline without review. The same happens when the lookup fails or the 90 day artifact has expired. A pull request whose visual change was approved is flagged again after the merge, because the baseline on `main` is still the old one. The environment `image-optimizer-visual-review` needs no change.
 
 ### Collecting reference timings (phase 2 prerequisite)
 
