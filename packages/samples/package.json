@@ -22,6 +22,7 @@
     "verify:imageOptimizer": "bun imageOptimizer/verify.ts",
     "fixtures:imageOptimizer": "bun imageOptimizer/fixtures.ts",
     "screenshots:imageOptimizer": "bun imageOptimizer/screenshots.ts",
+    "compare:imageOptimizer": "bun imageOptimizer/compare.ts",
     "build:imageOptimizer": "cd ../image-optimizer && bun build.ts && cd ../.. && bunx bunup --filter @beesolve/image-optimizer",
     "integ:imageOptimizer:deploy": "cdk --app \"bun imageOptimizer/app.ts\" deploy --require-approval never --outputs-file image-optimizer-outputs.json",
     "integ:imageOptimizer:destroy": "cdk --app \"bun imageOptimizer/app.ts\" destroy --force",
