@@ -14,21 +14,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      native: ${{ steps.image-optimizer.outputs.native }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - id: image-optimizer
+        run: |
+          version=$(jq -r .version packages/image-optimizer/package.json)
+          if npm view "@beesolve/image-optimizer@$version" version > /dev/null 2>&1; then
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          fi
+
   native:
+    needs: check
+    if: needs.check.outputs.native == 'true'
     uses: ./.github/workflows/image-optimizer-native.yml
 
   publish:
-    needs: native
+    needs: [check, native]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.native.result != 'failure' }}
     runs-on: ubuntu-24.04
     env:
-      IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
+      IMAGE_OPTIMIZER_NATIVE: ${{ needs.check.outputs.native == 'true' && 'require' || 'skip' }}
+      IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ needs.check.outputs.native == 'true' && format('{0}/native-binary/native.node', github.workspace) || '' }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/download-artifact@v7
+      - if: needs.check.outputs.native == 'true'
+        uses: actions/download-artifact@v7
         with:
           name: image-optimizer-native
           path: native-binary
