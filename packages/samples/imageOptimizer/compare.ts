@@ -5,6 +5,9 @@ import { deflateSync, inflateSync } from "node:zlib";
 
 /**
  * Compares screenshots and timings of the current run with a baseline run.
+ * Timings come from `timings.ts` (`timings.json`, schemaVersion 2: every image fetched once, sequentially).
+ * Only valid samples (2xx and `x-cache: Miss`) count. Invalid samples are listed apart and never set `regression`.
+ * A `timings.json` of another schemaVersion is treated as absent.
  *
  * Usage:
  *   bun imageOptimizer/compare.ts <baselineDir> <currentDir> <diffDir>
@@ -14,8 +17,8 @@ import { deflateSync, inflateSync } from "node:zlib";
  *   IMAGE_OPTIMIZER_PIXEL_TOLERANCE        per-channel difference (0-255) a pixel may have and still match, default 2
  *   IMAGE_OPTIMIZER_PIXEL_MAX_PERCENT      max percentage of differing pixels, default 0.1
  *   IMAGE_OPTIMIZER_ANIMATED_MAX_PERCENT   same for animated pages, default 5
- *   IMAGE_OPTIMIZER_TIMING_MAX_MS          flags images slower than this in the current run, unset by default
- *   IMAGE_OPTIMIZER_TIMING_REGRESSION_PERCENT  flags images slower than the baseline by more than this percent, unset by default
+ *   IMAGE_OPTIMIZER_TIMING_MAX_MS          flags images whose totalMs is higher than this in the current run, unset by default
+ *   IMAGE_OPTIMIZER_TIMING_REGRESSION_PERCENT  flags images whose totalMs is higher than the baseline by more than this percent, unset by default
  *
  * Unset timing thresholds flag nothing, timings are only listed. Set thresholds flag, which sets `regression=true`.
  * The exit code is 0 even when a regression is flagged, because the workflow decides what to do with the output.
@@ -24,12 +27,22 @@ const animatedPages = new Set(["animated.png"]);
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 interface ImageTiming {
+  order: number;
   url: string;
-  durationMs: number;
-  transferSize?: number;
+  pages: Array<string>;
+  accept: string;
+  status?: number;
+  bytes?: number;
+  headersMs?: number;
+  totalMs?: number;
+  xCache?: string;
+  outcome?: string;
+  valid: boolean;
+  invalidReason?: string;
 }
 
-type Timings = Record<string, Array<ImageTiming>>;
+/** The cache key depends on `Accept`, so the same URL with another `Accept` is another sample. */
+const sampleKey = (image: ImageTiming) => `${image.accept} ${image.url}`;
 
 interface Raster {
   width: number;
@@ -123,6 +136,7 @@ if (baselineFound) {
 const baselineTimings = await readTimings(baselineDirectory);
 const currentTimings = await readTimings(currentDirectory);
 const timingRows = timingComparison();
+const invalidTimings = (currentTimings ?? []).filter((image) => !isValid(image));
 const timingFlags = timingRows.filter((row) => row.flag !== undefined);
 
 for (const page of removedPages) {
@@ -168,58 +182,63 @@ function hash(bytes: Uint8Array): string {
   return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
-async function readTimings(directory: string): Promise<Timings | undefined> {
+async function readTimings(directory: string): Promise<Array<ImageTiming> | undefined> {
   const file = Bun.file(join(directory, "timings.json"));
   if (!(await file.exists())) {
     return undefined;
   }
-  const parsed = (await file.json()) as { pages: Record<string, { images: Array<ImageTiming> }> };
-  return Object.fromEntries(
-    Object.entries(parsed.pages).map(([page, entry]) => [page, entry.images]),
-  );
+  try {
+    const parsed = (await file.json()) as { schemaVersion?: unknown; images?: unknown };
+    if (parsed.schemaVersion !== 2 || !Array.isArray(parsed.images)) {
+      return undefined;
+    }
+    return parsed.images as Array<ImageTiming>;
+  } catch {
+    return undefined;
+  }
+}
+
+function isValid(image: ImageTiming): boolean {
+  return image.valid === true && typeof image.totalMs === "number";
 }
 
 function timingComparison() {
   const rows: Array<{
-    page: string;
-    url: string;
+    image: ImageTiming;
     baseline?: number;
     current: number;
     deltaMs?: number;
     deltaPercent?: number;
     flag?: string;
   }> = [];
-  for (const [page, images] of Object.entries(currentTimings ?? {})) {
-    const baselineByUrl = new Map<string, Array<number>>();
-    for (const image of baselineTimings?.[page] ?? []) {
-      baselineByUrl.set(image.url, [...(baselineByUrl.get(image.url) ?? []), image.durationMs]);
+  const baselineByKey = new Map(
+    (baselineTimings ?? []).filter(isValid).map((image) => [sampleKey(image), image.totalMs!]),
+  );
+  for (const image of (currentTimings ?? []).filter(isValid)) {
+    const current = image.totalMs!;
+    const baseline = baselineByKey.get(sampleKey(image));
+    const deltaMs = baseline === undefined ? undefined : current - baseline;
+    const deltaPercent =
+      baseline === undefined || baseline === 0 ? undefined : (deltaMs! / baseline) * 100;
+    const flags: Array<string> = [];
+    if (timingMaxMs !== undefined && current > timingMaxMs) {
+      flags.push(`over ${timingMaxMs} ms`);
     }
-    for (const image of images) {
-      const baseline = baselineByUrl.get(image.url)?.shift();
-      const deltaMs = baseline === undefined ? undefined : image.durationMs - baseline;
-      const deltaPercent =
-        baseline === undefined || baseline === 0 ? undefined : (deltaMs! / baseline) * 100;
-      const flags: Array<string> = [];
-      if (timingMaxMs !== undefined && image.durationMs > timingMaxMs) {
-        flags.push(`over ${timingMaxMs} ms`);
-      }
-      if (
-        timingRegressionPercent !== undefined &&
-        deltaPercent !== undefined &&
-        deltaPercent > timingRegressionPercent
-      ) {
-        flags.push(`over +${timingRegressionPercent}% vs baseline`);
-      }
-      rows.push({
-        page,
-        url: image.url,
-        baseline,
-        current: image.durationMs,
-        deltaMs,
-        deltaPercent,
-        flag: flags.length > 0 ? flags.join(", ") : undefined,
-      });
+    if (
+      timingRegressionPercent !== undefined &&
+      deltaPercent !== undefined &&
+      deltaPercent > timingRegressionPercent
+    ) {
+      flags.push(`over +${timingRegressionPercent}% vs baseline`);
     }
+    rows.push({
+      image,
+      baseline,
+      current,
+      deltaMs,
+      deltaPercent,
+      flag: flags.length > 0 ? flags.join(", ") : undefined,
+    });
   }
   return rows;
 }
@@ -254,62 +273,123 @@ function renderSummary(): string {
       "",
     );
   }
-  if (timingRows.length === 0) {
-    lines.push("No timings recorded in the current run.", "");
+  if (currentTimings === undefined) {
+    lines.push("No timings recorded in the current run (missing or not schemaVersion 2).", "");
     return lines.join("\n");
+  }
+  if (baselineTimings === undefined) {
+    lines.push(
+      "The baseline has no timings (missing or not schemaVersion 2), so there are no deltas.",
+      "",
+    );
   }
   if (timingFlags.length > 0) {
     lines.push("### Timing regressions", "", ...timingTable(timingFlags, true), "");
   }
-  const slowest = [...timingRows].sort((a, b) => b.current - a.current).slice(0, 10);
-  lines.push("### Slowest images", "", ...timingTable(slowest, false), "");
-  lines.push(
-    "<details><summary>All image timings (first load, CloudFront cache miss)</summary>",
-    "",
-    ...timingTable(timingRows, false),
-    "",
-    "</details>",
-    "",
-  );
+  if (timingRows.length > 0) {
+    const slowest = [...timingRows].sort((a, b) => b.current - a.current).slice(0, 10);
+    lines.push("### Slowest images (totalMs)", "", ...timingTable(slowest, false), "");
+    lines.push(
+      "<details><summary>All image timings (sequential fetch, CloudFront cache miss, in fetch order)</summary>",
+      "",
+      ...timingTable(timingRows, false),
+      "",
+      "</details>",
+      "",
+    );
+  }
+  if (invalidTimings.length > 0) {
+    lines.push(
+      "### Invalid timing samples (excluded from thresholds and deltas)",
+      "",
+      "| Order | Image | Reason |",
+      "| ---: | --- | --- |",
+      ...invalidTimings.map(
+        (image) => `| ${image.order} | \`${image.url}\` | ${image.invalidReason ?? "unknown"} |`,
+      ),
+      "",
+    );
+  }
   return lines.join("\n");
 
   function timingTable(rows: typeof timingRows, withFlag: boolean): Array<string> {
     const format = (value: number | undefined, digits = 0) =>
       value === undefined ? "-" : value.toFixed(digits);
     return [
-      `| Page | Image | Baseline ms | Current ms | Delta ms | Delta %${withFlag ? " | Flag" : ""} |`,
-      `| --- | --- | ---: | ---: | ---: | ---: |${withFlag ? " --- |" : ""}`,
+      `| Order | Pages | Image | Outcome | Headers ms | Baseline ms | Current ms | Delta ms | Delta %${withFlag ? " | Flag" : ""} |`,
+      `| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |${withFlag ? " --- |" : ""}`,
       ...rows.map(
         (row) =>
-          `| ${row.page} | \`${row.url}\` | ${format(row.baseline)} | ${format(row.current)} | ${format(row.deltaMs)} | ${format(row.deltaPercent, 1)}${withFlag ? ` | ${row.flag}` : ""} |`,
+          `| ${row.image.order} | ${row.image.pages.join(", ")} | \`${row.image.url}\` | ${row.image.outcome ?? "-"} | ${format(row.image.headersMs)} | ${format(row.baseline)} | ${format(row.current)} | ${format(row.deltaMs)} | ${format(row.deltaPercent, 1)}${withFlag ? ` | ${row.flag}` : ""} |`,
       ),
     ];
   }
 }
 
 async function aggregate(directories: Array<string>): Promise<string> {
-  const samples = new Map<string, Array<number>>();
-  const all: Array<number> = [];
+  const total = new Map<string, Array<number>>();
+  const headers = new Map<string, Array<number>>();
+  const outcomes = new Map<string, number>();
+  const firstRequests: Array<string> = [];
+  const allTotal: Array<number> = [];
+  const allHeaders: Array<number> = [];
+  let invalid = 0;
   for (const directory of directories) {
-    for (const images of Object.values((await readTimings(directory)) ?? {})) {
-      for (const image of images) {
-        samples.set(image.url, [...(samples.get(image.url) ?? []), image.durationMs]);
-        all.push(image.durationMs);
+    const images = (await readTimings(directory)) ?? [];
+    for (const image of images) {
+      if (!isValid(image)) {
+        invalid++;
+        continue;
+      }
+      const key = `\`${image.url}\`${image.accept === "any" ? " (Accept */*)" : ""}`;
+      total.set(key, [...(total.get(key) ?? []), image.totalMs!]);
+      allTotal.push(image.totalMs!);
+      if (image.headersMs !== undefined) {
+        headers.set(key, [...(headers.get(key) ?? []), image.headersMs]);
+        allHeaders.push(image.headersMs);
+      }
+      const outcome = image.outcome ?? "none";
+      outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+      if (image.order < 5) {
+        firstRequests.push(
+          `| ${directory} | ${image.order} | \`${image.url}\` | ${image.totalMs!.toFixed(0)} | ${image.headersMs?.toFixed(0) ?? "-"} |`,
+        );
       }
     }
   }
-  const row = (label: string, values: Array<number>) => {
-    const sorted = [...values].sort((a, b) => a - b);
+  const row = (label: string, values: Array<number> | undefined) => {
+    const sorted = [...(values ?? [])].sort((a, b) => a - b);
+    if (sorted.length === 0) {
+      return `| ${label} | 0 | - | - | - | - |`;
+    }
     const cells = [sorted[0], percentile(sorted, 50), percentile(sorted, 95), sorted.at(-1)];
     return `| ${label} | ${sorted.length} | ${cells.map((cell) => cell!.toFixed(0)).join(" | ")} |`;
   };
-  return [
-    `Aggregated durationMs over ${directories.length} run(s)`,
+  const table = (title: string, byImage: Map<string, Array<number>>, all: Array<number>) => [
+    title,
     "",
     "| Image | Count | Min | p50 | p95 | Max |",
     "| --- | ---: | ---: | ---: | ---: | ---: |",
-    ...[...samples].map(([url, values]) => row(`\`${url}\``, values)),
-    ...(all.length > 0 ? [row("**All images**", all)] : []),
+    ...[...byImage].map(([key, values]) => row(key, values)),
+    row("**All images**", all),
+    "",
+  ];
+  return [
+    `Aggregated valid samples over ${directories.length} run(s), ${invalid} invalid sample(s) excluded`,
+    "",
+    ...table("totalMs", total, allTotal),
+    ...table("headersMs", headers, allHeaders),
+    "Outcome distribution (X-Image-Optimizer)",
+    "",
+    "| Outcome | Count |",
+    "| --- | ---: |",
+    ...[...outcomes].map(([outcome, count]) => `| ${outcome} | ${count} |`),
+    "",
+    "First requests of each run (fetch order 0 to 4, these pay the cold start)",
+    "",
+    "| Run | Order | Image | totalMs | headersMs |",
+    "| --- | ---: | --- | ---: | ---: |",
+    ...firstRequests,
   ].join("\n");
 
   function percentile(sorted: Array<number>, percent: number): number {

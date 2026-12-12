@@ -78,7 +78,10 @@ jobs:
           url=$(jq -r --arg stack "$IMAGE_OPTIMIZER_STACK_NAME" '.[$stack].ImageOptimizerUrl' image-optimizer-outputs.json)
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
-      - name: Screenshots of the test pages (before the checks so that the first loads are cache misses)
+      - name: Sequential image timings (cache misses, before screenshots and verify)
+        run: bun run timings:imageOptimizer "${{ steps.outputs.outputs.url }}" image-optimizer-screenshots
+
+      - name: Screenshots of the test pages (the images are already fetched by the timings step)
         run: bun run screenshots:imageOptimizer "${{ steps.outputs.outputs.url }}" image-optimizer-screenshots
 
       - name: Automated checks
