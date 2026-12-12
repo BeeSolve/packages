@@ -3,11 +3,16 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 
+import type { ImageTiming } from "./timings.ts";
+
 /**
  * Compares screenshots and timings of the current run with a baseline run.
  * Timings come from `timings.ts` (`timings.json`, schemaVersion 2: every image fetched once, sequentially).
  * Only valid samples (2xx and `x-cache: Miss`) count. Invalid samples are listed apart and never set `regression`.
  * A `timings.json` of another schemaVersion is treated as absent.
+ * The throwaway `warmup` request is listed apart and never counts.
+ * When fewer than `IMAGE_OPTIMIZER_TIMING_MIN_VALID_PERCENT` of the samples are valid, the summary says so and the
+ * step output `timings` is `degraded` (`ok` or `missing` otherwise). This does not set `regression`.
  *
  * Usage:
  *   bun imageOptimizer/compare.ts <baselineDir> <currentDir> <diffDir>
@@ -19,27 +24,13 @@ import { deflateSync, inflateSync } from "node:zlib";
  *   IMAGE_OPTIMIZER_ANIMATED_MAX_PERCENT   same for animated pages, default 5
  *   IMAGE_OPTIMIZER_TIMING_MAX_MS          flags images whose totalMs is higher than this in the current run, unset by default
  *   IMAGE_OPTIMIZER_TIMING_REGRESSION_PERCENT  flags images whose totalMs is higher than the baseline by more than this percent, unset by default
+ *   IMAGE_OPTIMIZER_TIMING_MIN_VALID_PERCENT  share of valid samples below which the timings are reported as degraded, default 50
  *
  * Unset timing thresholds flag nothing, timings are only listed. Set thresholds flag, which sets `regression=true`.
  * The exit code is 0 even when a regression is flagged, because the workflow decides what to do with the output.
  */
 const animatedPages = new Set(["animated.png"]);
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-interface ImageTiming {
-  order: number;
-  url: string;
-  pages: Array<string>;
-  accept: string;
-  status?: number;
-  bytes?: number;
-  headersMs?: number;
-  totalMs?: number;
-  xCache?: string;
-  outcome?: string;
-  valid: boolean;
-  invalidReason?: string;
-}
 
 /** The cache key depends on `Accept`, so the same URL with another `Accept` is another sample. */
 const sampleKey = (image: ImageTiming) => `${image.accept} ${image.url}`;
@@ -75,6 +66,8 @@ const maxPercent = numberFromEnv("IMAGE_OPTIMIZER_PIXEL_MAX_PERCENT") ?? 0.1;
 const animatedMaxPercent = numberFromEnv("IMAGE_OPTIMIZER_ANIMATED_MAX_PERCENT") ?? 5;
 const timingMaxMs = numberFromEnv("IMAGE_OPTIMIZER_TIMING_MAX_MS");
 const timingRegressionPercent = numberFromEnv("IMAGE_OPTIMIZER_TIMING_REGRESSION_PERCENT");
+
+const timingMinValidPercent = numberFromEnv("IMAGE_OPTIMIZER_TIMING_MIN_VALID_PERCENT") ?? 50;
 
 const currentPages = pngFiles(currentDirectory);
 if (currentPages.length === 0) {
@@ -135,8 +128,21 @@ if (baselineFound) {
 
 const baselineTimings = await readTimings(baselineDirectory);
 const currentTimings = await readTimings(currentDirectory);
+const currentWarmup = await readWarmup(currentDirectory);
 const timingRows = timingComparison();
 const invalidTimings = (currentTimings ?? []).filter((image) => !isValid(image));
+const timingsStatus =
+  currentTimings === undefined
+    ? "missing"
+    : currentTimings.length === 0 ||
+        (timingRows.length / currentTimings.length) * 100 < timingMinValidPercent
+      ? "degraded"
+      : "ok";
+if (timingsStatus === "degraded") {
+  console.log(
+    `::warning::Only ${timingRows.length} of ${currentTimings!.length} timing samples are valid cache misses, so the timing gate says little about this run`,
+  );
+}
 const timingFlags = timingRows.filter((row) => row.flag !== undefined);
 
 for (const page of removedPages) {
@@ -149,7 +155,7 @@ console.log(summary);
 if (process.env.GITHUB_OUTPUT !== undefined) {
   appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `regression=${regression}\nbaseline=${baselineFound ? "found" : "missing"}\n`,
+    `regression=${regression}\nbaseline=${baselineFound ? "found" : "missing"}\ntimings=${timingsStatus}\n`,
   );
 }
 if (process.env.GITHUB_STEP_SUMMARY !== undefined) {
@@ -193,6 +199,18 @@ async function readTimings(directory: string): Promise<Array<ImageTiming> | unde
       return undefined;
     }
     return parsed.images as Array<ImageTiming>;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readWarmup(directory: string): Promise<ImageTiming | undefined> {
+  try {
+    const parsed = (await Bun.file(join(directory, "timings.json")).json()) as {
+      schemaVersion?: unknown;
+      warmup?: ImageTiming;
+    };
+    return parsed.schemaVersion === 2 ? parsed.warmup : undefined;
   } catch {
     return undefined;
   }
@@ -283,6 +301,18 @@ function renderSummary(): string {
       "",
     );
   }
+  if (timingsStatus === "degraded") {
+    lines.push(
+      `> **Timings degraded:** only ${timingRows.length} of ${currentTimings.length} samples are valid cache misses (minimum ${timingMinValidPercent}%). The timing gate did not check most images in this run, see the invalid samples below.`,
+      "",
+    );
+  }
+  if (currentWarmup !== undefined) {
+    lines.push(
+      `Warm-up request (throwaway URL \`${currentWarmup.url}\`, not part of the samples): ${currentWarmup.totalMs === undefined ? (currentWarmup.invalidReason ?? "failed") : `totalMs ${currentWarmup.totalMs.toFixed(0)}, headersMs ${currentWarmup.headersMs?.toFixed(0) ?? "-"}${currentWarmup.valid ? "" : ` (${currentWarmup.invalidReason})`}`}.`,
+      "",
+    );
+  }
   if (timingFlags.length > 0) {
     lines.push("### Timing regressions", "", ...timingTable(timingFlags, true), "");
   }
@@ -331,11 +361,18 @@ async function aggregate(directories: Array<string>): Promise<string> {
   const headers = new Map<string, Array<number>>();
   const outcomes = new Map<string, number>();
   const firstRequests: Array<string> = [];
+  const warmups: Array<string> = [];
   const allTotal: Array<number> = [];
   const allHeaders: Array<number> = [];
   let invalid = 0;
   for (const directory of directories) {
     const images = (await readTimings(directory)) ?? [];
+    const warmup = await readWarmup(directory);
+    if (warmup?.totalMs !== undefined) {
+      warmups.push(
+        `| ${directory} | \`${warmup.url}\` | ${warmup.totalMs.toFixed(0)} | ${warmup.headersMs?.toFixed(0) ?? "-"} | ${warmup.valid ? "yes" : (warmup.invalidReason ?? "no")} |`,
+      );
+    }
     for (const image of images) {
       if (!isValid(image)) {
         invalid++;
@@ -385,7 +422,13 @@ async function aggregate(directories: Array<string>): Promise<string> {
     "| --- | ---: |",
     ...[...outcomes].map(([outcome, count]) => `| ${outcome} | ${count} |`),
     "",
-    "First requests of each run (fetch order 0 to 4, these pay the cold start)",
+    "Warm-up requests (throwaway URL fetched first, these pay DNS, TLS and the Lambda cold start, not counted above)",
+    "",
+    "| Run | Image | totalMs | headersMs | Valid miss |",
+    "| --- | --- | ---: | ---: | --- |",
+    ...warmups,
+    "",
+    "First requests of each run (fetch order 0 to 4, after the warm-up)",
     "",
     "| Run | Order | Image | totalMs | headersMs |",
     "| --- | ---: | --- | ---: | ---: |",
