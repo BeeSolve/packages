@@ -458,6 +458,23 @@ export class AuthGateway extends Construct {
   };
 
   /**
+   * Grants a Lambda function read-only access to the sessions table for
+   * `SessionAuthorizer.verify` (no rotation, no writes). Use it for Lambdas that only
+   * need to know who the caller is, such as a custom realtime authorizer.
+   */
+  readonly grantSessionVerifyAccess = (handler: Function) => {
+    this.sessionsTable.grantReadData(handler);
+    handler.addEnvironment("BEESOLVE_AUTH_SESSIONS_TABLE_NAME", this.sessionsTable.tableName);
+    handler.addEnvironment(
+      "BEESOLVE_AUTH_SESSIONS_USER_ID_INDEX_NAME",
+      this.sessionsByUserIdIndexName,
+    );
+    handler.addEnvironment("BEESOLVE_AUTH_SESSION_MAX_AGE", this.sessionMaxAge);
+    handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_DRIFT", this.sessionRefreshDrift);
+    handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
+  };
+
+  /**
    * Creates the read-only realtime authorizer Lambda for IoT Core. Pass the result
    * as `authorizer` to the `Realtime` construct of `@beesolve/realtime-server/cdk`.
    */
@@ -652,6 +669,23 @@ export class AuthService extends Construct {
    */
   readonly grantSessionAuthorizerAccess = (handler: Function) => {
     this.sessionsTable.grantReadWriteData(handler);
+    handler.addEnvironment("BEESOLVE_AUTH_SESSIONS_TABLE_NAME", this.sessionsTable.tableName);
+    handler.addEnvironment(
+      "BEESOLVE_AUTH_SESSIONS_USER_ID_INDEX_NAME",
+      this.sessionsByUserIdIndexName,
+    );
+    handler.addEnvironment("BEESOLVE_AUTH_SESSION_MAX_AGE", this.sessionMaxAge);
+    handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_DRIFT", this.sessionRefreshDrift);
+    handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
+  };
+
+  /**
+   * Grants a Lambda function read-only access to the sessions table for
+   * `SessionAuthorizer.verify` (no rotation, no writes). Use it for Lambdas that only
+   * need to know who the caller is, such as a custom realtime authorizer.
+   */
+  readonly grantSessionVerifyAccess = (handler: Function) => {
+    this.sessionsTable.grantReadData(handler);
     handler.addEnvironment("BEESOLVE_AUTH_SESSIONS_TABLE_NAME", this.sessionsTable.tableName);
     handler.addEnvironment(
       "BEESOLVE_AUTH_SESSIONS_USER_ID_INDEX_NAME",

@@ -21,6 +21,10 @@ realtime.addToDistribution(distribution);
 
 The helper creates a Lambda from the prebuilt `realtimeAuthorizer.zip` (256 MB, 5s timeout), grants read-only access to the sessions table and returns `{ handler, cookies: ["__Host-SID"] }`.
 
+## Custom authorizer with read-only session access
+
+When the authorizer must add its own data, for example the groups a user may receive, write it with `createRealtimeAuthorizerHandler` and verify the session with `SessionAuthorizer.verify`. Give the Lambda `auth.grantSessionVerifyAccess(handler)` (also on `AuthGateway`). It grants read-only access to the sessions table and sets the session environment variables. `grantSessionAuthorizerAccess` and `grantSessionAccess` also grant writes, which the verify-only path does not need.
+
 ## Behavior
 
 - The authorizer calls `SessionAuthorizer.verify`. It never rotates the session and never writes.
