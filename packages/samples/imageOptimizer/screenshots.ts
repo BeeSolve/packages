@@ -40,9 +40,13 @@ for (const page of Object.keys(testPages())) {
 }
 process.exit(0);
 
+/** Lazy images are made eager so that every image is requested in this view. */
 async function pageHeight(url: string): Promise<number> {
   const view = new Bun.WebView({ backend: "chrome", width: viewportWidth, height: 1000 });
   await view.navigate(url);
+  await view.evaluate(
+    `document.querySelectorAll("img[loading=lazy]").forEach((image) => { image.loading = "eager"; })`,
+  );
   await view.evaluate(waitForImages);
   const height = await view.evaluate<number>("document.documentElement.scrollHeight");
   view.close();
