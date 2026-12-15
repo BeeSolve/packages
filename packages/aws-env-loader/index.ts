@@ -55,7 +55,7 @@ export interface ResolverConfig {
 
 /** Declarative transform recorded in a JSON-emitted config, interpreted by the resolver. */
 export interface TransformTag {
-  readonly kind: "lambdaArn";
+  readonly kind: "lambdaArn" | "iotDataEndpoint";
 }
 
 /** Context passed to a function transform when turning a physical id into a final value. */

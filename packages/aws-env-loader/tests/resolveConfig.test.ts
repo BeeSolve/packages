@@ -5,10 +5,11 @@ import type {
   ListStackResourcesCommandOutput,
   StackResourceSummary,
 } from "@aws-sdk/client-cloudformation";
+import type { DescribeEndpointCommand, DescribeEndpointCommandOutput } from "@aws-sdk/client-iot";
 import type { GetCallerIdentityCommand, GetCallerIdentityCommandOutput } from "@aws-sdk/client-sts";
 
 import type { ResolverConfig } from "../index.ts";
-import type { CloudFormationLike, StsLike } from "../src/resolveConfig.ts";
+import type { CloudFormationLike, IotLike, StsLike } from "../src/resolveConfig.ts";
 import { resolveStackResources } from "../src/resolveConfig.ts";
 
 interface FakeCfn {
@@ -244,6 +245,80 @@ describe("resolveStackResources tag transform", () => {
       WORKER_HANDLER_ARN: "arn:aws:lambda:eu-central-1:111122223333:function:stg-WorkerHandler-def",
     });
     expect(sts.calls).toHaveLength(1);
+  });
+});
+
+describe("resolveStackResources iotDataEndpoint transform", () => {
+  function makeIot(endpointAddress: string | undefined) {
+    const calls: Array<DescribeEndpointCommand> = [];
+    const client: IotLike = {
+      send(command) {
+        calls.push(command);
+        const output: DescribeEndpointCommandOutput = { endpointAddress, $metadata: {} };
+        return Promise.resolve(output);
+      },
+    };
+    return { client, calls };
+  }
+
+  const endpointResource = stackResource({
+    LogicalResourceId: "RealtimeEndpointAA21E1AA",
+    ResourceType: "Custom::AWS",
+    PhysicalResourceId: "beesolve-realtime-endpoint",
+  });
+
+  it("asks IoT for the Data-ATS endpoint once and does not call STS", async () => {
+    const cfn = makeCfn([endpointResource]);
+    const sts = makeSts("111122223333");
+    const iot = makeIot("abc-ats.iot.eu-central-1.amazonaws.com");
+
+    const resolved = await resolveStackResources({
+      config: baseConfig,
+      resources: [
+        {
+          envVar: "BEESOLVE_REALTIME_ENDPOINT",
+          logicalIdPrefix: "RealtimeEndpoint",
+          transform: { kind: "iotDataEndpoint" },
+        },
+        {
+          envVar: "OTHER_ENDPOINT",
+          logicalIdPrefix: "RealtimeEndpoint",
+          transform: { kind: "iotDataEndpoint" },
+        },
+      ],
+      cfnClient: cfn.client,
+      stsClient: sts.client,
+      iotClient: iot.client,
+    });
+
+    expect(resolved).toEqual({
+      BEESOLVE_REALTIME_ENDPOINT: "abc-ats.iot.eu-central-1.amazonaws.com",
+      OTHER_ENDPOINT: "abc-ats.iot.eu-central-1.amazonaws.com",
+    });
+    expect(iot.calls).toHaveLength(1);
+    expect(iot.calls[0]?.input).toEqual({ endpointType: "iot:Data-ATS" });
+    expect(sts.calls).toHaveLength(0);
+  });
+
+  it("fails when IoT returns no endpoint", async () => {
+    const cfn = makeCfn([endpointResource]);
+
+    const error = await captureError(() =>
+      resolveStackResources({
+        config: baseConfig,
+        resources: [
+          {
+            envVar: "BEESOLVE_REALTIME_ENDPOINT",
+            logicalIdPrefix: "RealtimeEndpoint",
+            transform: { kind: "iotDataEndpoint" },
+          },
+        ],
+        cfnClient: cfn.client,
+        iotClient: makeIot(undefined).client,
+      }),
+    );
+
+    expect(error.message).toMatch(/no endpointAddress/);
   });
 });
 
