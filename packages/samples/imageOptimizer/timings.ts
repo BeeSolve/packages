@@ -1,6 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { canonicalizeQuery } from "../../image-optimizer/src/query.ts";
+
 /**
  * Fetches every image of the test pages one after another and records how long each takes.
  *
@@ -8,7 +10,7 @@ import { join } from "node:path";
  *
  * Run it before anything else requests the images, so that the first request of every URL is a CloudFront cache miss.
  * Fetching sequentially means no request shares bandwidth with another one.
- * Every URL is fetched once, with the `Accept` header the browser would send, so the cache key is the same.
+ * Every canonical URL is fetched once, with the `Accept` header the browser would send, so the cache key is the same.
  *
  * Before the measured fetches, one throwaway URL (the first `<img>` path with a random width) is fetched and reported
  * separately as `warmup`. It pays DNS, TLS and the Lambda initialization, so order 0 is comparable to the others.
@@ -19,6 +21,8 @@ export interface CollectedImage {
   url: string;
   pages: Array<string>;
   accept: AcceptKind;
+  /** Other raw spellings of `url` with the same canonical URL, so the same CloudFront cache key. */
+  aliases?: Array<string>;
 }
 
 export type AcceptKind = "image" | "any";
@@ -28,6 +32,7 @@ export interface ImageTiming {
   url: string;
   pages: Array<string>;
   accept: AcceptKind;
+  aliases?: Array<string>;
   status?: number;
   bytes?: number;
   headersMs?: number;
@@ -45,7 +50,9 @@ export const anyAccept = "*/*";
 
 /**
  * Collects the images of the pages: `src` of `<img>` (loaded by the browser) and `data-placeholder` of `<img>`
- * (loaded by the page script through `fetch`). Deduplicated by URL and `Accept`, in first-seen order.
+ * (loaded by the page script through `fetch`). Deduplicated by canonical URL and `Accept`, in first-seen order.
+ * Spellings that canonicalize to the same URL share a cache key, so only the first one is fetched. The others are
+ * kept in `aliases` and their pages are added to `pages`.
  */
 export function collectImages(pages: Record<string, string>): Array<CollectedImage> {
   const found = new Map<string, CollectedImage>();
@@ -60,8 +67,11 @@ export function collectImages(pages: Record<string, string>): Array<CollectedIma
           continue;
         }
         const url = unescapeHtml(value);
-        const key = `${accept} ${url}`;
+        const key = `${accept} ${canonicalUrl(url)}`;
         const entry = found.get(key) ?? { url, pages: [], accept };
+        if (entry.url !== url && !(entry.aliases ?? []).includes(url)) {
+          entry.aliases = [...(entry.aliases ?? []), url];
+        }
         if (!entry.pages.includes(page)) {
           entry.pages.push(page);
         }
@@ -70,6 +80,24 @@ export function collectImages(pages: Record<string, string>): Array<CollectedIma
     }
   }
   return [...found.values()];
+}
+
+/**
+ * The path plus the canonical query, which is what the edge function turns into the cache key.
+ * A URL whose query is rejected by `canonicalizeQuery` stays as it is.
+ */
+export function canonicalUrl(url: string): string {
+  const separator = url.indexOf("?");
+  if (separator === -1) {
+    return url;
+  }
+  const result = canonicalizeQuery(url.slice(separator + 1));
+  if ("error" in result) {
+    return url;
+  }
+  return result.query === ""
+    ? url.slice(0, separator)
+    : `${url.slice(0, separator)}?${result.query}`;
 }
 
 export function unescapeHtml(value: string): string {
@@ -112,7 +140,13 @@ export async function timeImage(
   image: CollectedImage,
   order: number,
 ): Promise<ImageTiming> {
-  const base = { order, url: image.url, pages: image.pages, accept: image.accept };
+  const base = {
+    order,
+    url: image.url,
+    pages: image.pages,
+    accept: image.accept,
+    ...(image.aliases === undefined ? {} : { aliases: image.aliases }),
+  };
   const start = performance.now();
   try {
     const response = await fetch(`${baseUrl}${image.url}`, {

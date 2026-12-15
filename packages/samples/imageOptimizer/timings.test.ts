@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { collectImages, timeImage, unescapeHtml, warmupImage } from "./timings.ts";
+import { canonicalUrl, collectImages, timeImage, unescapeHtml, warmupImage } from "./timings.ts";
 
 describe("collectImages", () => {
   test("collects src and data-placeholder, dedupes by Accept and URL and unescapes &amp;", () => {
@@ -16,6 +16,57 @@ describe("collectImages", () => {
     ]);
   });
 
+  test("fetches the first spelling of URLs with the same canonical query and records the aliases", () => {
+    const base = "/assets/photos/01.jpeg?crop=focalpoint&fit=crop";
+    const images = collectImages({
+      "focal.html":
+        `<img src="${base}&amp;fp-x=0&amp;h=400&amp;w=400">` +
+        `<img src="${base}&amp;fp-x=0&amp;fp-y=0.5&amp;h=400&amp;w=400">`,
+      "other.html": `<img src="/assets/photos/01.jpeg?w=400&amp;h=400&amp;fit=crop&amp;crop=focalpoint&amp;fp-x=0.0&amp;fp-y=0.5">`,
+      "b.html": '<img src="/p.jpg?fit=clip&amp;q=75&amp;w=10"><img src="/p.jpg?w=10">',
+    });
+    expect(images).toEqual([
+      {
+        url: `${base}&fp-x=0&h=400&w=400`,
+        pages: ["focal.html", "other.html"],
+        accept: "image",
+        aliases: [
+          `${base}&fp-x=0&fp-y=0.5&h=400&w=400`,
+          "/assets/photos/01.jpeg?w=400&h=400&fit=crop&crop=focalpoint&fp-x=0.0&fp-y=0.5",
+        ],
+      },
+      {
+        url: "/p.jpg?fit=clip&q=75&w=10",
+        pages: ["b.html"],
+        accept: "image",
+        aliases: ["/p.jpg?w=10"],
+      },
+    ]);
+  });
+
+  test("merges the pages of aliases and does not merge different Accept", () => {
+    const images = collectImages({
+      "a.html": '<img src="/p.jpg?w=10&amp;h=5" data-placeholder="/p.jpg?h=5&amp;w=10">',
+      "b.html": '<img src="/p.jpg?h=5&amp;w=10&amp;q=75">',
+    });
+    expect(images).toEqual([
+      {
+        url: "/p.jpg?w=10&h=5",
+        pages: ["a.html", "b.html"],
+        accept: "image",
+        aliases: ["/p.jpg?h=5&w=10&q=75"],
+      },
+      { url: "/p.jpg?h=5&w=10", pages: ["a.html"], accept: "any" },
+    ]);
+  });
+
+  test("keeps a URL whose query is rejected as its own key", () => {
+    const images = collectImages({
+      "a.html": '<img src="/p.jpg?blur=5"><img src="/p.jpg?blur=6"><img src="/p.jpg?blur=5">',
+    });
+    expect(images.map((image) => image.url)).toEqual(["/p.jpg?blur=5", "/p.jpg?blur=6"]);
+  });
+
   test("ignores other attributes that end in src and tags that are not img", () => {
     const images = collectImages({
       "a.html":
@@ -29,6 +80,14 @@ describe("collectImages", () => {
       "a.html": '<img src="/2.jpg"><img src="/1.jpg">',
     });
     expect(images.map((image) => image.url)).toEqual(["/2.jpg", "/1.jpg"]);
+  });
+});
+
+describe("canonicalUrl", () => {
+  test("drops defaults, sorts keys and removes an empty query", () => {
+    expect(canonicalUrl("/p.jpg?w=10&q=75&dpr=1")).toBe("/p.jpg?w=10");
+    expect(canonicalUrl("/p.jpg?q=75")).toBe("/p.jpg");
+    expect(canonicalUrl("/p.jpg")).toBe("/p.jpg");
   });
 });
 
