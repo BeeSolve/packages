@@ -50,9 +50,10 @@ export interface RealtimePublisher {
   /**
    * Validates the payload against the channel schema, then publishes the validated output with
    * QoS 1 to every target group. A body above `maxChunkBytes` is split into chunks that the
-   * client reassembles; each chunk is one billed message. Throws when the body exceeds
-   * `maxPayloadBytes`. Throws an `AggregateError` listing the failed topics when any send fails;
-   * the other topics are still sent.
+   * client reassembles. Each chunk is metered in 5 KB increments, so a full 100 KiB chunk is
+   * billed as about 20 messages. Throws when the body exceeds `maxPayloadBytes`. Throws an
+   * `AggregateError` listing the failed topics when any send fails; the other topics are still
+   * sent.
    */
   publish<TSchema extends StandardSchemaV1>(props: {
     readonly channel: Channel<string, TSchema>;

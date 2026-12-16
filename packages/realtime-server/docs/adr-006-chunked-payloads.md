@@ -28,7 +28,7 @@ The client validates `seq`, `total` and `len`, caps chunk count (4096), body siz
 
 ## Consequences
 
-- A large payload costs one billed message per chunk and one publish call per chunk.
+- A large payload costs one publish call per chunk. Each chunk is metered in 5 KB increments, so a full 100 KiB chunk is billed as about 20 messages, and the delivery to each subscriber is billed again. A 1 MiB payload is about 205 metered messages per direction.
 - With QoS 0 client subscriptions a lost chunk drops the whole message after the timeout. Clients that need certainty use QoS 1 or refetch.
 - Old clients show a chunk as a schema error through `onInvalid`. Upgrade clients before publishing large payloads.
 - Chunks of one topic are sent sequentially, so large publishes are slower than a single message. Order across chunks is not required for reassembly.
