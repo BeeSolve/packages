@@ -1,5 +1,16 @@
 # @beesolve/analytics-dashboard
 
+## 1.2.0
+
+### Minor Changes
+
+- f9f8f05: Add the optional `responseHeadersPolicy` prop to `AnalyticsDashboard`. It attaches a CloudFront response headers policy to the default behavior and every static asset behavior (requires `kit-on-lambda` 2.2.0 or later).
+
+### Patch Changes
+
+- Updated dependencies [6ec55ac]
+  - @beesolve/lambda-function-url-protection@1.1.0
+
 ## 1.1.0
 
 ### Minor Changes
