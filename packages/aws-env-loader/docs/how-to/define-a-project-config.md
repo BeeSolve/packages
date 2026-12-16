@@ -50,7 +50,7 @@ export default (stage: string | undefined): ProjectConfig => {
 ### 3. Know how each part resolves
 
 - A resource is matched by the first stack resource whose logical id starts with `logicalIdPrefix` (and whose type equals `resourceType` when given). The env var gets its physical id.
-- `transform` is either a function `(physicalId, { region, accountId }) => string` or one of the tags `{ kind: "lambdaArn" }` and `{ kind: "iotDataEndpoint" }`. The second ignores the physical id and returns the account's IoT data endpoint (`iot:Data-ATS`) from `iot:DescribeEndpoint`. The account id comes from `config.accountId` or is looked up through STS only when a transform needs it.
+- `transform` is either a function `(physicalId, { region, accountId }) => string` or one of the tags `{ kind: "lambdaArn" }` and `{ kind: "iotDataEndpoint" }`. The second ignores the stack resource (it does not have to exist) and returns the account's IoT data endpoint (`iot:Data-ATS`) from `iot:DescribeEndpoint`. The account id comes from `config.accountId` or is looked up through STS only when a transform needs it.
 - A secret key is read from the JSON secret under `jsonKey`, which defaults to `envVar`.
 - When an env var appears in several places, the later source wins: `staticEnv`, then resources, then secrets.
 

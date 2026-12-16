@@ -102,6 +102,10 @@ async function resolveReference(props: {
   readonly resolveIotEndpoint: () => Promise<string>;
 }): Promise<string> {
   const { envVar, reference, stacks, config, resolveAccountId, resolveIotEndpoint } = props;
+  if (isIotDataEndpoint(reference.transform)) {
+    return resolveIotEndpoint();
+  }
+
   const searched = stacks.filter(
     (stack) => reference.stackName == null || stack.stackName === reference.stackName,
   );
@@ -131,7 +135,6 @@ async function resolveReference(props: {
     physicalId,
     region: config.region,
     resolveAccountId,
-    resolveIotEndpoint,
   });
 }
 
@@ -226,21 +229,23 @@ async function fetchAccountId(stsClient: StsLike): Promise<string> {
   return identity.Account;
 }
 
+/** The IoT data endpoint belongs to the account and region, so no stack resource is needed. */
+function isIotDataEndpoint(transform: ResourceTransform | undefined): boolean {
+  return (
+    transform != null && typeof transform !== "function" && transform.kind === "iotDataEndpoint"
+  );
+}
+
 async function applyTransform(props: {
   readonly transform: ResourceTransform | undefined;
   readonly physicalId: string;
   readonly region: string;
   readonly resolveAccountId: () => Promise<string>;
-  readonly resolveIotEndpoint: () => Promise<string>;
 }): Promise<string> {
-  const { transform, physicalId, region, resolveAccountId, resolveIotEndpoint } = props;
+  const { transform, physicalId, region, resolveAccountId } = props;
 
   if (transform == null) {
     return physicalId;
-  }
-
-  if (typeof transform !== "function" && transform.kind === "iotDataEndpoint") {
-    return resolveIotEndpoint();
   }
 
   const accountId = await resolveAccountId();
