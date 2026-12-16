@@ -441,6 +441,7 @@
         "@beesolve/lambda-keep-active": "workspace:^",
       },
       "devDependencies": {
+        "@aws-sdk/client-iot-data-plane": "catalog:",
         "@beesolve/lambda-fetch-api": "workspace:^",
         "@types/aws-lambda": "catalog:",
         "@types/bun": "catalog:",
