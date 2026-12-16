@@ -32,7 +32,6 @@ function awsEventMethod(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): s
 }
 
 function awsEventURL(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): URL {
-  const origin = event.headers.origin || event.headers.Origin;
   const path = "path" in event ? event.path : event.rawPath;
   const query = awsEventQuery(event);
   const protocol =
@@ -41,12 +40,15 @@ function awsEventURL(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): URL 
       : "https";
 
   try {
-    const hostname =
-      origin != null
-        ? new URL(origin).host
-        : event.headers.host || event.headers.Host || event.requestContext?.domainName || ".";
+    const canonicalOrigin = process.env.ORIGIN;
+    const base =
+      canonicalOrigin != null && canonicalOrigin !== ""
+        ? new URL(canonicalOrigin).origin
+        : `${protocol}://${
+            event.headers.host || event.headers.Host || event.requestContext?.domainName || "."
+          }`;
 
-    return new URL(`${path}${query ? `?${query}` : ""}`, `${protocol}://${hostname}`);
+    return new URL(`${path}${query ? `?${query}` : ""}`, base);
   } catch (error) {
     if (isInvalidUrlError(error)) {
       throw new MalformedRequestError(`Malformed request URL: ${path}`);

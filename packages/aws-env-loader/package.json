@@ -1,6 +1,6 @@
 {
   "name": "@beesolve/aws-env-loader",
-  "version": "1.0.1",
+  "version": "1.1.1",
   "description": "Resolve local development environment from CloudFormation and Secrets Manager, cache it, and inject it into a spawned command",
   "homepage": "https://github.com/BeeSolve/packages/tree/main/packages/aws-env-loader#readme",
   "license": "MIT",
@@ -39,6 +39,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-cloudformation": "catalog:",
+    "@aws-sdk/client-iot": "catalog:",
     "@aws-sdk/client-secrets-manager": "catalog:",
     "@aws-sdk/client-sts": "catalog:",
     "@aws-sdk/credential-providers": "catalog:",

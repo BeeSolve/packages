@@ -103,6 +103,9 @@ const auth = new AuthService(this, "Auth", {
 // Your SSR handler resolves sessions directly from DynamoDB
 auth.grantSessionAuthorizerAccess(handler);
 auth.grantSdkAccess(handler);
+
+// Read-only session access for Lambdas that only verify the session (no rotation, no writes)
+auth.grantSessionVerifyAccess(authorizerHandler);
 ```
 
 ### CloudFront wiring

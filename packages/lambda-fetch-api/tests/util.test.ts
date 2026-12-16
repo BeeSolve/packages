@@ -177,6 +177,35 @@ describe("awsRequest", () => {
   });
 });
 
+describe("awsRequest origin", () => {
+  test("ignores the Origin header when deriving the request URL", () => {
+    const request = awsRequest(
+      makeV2Event({
+        headers: { host: "real.example", origin: "https://evil.example" },
+      }),
+    );
+    expect(new URL(request.url).host).toBe("real.example");
+  });
+
+  test("does not throw for a malformed Origin header", () => {
+    expect(() =>
+      awsRequest(makeV2Event({ headers: { host: "real.example", origin: "null" } })),
+    ).not.toThrow();
+  });
+
+  test("uses the ORIGIN environment variable when set", () => {
+    process.env.ORIGIN = "https://app.example";
+    try {
+      const request = awsRequest(
+        makeV2Event({ headers: { host: "lambda-url.example", origin: "https://evil.example" } }),
+      );
+      expect(new URL(request.url).origin).toBe("https://app.example");
+    } finally {
+      delete process.env.ORIGIN;
+    }
+  });
+});
+
 describe("awsResponseHeaders", () => {
   test("returns plain headers when no cookies", () => {
     const response = new Response("", {

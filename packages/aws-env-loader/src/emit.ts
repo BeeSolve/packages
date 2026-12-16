@@ -1,7 +1,9 @@
 import * as v from "valibot";
 
+import type { TransformTag } from "../index.ts";
+
 export const transformTagSchema = v.object({
-  kind: v.picklist(["lambdaArn"] as const),
+  kind: v.picklist(["lambdaArn", "iotDataEndpoint"] as const),
 });
 
 export const emittedResourceReferenceSchema = v.object({
@@ -390,14 +392,24 @@ function getAttributeRule(props: {
   });
 }
 
+/**
+ * `Fn::GetAtt` attributes the resolver can produce. `endpointAddress` is the response field of
+ * the IoT `DescribeEndpoint` call that custom resources such as the `Realtime` construct expose.
+ */
+const attributeTransforms: Readonly<Record<string, TransformTag | undefined>> = {
+  Arn: { kind: "lambdaArn" },
+  endpointAddress: { kind: "iotDataEndpoint" },
+};
+
 function resolveAttribute(props: {
   readonly envVar: string;
   readonly logicalId: string;
   readonly attribute: string;
 }): ResolvedEntry {
-  if (props.attribute !== "Arn") {
+  const transform = attributeTransforms[props.attribute];
+  if (transform == null) {
     throw new Error(
-      `Env var ${props.envVar} uses Fn::GetAtt attribute "${props.attribute}" on ${props.logicalId}, which the loader cannot produce (only physical ids and Lambda ARNs). Pass it via staticEnv or map it by hand.`,
+      `Env var ${props.envVar} uses Fn::GetAtt attribute "${props.attribute}" on ${props.logicalId}, which the loader cannot produce (only physical ids, Lambda ARNs and the IoT data endpoint). Pass it via staticEnv or map it by hand.`,
     );
   }
   return {
@@ -405,7 +417,7 @@ function resolveAttribute(props: {
     mapping: {
       envVar: props.envVar,
       logicalIdPrefix: stripCdkHash(props.logicalId),
-      transform: { kind: "lambdaArn" },
+      transform,
     },
   };
 }

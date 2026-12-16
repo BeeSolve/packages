@@ -60,6 +60,25 @@ describe("buildEmittedTarget", () => {
     ]);
   });
 
+  it("maps GetAtt endpointAddress to a prefix with the iotDataEndpoint tag", () => {
+    const config = buildEmittedTarget({
+      ...base,
+      entries: [
+        {
+          envVar: "BEESOLVE_REALTIME_ENDPOINT",
+          value: { intrinsic: { "Fn::GetAtt": ["RealtimeEndpointAA21E1AA", "endpointAddress"] } },
+        },
+      ],
+    });
+    expect(config.resources).toEqual([
+      {
+        envVar: "BEESOLVE_REALTIME_ENDPOINT",
+        logicalIdPrefix: "RealtimeEndpoint",
+        transform: { kind: "iotDataEndpoint" },
+      },
+    ]);
+  });
+
   it("routes literals to staticEnv", () => {
     const config = buildEmittedTarget({
       ...base,

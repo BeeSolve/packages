@@ -35,6 +35,22 @@ export const handler = asHttpV1Handler(async (request) => {
 });
 ```
 
+### Request URL and the `ORIGIN` environment variable
+
+`request.url` is built from, in order:
+
+1. the `ORIGIN` environment variable, when set (for example `https://example.com`; only its origin is used),
+2. the `Host` header, or the API Gateway `domainName`.
+
+The `Origin` request header is never used, because the client controls it. Using it would make
+`url.origin` equal to whatever the client sends, which defeats SvelteKit's CSRF check.
+
+Set `ORIGIN` whenever the function does not see the public host in `Host`. This is the case behind
+CloudFront with an origin request policy that does not forward the viewer `Host` (the `kit-on-lambda`
+setup, where `Host` is the Function URL host). Without it, same-site `POST` requests fail SvelteKit's
+CSRF check because the browser `Origin` differs from `url.origin`. A malformed `ORIGIN` makes every
+request return `400 Bad Request`.
+
 ### Response streaming
 
 ```ts

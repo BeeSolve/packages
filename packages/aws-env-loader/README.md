@@ -57,7 +57,7 @@ Exit codes: `0` success, `1` runtime error, `2` invalid arguments. When a comman
 | `TemplateMapping`     | `envVar`, `parts`: literal strings and resource references (`logicalIdPrefix`, ...), concatenated.           |
 | `SecretMapping`       | `envVar`, `jsonKey?` (defaults to `envVar`).                                                                 |
 | `ResourceTransform`   | A function `(physicalId, { region, accountId }) => string` or a `TransformTag`.                              |
-| `TransformTag`        | `{ kind: "lambdaArn" }`, for JSON config.                                                                    |
+| `TransformTag`        | `{ kind: "lambdaArn" }` or `{ kind: "iotDataEndpoint" }`, for JSON config.                                   |
 | `TransformContext`    | `{ region, accountId }`.                                                                                     |
 | `EmittedConfig`       | JSON config shape produced by the CDK emitter: `projectKey` and `targets` (name to `EmittedTarget`).         |
 | `EmittedTarget`       | One target's `config`, `resources`, `secrets?`.                                                              |
@@ -80,7 +80,7 @@ Requires the optional peers `aws-cdk-lib` and `constructs`.
 | `DevEnvProps`       | `projectName`, `env`, `profile?`.                                                                             |
 | `DevEnvValue`       | `string \| EnvResource \| EnvSecret`.                                                                         |
 
-The dev env is a plain object you compose: spread `envOf(...)` for each construct whose env the local process needs, then add literals and `secret(...)`. Later keys win, so spread order is precedence and two embedded constructs that set the same name to different resources never conflict; you pick one. `envOf` throws when Lambdas under one construct disagree on a name. All values must share one region. `Ref` and `Fn::GetAtt` `Arn` are supported; other intrinsics throw. Env vars set from `secret.secretValueFromJson(key)` (a `{{resolve:secretsmanager:...}}` dynamic reference) are emitted as secret mappings automatically. The emitter writes a recipe (env var to logical-id prefix), never resolved physical names.
+The dev env is a plain object you compose: spread `envOf(...)` for each construct whose env the local process needs, then add literals and `secret(...)`. Later keys win, so spread order is precedence and two embedded constructs that set the same name to different resources never conflict; you pick one. `envOf` throws when Lambdas under one construct disagree on a name. All values must share one region. `Ref`, `Fn::GetAtt` `Arn` and `Fn::GetAtt` `endpointAddress` (IoT data endpoint) are supported; other intrinsics throw. Env vars set from `secret.secretValueFromJson(key)` (a `{{resolve:secretsmanager:...}}` dynamic reference) are emitted as secret mappings automatically. The emitter writes a recipe (env var to logical-id prefix), never resolved physical names.
 
 ## Config
 

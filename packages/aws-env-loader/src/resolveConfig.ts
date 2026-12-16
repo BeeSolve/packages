@@ -3,6 +3,8 @@ import type {
   StackResourceSummary,
 } from "@aws-sdk/client-cloudformation";
 import { CloudFormationClient, ListStackResourcesCommand } from "@aws-sdk/client-cloudformation";
+import type { DescribeEndpointCommandOutput } from "@aws-sdk/client-iot";
+import { DescribeEndpointCommand, IoTClient } from "@aws-sdk/client-iot";
 import type { GetCallerIdentityCommandOutput } from "@aws-sdk/client-sts";
 import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
 import { fromIni } from "@aws-sdk/credential-providers";
@@ -24,11 +26,16 @@ export interface StsLike {
   send(command: GetCallerIdentityCommand): Promise<GetCallerIdentityCommandOutput>;
 }
 
+export interface IotLike {
+  send(command: DescribeEndpointCommand): Promise<DescribeEndpointCommandOutput>;
+}
+
 export async function resolveStackResources(props: {
   readonly config: ResolverConfig;
   readonly resources: ReadonlyArray<ResourceMapping | TemplateMapping>;
   readonly cfnClient?: CloudFormationLike;
   readonly stsClient?: StsLike;
+  readonly iotClient?: IotLike;
 }): Promise<Record<string, string>> {
   const { config, resources } = props;
 
@@ -48,6 +55,7 @@ export async function resolveStackResources(props: {
     config,
     stsClient: props.stsClient,
   });
+  const resolveIotEndpoint = makeIotEndpointResolver({ config, iotClient: props.iotClient });
 
   const resolved: Record<string, string> = {};
   for (const mapping of resources) {
@@ -62,6 +70,7 @@ export async function resolveStackResources(props: {
                 stacks,
                 config,
                 resolveAccountId,
+                resolveIotEndpoint,
               }),
         ),
       );
@@ -74,6 +83,7 @@ export async function resolveStackResources(props: {
       stacks,
       config,
       resolveAccountId,
+      resolveIotEndpoint,
     });
   }
 
@@ -89,8 +99,13 @@ async function resolveReference(props: {
   }>;
   readonly config: ResolverConfig;
   readonly resolveAccountId: () => Promise<string>;
+  readonly resolveIotEndpoint: () => Promise<string>;
 }): Promise<string> {
-  const { envVar, reference, stacks, config, resolveAccountId } = props;
+  const { envVar, reference, stacks, config, resolveAccountId, resolveIotEndpoint } = props;
+  if (isIotDataEndpoint(reference.transform)) {
+    return resolveIotEndpoint();
+  }
+
   const searched = stacks.filter(
     (stack) => reference.stackName == null || stack.stackName === reference.stackName,
   );
@@ -148,6 +163,13 @@ function buildCloudFormationClient(
   });
 }
 
+function buildIotClient(config: Pick<ResolverConfig, "profile" | "region">): IoTClient {
+  return new IoTClient({
+    region: config.region,
+    credentials: config.profile ? fromIni({ profile: config.profile }) : undefined,
+  });
+}
+
 function buildStsClient(config: Pick<ResolverConfig, "profile" | "region">): STSClient {
   return new STSClient({
     region: config.region,
@@ -175,12 +197,43 @@ function makeAccountIdResolver(props: {
   };
 }
 
+function makeIotEndpointResolver(props: {
+  readonly config: ResolverConfig;
+  readonly iotClient?: IotLike;
+}): () => Promise<string> {
+  let pending: Promise<string> | undefined;
+  return () => {
+    if (pending == null) {
+      const iotClient = props.iotClient ?? buildIotClient(props.config);
+      pending = fetchIotDataEndpoint(iotClient);
+    }
+    return pending;
+  };
+}
+
+async function fetchIotDataEndpoint(iotClient: IotLike): Promise<string> {
+  const response = await iotClient.send(
+    new DescribeEndpointCommand({ endpointType: "iot:Data-ATS" }),
+  );
+  if (response.endpointAddress == null) {
+    throw new Error("IoT DescribeEndpoint returned no endpointAddress for iot:Data-ATS.");
+  }
+  return response.endpointAddress;
+}
+
 async function fetchAccountId(stsClient: StsLike): Promise<string> {
   const identity = await stsClient.send(new GetCallerIdentityCommand({}));
   if (identity.Account == null) {
     throw new Error("STS GetCallerIdentity returned no Account for ARN construction.");
   }
   return identity.Account;
+}
+
+/** The IoT data endpoint belongs to the account and region, so no stack resource is needed. */
+function isIotDataEndpoint(transform: ResourceTransform | undefined): boolean {
+  return (
+    transform != null && typeof transform !== "function" && transform.kind === "iotDataEndpoint"
+  );
 }
 
 async function applyTransform(props: {
