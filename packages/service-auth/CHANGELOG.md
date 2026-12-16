@@ -1,5 +1,11 @@
 # @beesolve/auth-service
 
+## 1.4.0
+
+### Minor Changes
+
+- c10c0bc: Add `grantSessionVerifyAccess(handler)` to `AuthService` and `AuthGateway`. It grants read-only access to the sessions table and sets the session environment variables, so a Lambda that only calls `SessionAuthorizer.verify` (for example a custom realtime authorizer) no longer needs the read and write access of `grantSessionAuthorizerAccess`.
+
 ## 1.3.1
 
 ### Patch Changes
