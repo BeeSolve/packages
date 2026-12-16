@@ -13,6 +13,7 @@
   },
   "files": [
     "dist",
+    "docs/how-to",
     "DOCS.md",
     "CHANGELOG.md"
   ],
