@@ -307,6 +307,13 @@ const workspace: Array<DefineWorkspaceItem> = [
       },
     },
   },
+  {
+    name: "@beesolve/image-optimizer-local",
+    root: "packages/image-optimizer-local",
+    config: {
+      entry: ["cli.ts"],
+    },
+  },
 ];
 
 export default defineWorkspace(

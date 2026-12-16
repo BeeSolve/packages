@@ -16,6 +16,7 @@
   "packages/dmarc-reports",
   "packages/image-optimizer",
   "packages/file-storage",
+  "packages/image-optimizer-local",
   "packages/lint-config",
   "packages/realtime-core",
   "packages/realtime-client",
