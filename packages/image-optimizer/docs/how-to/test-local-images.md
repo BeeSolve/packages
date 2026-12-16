@@ -170,7 +170,7 @@ sequenceDiagram
     L->>S: Poll ack (about 2 s, else 503)
     C->>S: PUT blobs/sha256 (when missing)
     C->>S: PUT res/session/id.json
-    L->>S: Poll reply until exp (else 504)
+    L->>S: Poll reply until the request timeout (else 504)
     L->>S: Read blobs/sha256
     L-->>V: Resized image, Cache-Control no-store
 ```
@@ -187,7 +187,7 @@ Image bytes never travel over MQTT. The CLI answers every request with an ack ob
 | 404                                             | The file is missing, has an unsupported extension, or is outside the folder.                                                                                           | Check the path relative to `--folder`.                                                                                                                                     |
 | 502                                             | The CLI failed while staging the file, the message names the cause.                                                                                                    | Read the CLI output.                                                                                                                                                       |
 
-The CLI refuses to start when another CLI serves the same session (it writes an instance marker to the staging bucket once at start and deletes it on exit). After a killed run, start it with `--force`.
+The CLI refuses to start when another CLI serves the same session (it writes an instance marker to the staging bucket once at start and deletes it on exit). After a killed run, start it with `--force`. On exit the CLI deletes the marker only when it still holds its own instance id, so the exit of the first client does not remove the marker of a client started with `--force`. Two clients that start at the same moment can both pass the check, because the marker is written without a condition.
 
 If `iot:Connect` is denied, the CLI exits at start with the AWS error. Check that the principal has the policy above, and that the stack region matches `--region`.
 
@@ -200,6 +200,8 @@ Nothing runs while the CLI is stopped, and nothing is billed beyond the storage 
 - The Lambda invocation of every uncached request. Responses are `no-store`, so every request invokes it.
 
 For one developer, working 8 hours a day on 20 days a month with about 5,000 uncached requests, expect about $0.25 to $0.50 per month. Nothing is written while the CLI is idle.
+
+`/_local/*` is always public. It does not get the signed URL restriction (`trustedKeyGroups`) that the prefix behaviors get, so on a distribution with signed URLs the session id is the only secret. Anyone who sees one local image URL (page source, CloudFront logs) can read the whole served folder until you run the CLI with `--rotate` or stop it. Do not serve a folder with private content.
 
 An unknown or guessed session id costs one IoT publish per request and fails with 503 after the ack timeout. That is bounded by the Lambda concurrency of the stack. Set `reservedConcurrentExecutions` if the distribution is reachable by people you do not trust, and remove `localImages` when you are done.
 

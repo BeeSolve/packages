@@ -4,7 +4,7 @@ import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createRequestHandler, presignUrl } from "../src/serve.ts";
+import { createRequestHandler, presignUrl, releaseInstanceMarker } from "../src/serve.ts";
 import type { StagingStore } from "../src/serve.ts";
 
 const session = "k3j2k3j2k3j2k3j2k3j2k3j2k3";
@@ -160,13 +160,51 @@ describe("createRequestHandler", () => {
     expect(t.lines.join("\n")).toContain("S3 is down");
   });
 
-  it("drops an expired request without ack or reply", async () => {
+  it("ignores exp, so a client clock ahead of the Lambda clock still answers", async () => {
     const t = setup();
-    const { text } = t.request({ exp: 1_000_000 });
+    const { id, text } = t.request({ exp: 1 });
 
     await t.handle(text);
 
-    expect(t.puts).toEqual([]);
+    expect(t.objects.has(`ack/${session}/${id}`)).toBe(true);
+    expect(t.reply(id)?.status).toBe("ok");
+  });
+
+  it("drops a request that waited too long for a free slot, after the ack", async () => {
+    let clock = 1_000_000;
+    const memory = createMemoryStore(() => clock);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const handle = createRequestHandler({
+      session,
+      folder,
+      concurrency: 1,
+      maxQueueMs: 5_000,
+      now: () => clock,
+      store: {
+        head: (key) => memory.store.head(key),
+        put: async (props) => {
+          if (props.key.startsWith("blobs/")) await gate;
+          await memory.store.put(props);
+        },
+      },
+    });
+    const message = (id: string) =>
+      JSON.stringify({ version: 1, id, path: "cat.jpg", max: 1000, exp: 1 });
+    const first = "a".repeat(32);
+    const second = "b".repeat(32);
+
+    const running = handle(message(first));
+    await Bun.sleep(20);
+    const queued = handle(message(second));
+    await Bun.sleep(20);
+    clock += 6_000;
+    release();
+    await Promise.all([running, queued]);
+
+    expect(memory.objects.has(`res/${session}/${first}.json`)).toBe(true);
+    expect(memory.objects.has(`ack/${session}/${second}`)).toBe(true);
+    expect(memory.objects.has(`res/${session}/${second}.json`)).toBe(false);
   });
 
   it("drops invalid messages without ack or reply", async () => {
@@ -315,5 +353,46 @@ describe("presignUrl", () => {
     );
 
     expect(url.searchParams.has("X-Amz-Security-Token")).toBe(false);
+  });
+});
+
+describe("releaseInstanceMarker", () => {
+  function fake(marker: string | undefined) {
+    const calls: Array<string> = [];
+    return {
+      calls,
+      props: {
+        instance: "mine",
+        read: async () => {
+          calls.push("read");
+          if (marker == null) throw new Error("NoSuchKey");
+          return marker;
+        },
+        remove: async () => {
+          calls.push("remove");
+        },
+      },
+    };
+  }
+
+  it("deletes the marker that holds its own instance id", async () => {
+    const t = fake(JSON.stringify({ instance: "mine" }));
+    await releaseInstanceMarker(t.props);
+    expect(t.calls).toEqual(["read", "remove"]);
+  });
+
+  it("keeps the marker of a client that started with --force", async () => {
+    const t = fake(JSON.stringify({ instance: "other" }));
+    await releaseInstanceMarker(t.props);
+    expect(t.calls).toEqual(["read"]);
+  });
+
+  it("does nothing when the marker is gone or unreadable", async () => {
+    const gone = fake(undefined);
+    await releaseInstanceMarker(gone.props);
+    const junk = fake("not json");
+    await releaseInstanceMarker(junk.props);
+    expect(gone.calls).toEqual(["read"]);
+    expect(junk.calls).toEqual(["read"]);
   });
 });

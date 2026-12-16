@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Sha256 } from "@aws-crypto/sha256-js";
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -30,6 +31,13 @@ import { resolveLocalPath } from "./resolve.ts";
 /** A staged blob older than this is uploaded again, so it outlives the staging bucket lifecycle. */
 const blobRefreshMs = 20 * 60 * 60 * 1000;
 
+/**
+ * A request that waited longer than this since its receipt is dropped. The Lambda gives up on
+ * its own deadline. The `exp` field of the request is not compared to the local clock, because
+ * it comes from the clock of the Lambda.
+ */
+const maxQueueMs = 30_000;
+
 export interface StagingStore {
   /** `undefined` when the object does not exist. */
   head(key: string): Promise<{ lastModified: number } | undefined>;
@@ -43,6 +51,8 @@ export interface RequestHandlerProps {
   /** How many requests are staged at the same time, the rest wait. */
   concurrency: number;
   now?: () => number;
+  /** How long a received request may wait for a free slot before it is dropped. */
+  maxQueueMs?: number;
   log?: (line: string) => void;
 }
 
@@ -55,13 +65,14 @@ interface HashedFile {
 /**
  * Handles one message of the request topic. A valid request is acknowledged at once, then the
  * file is hashed, staged as `blobs/<sha256>` when missing or old and answered with a reply
- * object. Invalid and expired requests are dropped without a reply.
+ * object. Invalid requests and requests that waited too long for a free slot are dropped without a reply.
  */
 export function createRequestHandler(
   props: RequestHandlerProps,
 ): (message: string) => Promise<void> {
   const now = props.now ?? Date.now;
   const log = props.log ?? (() => {});
+  const queueLimit = props.maxQueueMs ?? maxQueueMs;
   const hashes = new Map<string, HashedFile>();
   const waiting: Array<() => void> = [];
   let running = 0;
@@ -135,7 +146,7 @@ export function createRequestHandler(
     const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), localRequestSchema), message);
     if (!parsed.success) return;
     const request = parsed.output;
-    if (request.exp <= now()) return;
+    const received = now();
 
     try {
       await props.store.put({
@@ -145,7 +156,7 @@ export function createRequestHandler(
       });
       await acquire();
       try {
-        if (request.exp <= now()) return;
+        if (now() - received > queueLimit) return;
         let reply: LocalReply;
         try {
           reply = await stage(request);
@@ -276,7 +287,7 @@ export interface RunningServer {
 
 /**
  * Connects to AWS IoT Core, subscribes to the request topic of the session and answers requests
- * until `stop` is called. Writes the instance marker once and deletes it on `stop`.
+ * until `stop` is called. Writes the instance marker once and deletes it on `stop` only while it still holds the instance id of this client.
  */
 export async function serve(props: ServeProps): Promise<RunningServer> {
   const { settings, session } = props;
@@ -289,6 +300,19 @@ export async function serve(props: ServeProps): Promise<RunningServer> {
     );
   }
   const instance = randomUUID();
+  const releaseMarker = () =>
+    releaseInstanceMarker({
+      instance,
+      read: async () => {
+        const result = await s3.send(
+          new GetObjectCommand({ Bucket: settings.bucket, Key: marker }),
+        );
+        return result.Body?.transformToString();
+      },
+      remove: async () => {
+        await s3.send(new DeleteObjectCommand({ Bucket: settings.bucket, Key: marker }));
+      },
+    });
   await s3.send(
     new PutObjectCommand({
       Bucket: settings.bucket,
@@ -372,7 +396,7 @@ export async function serve(props: ServeProps): Promise<RunningServer> {
     await open();
   } catch (error) {
     client?.end(true);
-    await s3.send(new DeleteObjectCommand({ Bucket: settings.bucket, Key: marker }));
+    await releaseMarker();
     throw error;
   }
 
@@ -380,7 +404,7 @@ export async function serve(props: ServeProps): Promise<RunningServer> {
     async stop() {
       stopped = true;
       client?.end(true);
-      await s3.send(new DeleteObjectCommand({ Bucket: settings.bucket, Key: marker }));
+      await releaseMarker();
     },
   };
 }
@@ -399,4 +423,26 @@ async function markerExists(props: MarkerExistsProps): Promise<boolean> {
     if (error instanceof Error && error.name === "NotFound") return false;
     throw error;
   }
+}
+
+export interface ReleaseInstanceMarkerProps {
+  /** Body of the marker object, `undefined` when it does not exist. */
+  read: () => Promise<string | undefined>;
+  remove: () => Promise<void>;
+  instance: string;
+}
+
+/** Deletes the instance marker only while it still holds the given instance id. */
+export async function releaseInstanceMarker(props: ReleaseInstanceMarkerProps): Promise<void> {
+  let owner: unknown;
+  try {
+    const body: unknown = JSON.parse((await props.read()) ?? "");
+    owner =
+      typeof body === "object" && body != null
+        ? (body as { instance?: unknown }).instance
+        : undefined;
+  } catch {
+    return;
+  }
+  if (owner === props.instance) await props.remove();
 }
