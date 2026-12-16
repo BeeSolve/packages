@@ -1,5 +1,11 @@
 # @beesolve/aws-env-loader
 
+## 1.1.1
+
+### Patch Changes
+
+- 06a83e3: Resolve the `iotDataEndpoint` transform without looking the resource up in the stack. The IoT data endpoint belongs to the account and region, so it now resolves before the first deploy too. Before, the build failed with "No CloudFormation resource matched" until the stack with the `Realtime` construct existed.
+
 ## 1.1.0
 
 ### Minor Changes
