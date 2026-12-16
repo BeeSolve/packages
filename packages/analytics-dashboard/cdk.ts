@@ -5,7 +5,11 @@ import type { AuthGateway } from "@beesolve/auth-service/cdk";
 import { Nodejs26Function } from "@beesolve/cdk-constructs";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Duration, Fn, RemovalPolicy } from "aws-cdk-lib";
-import type { CfnDistribution, Distribution } from "aws-cdk-lib/aws-cloudfront";
+import type {
+  CfnDistribution,
+  Distribution,
+  IResponseHeadersPolicy,
+} from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import { AttributeType, Billing, ProjectionType, TableV2 } from "aws-cdk-lib/aws-dynamodb";
 import { Rule } from "aws-cdk-lib/aws-events";
@@ -21,6 +25,12 @@ export interface AnalyticsDashboardProps {
     readonly name: string;
     readonly emailAddress: string;
   };
+  /**
+   * Response headers policy attached to the default behavior and every static asset behavior.
+   *
+   * @default No response headers policy.
+   */
+  readonly responseHeadersPolicy?: IResponseHeadersPolicy;
 }
 
 export class AnalyticsDashboard extends Construct {
@@ -51,6 +61,7 @@ export class AnalyticsDashboard extends Construct {
       runtime: "node",
       invokeMode: InvokeMode.BUFFERED,
       buildDirectory,
+      responseHeadersPolicy: props.responseHeadersPolicy,
       toDefaultOrigin: ({ handler }) => {
         props.auth.addAuthorizedEndpoint({ lambda: handler, path: "/{proxy+}" });
         props.auth.grantSdkAccess(handler);

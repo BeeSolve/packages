@@ -4,10 +4,11 @@ import { AnalyticsProcessor } from "@beesolve/analytics-processor/cdk";
 import { AuthGateway } from "@beesolve/auth-service/cdk";
 import { App, Stack } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
+import { ResponseHeadersPolicy } from "aws-cdk-lib/aws-cloudfront";
 
 import { AnalyticsDashboard } from "../dist/cdk.js";
 
-function makeTemplate(): Template {
+function makeTemplate(props: { readonly withHeadersPolicy?: boolean } = {}): Template {
   const app = new App();
   const stack = new Stack(app, "TestStack", {
     env: { account: "123456789012", region: "eu-central-1" },
@@ -31,6 +32,10 @@ function makeTemplate(): Template {
     auth,
     processor,
     emailSender: { name: "Analytics Dashboard", emailAddress: "no-reply@example.com" },
+    responseHeadersPolicy:
+      props.withHeadersPolicy === true
+        ? new ResponseHeadersPolicy(stack, "Headers", {})
+        : undefined,
   });
 
   return Template.fromStack(stack);
@@ -39,6 +44,22 @@ function makeTemplate(): Template {
 describe("AnalyticsDashboard", () => {
   test("provisions a CloudFront distribution for the SvelteKit site", () => {
     makeTemplate().resourceCountIs("AWS::CloudFront::Distribution", 1);
+  });
+
+  test("attaches the response headers policy to the default and static asset behaviors", () => {
+    const [distribution] = Object.values(
+      makeTemplate({ withHeadersPolicy: true }).findResources("AWS::CloudFront::Distribution"),
+    );
+    const config = distribution?.Properties.DistributionConfig;
+    const staticBehaviors = config.CacheBehaviors.filter(
+      (behavior: { PathPattern: string }) => behavior.PathPattern !== "/auth/*",
+    );
+
+    expect(config.DefaultCacheBehavior.ResponseHeadersPolicyId).toBeDefined();
+    expect(staticBehaviors.length).toBeGreaterThan(0);
+    for (const behavior of staticBehaviors) {
+      expect(behavior.ResponseHeadersPolicyId).toBeDefined();
+    }
   });
 
   test("adds an /auth/* cache behavior", () => {
