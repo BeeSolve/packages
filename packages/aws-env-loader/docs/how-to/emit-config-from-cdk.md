@@ -64,6 +64,7 @@ Commit `aws-env.config.<stage>.json` and run the CLI as in [Getting Started](./g
 - Literal env values become `staticEnv`.
 - `Ref` becomes a mapping on the stable logical-id prefix (the CDK hash suffix is stripped).
 - `Fn::GetAtt` on `Arn` becomes a mapping with the `{ kind: "lambdaArn" }` tag.
+- `Fn::GetAtt` on `endpointAddress` (the IoT data endpoint of the `Realtime` construct from `@beesolve/realtime-server`) becomes a mapping with the `{ kind: "iotDataEndpoint" }` tag. The loader calls `iot:DescribeEndpoint` for `iot:Data-ATS` when it resolves the env, so the profile needs `iot:DescribeEndpoint`.
 - `Fn::Join` mixing literal text with the above becomes a template mapping (`parts`: literals and resource references), resolved by concatenation, e.g. a JSON string embedding a queue url.
 - A `{{resolve:secretsmanager:...}}` dynamic reference on a Lambda (from `secret.secretValueFromJson(key)`) becomes a secret mapping.
 - Any other intrinsic or attribute throws. Pass the value as a literal in `env` or write a `.ts` config by hand.
