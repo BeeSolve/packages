@@ -300,6 +300,28 @@ describe("resolveStackResources iotDataEndpoint transform", () => {
     expect(sts.calls).toHaveLength(0);
   });
 
+  it("does not need the stack resource, so it also works before the first deploy", async () => {
+    const cfn = makeCfn([]);
+    const iot = makeIot("abc-ats.iot.eu-central-1.amazonaws.com");
+
+    const resolved = await resolveStackResources({
+      config: baseConfig,
+      resources: [
+        {
+          envVar: "BEESOLVE_REALTIME_ENDPOINT",
+          logicalIdPrefix: "RealtimeEndpoint",
+          transform: { kind: "iotDataEndpoint" },
+        },
+      ],
+      cfnClient: cfn.client,
+      iotClient: iot.client,
+    });
+
+    expect(resolved).toEqual({
+      BEESOLVE_REALTIME_ENDPOINT: "abc-ats.iot.eu-central-1.amazonaws.com",
+    });
+  });
+
   it("fails when IoT returns no endpoint", async () => {
     const cfn = makeCfn([endpointResource]);
 
