@@ -114,7 +114,16 @@ export function asResponseStreamHandler(
 ): StreamifyHandler<APIGatewayProxyEventV2, void> {
   return awslambda.streamifyResponse(
     async (event: APIGatewayProxyEventV2, responseStream, context) => {
-      const request = awsRequest(event);
+      const request = tryAwsRequest(event);
+      if (request == null) {
+        const badRequest = awslambda.HttpResponseStream.from(responseStream, {
+          statusCode: 400,
+          headers: { "content-type": "text/plain" },
+        });
+        badRequest.write("Bad Request");
+        badRequest.end();
+        return;
+      }
 
       const response = await runWithAwsContext(event, context, () => fetch(request));
 
