@@ -48,7 +48,7 @@
     "@beesolve/lambda-function-url-protection": "workspace:^",
     "@beesolve/lambda-keep-active": "workspace:^",
     "@drop-in/graffiti": "^4.30.0",
-    "kit-on-lambda": "^2.0.1",
+    "kit-on-lambda": "^2.2.0",
     "valibot": "catalog:"
   },
   "devDependencies": {
