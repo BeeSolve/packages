@@ -6,6 +6,9 @@
  * - `aSID` — a JavaScript-readable companion cookie (`1` = active, `0` = cleared).
  *   SPAs use this to detect auth state client-side without exposing the session token.
  *   It is a UI hint only — actual session enforcement happens server-side.
+ *
+ * When `deviceId` is given, also sets `__Host-DID`, the long-lived device recognition
+ * cookie used for new device login detection.
  */
 export function addSetCookies(props: {
   headers: Headers;
@@ -13,6 +16,7 @@ export function addSetCookies(props: {
     sid: string;
     maxAge: number;
   }>;
+  deviceId?: { token: string; maxAge: number } | undefined;
 }): Headers {
   for (const { sid, maxAge } of props.cookies) {
     [
@@ -21,7 +25,26 @@ export function addSetCookies(props: {
     ].forEach((value) => props.headers.append("Set-Cookie", value));
   }
 
+  if (props.deviceId != null) {
+    props.headers.append(
+      "Set-Cookie",
+      `__Host-DID=${props.deviceId.token}; HttpOnly; Max-Age=${props.deviceId.maxAge}; SameSite=Lax; Secure; Path=/`,
+    );
+  }
+
   return props.headers;
+}
+
+export function parseDeviceId(cookieHeader: string | null | undefined): string | null {
+  if (cookieHeader == null) return null;
+
+  // Device tokens are base64url (no "=" padding), see parseSid.
+  return (
+    cookieHeader
+      .split(";")
+      .map((item) => item.trim().split("="))
+      .filter(([key]) => key === "__Host-DID")?.[0]?.[1] ?? null
+  );
 }
 
 export function parseSid(cookieHeader: string | null | undefined) {

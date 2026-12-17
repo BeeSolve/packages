@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-explicit-any */
 import { describe, expect, mock, test } from "bun:test";
 
 import {
@@ -6,6 +7,7 @@ import {
   TokenInvalidError,
 } from "@beesolve/action-tokens/model";
 
+import { Devices } from "../src/devices.ts";
 import { signInComplete } from "../src/handlers/signInComplete.ts";
 
 const mockTokenResult = {
@@ -39,7 +41,12 @@ const mockSession = {
 };
 
 function createDeps(overrides: Record<string, unknown> = {}) {
+  const events = { putEvents: mock(() => Promise.resolve()) };
+  const devicesDynamo = {
+    send: mock((_command: { input: any }): Promise<any> => Promise.resolve({})),
+  };
   return {
+    devicesDynamo,
     actionTokens: {
       use: mock(() => Promise.resolve(mockTokenResult)),
     },
@@ -48,7 +55,13 @@ function createDeps(overrides: Record<string, unknown> = {}) {
       getOne: mock(() => Promise.resolve(mockAccount)),
       createNew: mock(() => Promise.resolve(mockAccount)),
     },
-    events: { putEvents: mock(() => Promise.resolve()) },
+    events,
+    devices: new Devices({
+      dynamo: devicesDynamo,
+      tableName: "Devices",
+      events,
+      maxAge: 31_536_000,
+    }),
     headers: new Headers(),
     requestBody: () => Promise.resolve({ code: "123456", token: "tok" }),
     allowSignUp: false,
@@ -56,6 +69,8 @@ function createDeps(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+const deviceToken = "d".repeat(43);
 
 // oxlint-disable-next-line typescript/no-explicit-any
 function mockCalls(fn: { mock: { calls: Array<Array<any>> } }): Array<Array<any>> {
@@ -169,5 +184,103 @@ describe("signInComplete", () => {
     const event = mockCalls(deps.events.putEvents)[0]?.[0];
     expect(event.type).toBe("UnsuccessfulAuth");
     expect(event.detail.code).toBe("invalidToken");
+  });
+
+  test("new device sets __Host-DID and emits NewDeviceLogin with raw signals", async () => {
+    const deps = createDeps({
+      headers: new Headers({
+        "user-agent": "UA/1.0",
+        "cloudfront-viewer-address": "198.51.100.4:4000",
+        "cloudfront-viewer-country": "CZ",
+      }),
+    });
+
+    const res = await signInComplete(deps);
+
+    expect(res.status).toBe(303);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c) => c.includes("sid-123"))).toBe(true);
+    expect(
+      cookies.some((c) =>
+        /^__Host-DID=[\w-]{43}; HttpOnly; Max-Age=31536000; SameSite=Lax/.test(c),
+      ),
+    ).toBe(true);
+    const event = mockCalls(deps.events.putEvents)
+      .map((call) => call[0])
+      .find((e) => e.type === "NewDeviceLogin");
+    expect(event.detail).toMatchObject({
+      accountId: "acc-123",
+      emailAddress: "user@example.com",
+      method: "emailCode",
+      isFirstDevice: true,
+      ip: "198.51.100.4",
+      country: "CZ",
+      userAgent: "UA/1.0",
+    });
+  });
+
+  test("known device refreshes the cookie and emits no NewDeviceLogin", async () => {
+    const deps = createDeps({
+      headers: new Headers({ cookie: `__Host-DID=${deviceToken}` }),
+    });
+    deps.devicesDynamo.send.mockImplementation(() =>
+      Promise.resolve({ Attributes: { expiresAt: Math.floor(Date.now() / 1000) + 1000 } }),
+    );
+
+    const res = await signInComplete(deps);
+
+    expect(res.headers.getSetCookie().some((c) => c.startsWith(`__Host-DID=${deviceToken};`))).toBe(
+      true,
+    );
+    const types = mockCalls(deps.events.putEvents).map((call) => call[0]?.type);
+    expect(types).not.toContain("NewDeviceLogin");
+  });
+
+  test("a second device for the account has isFirstDevice false", async () => {
+    const deps = createDeps();
+    deps.devicesDynamo.send.mockImplementation((command: { input: any }) =>
+      Promise.resolve(command.input.Key.sk === "#account" ? { Attributes: {} } : {}),
+    );
+
+    await signInComplete(deps);
+
+    const event = mockCalls(deps.events.putEvents)
+      .map((call) => call[0])
+      .find((e) => e.type === "NewDeviceLogin");
+    expect(event.detail.isFirstDevice).toBe(false);
+  });
+
+  test("DynamoDB failure in device tracking still completes the login", async () => {
+    const deps = createDeps();
+    deps.devicesDynamo.send.mockImplementation(() => Promise.reject(new Error("dynamo down")));
+
+    const res = await signInComplete(deps);
+
+    expect(res.status).toBe(303);
+    expect(res.headers.getSetCookie().some((c) => c.includes("sid-123"))).toBe(true);
+  });
+
+  test("putEvents failure for NewDeviceLogin still completes the login", async () => {
+    const deps = createDeps();
+    deps.events.putEvents.mockImplementation(() => Promise.reject(new Error("bus down")));
+
+    const res = await signInComplete(deps);
+
+    expect(res.status).toBe(303);
+    expect(res.headers.getSetCookie().some((c) => c.includes("sid-123"))).toBe(true);
+  });
+
+  test("unregistered email does not track a device", async () => {
+    const deps = createDeps({
+      accounts: {
+        getOne: mock(() => Promise.reject(new Error("none"))),
+        createNew: mock(() => Promise.resolve(mockAccount)),
+      },
+    });
+
+    const res = await signInComplete(deps);
+
+    expect(deps.devicesDynamo.send).not.toHaveBeenCalled();
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("__Host-DID"))).toBe(false);
   });
 });

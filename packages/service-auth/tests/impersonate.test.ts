@@ -6,6 +6,7 @@ process.env.SESSIONS_TABLE_NAME = "sessions";
 process.env.SESSIONS_USER_ID_INDEX_NAME = "userIdGsi";
 process.env.ACCOUNTS_TABLE_NAME = "accounts";
 process.env.ACCOUNTS_REVERSE_INDEX_NAME = "accountsReverse";
+process.env.DEVICES_TABLE_NAME = "devices";
 process.env.EVENT_BUS_ARN = "arn:aws:events:us-east-1:123456789012:event-bus/auth";
 process.env.EVENT_SOURCE = "auth-service";
 
@@ -127,5 +128,30 @@ describe("impersonate SDK command", () => {
     mockDynamo(sessionItem({ impersonatedId: "someone-else" }));
 
     expect(invokeImpersonate({ targetUserId: "target-user", cookieHeader })).rejects.toThrow();
+  });
+});
+
+describe("deviceList command", () => {
+  it("returns firstSeenAt from the marker and the other sort keys as deviceIds", async () => {
+    dynamoSend.mockClear();
+    dynamoSend.mockImplementationOnce(() =>
+      Promise.resolve({
+        Items: [
+          { pk: "acc", sk: "#account", firstDeviceAt: 1_700_000_000 },
+          { pk: "acc", sk: "hash-a" },
+        ],
+      }),
+    );
+
+    const encoded = encodeToStringifiable({ type: "deviceList", request: { accountId: "acc" } });
+    // oxlint-disable-next-line typescript/no-explicit-any, typescript/no-unsafe-type-assertion
+    const event = encoded as any;
+    const result = await handler(event, undefined);
+
+    expect(result).toEqual({
+      firstSeenAt: new Date(1_700_000_000_000).toISOString(),
+      deviceIds: ["hash-a"],
+    });
+    expect(commandInput("QueryCommand").TableName).toBe("devices");
   });
 });
