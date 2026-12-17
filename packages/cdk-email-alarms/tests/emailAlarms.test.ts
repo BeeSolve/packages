@@ -185,3 +185,36 @@ describe("EmailAlarms.reportSqsErrors", () => {
     });
   });
 });
+
+describe("EmailAlarms.reportSesReputation", () => {
+  test("alarms on the SES bounce and complaint rates with the default thresholds", () => {
+    const stack = makeStack();
+    const alarms = new EmailAlarms(stack, "Alarms", { emailAddress: EMAIL });
+    alarms.reportSesReputation();
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs("AWS::CloudWatch::Alarm", 2);
+    template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      Namespace: "AWS/SES",
+      MetricName: "Reputation.BounceRate",
+      Threshold: 0.03,
+      TreatMissingData: "notBreaching",
+    });
+    template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      Namespace: "AWS/SES",
+      MetricName: "Reputation.ComplaintRate",
+      Threshold: 0.0005,
+    });
+  });
+
+  test("accepts custom thresholds", () => {
+    const stack = makeStack();
+    const alarms = new EmailAlarms(stack, "Alarms", { emailAddress: EMAIL });
+    alarms.reportSesReputation({ bounceRate: 0.02, complaintRate: 0.0003 });
+
+    Template.fromStack(stack).hasResourceProperties("AWS::CloudWatch::Alarm", {
+      MetricName: "Reputation.BounceRate",
+      Threshold: 0.02,
+    });
+  });
+});
