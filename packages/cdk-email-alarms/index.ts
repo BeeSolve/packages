@@ -1,5 +1,5 @@
-import type { Duration } from "aws-cdk-lib";
-import { Alarm, ComparisonOperator, TreatMissingData } from "aws-cdk-lib/aws-cloudwatch";
+import { Duration } from "aws-cdk-lib";
+import { Alarm, ComparisonOperator, Metric, TreatMissingData } from "aws-cdk-lib/aws-cloudwatch";
 import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
 import type { Function } from "aws-cdk-lib/aws-lambda";
 import { Topic } from "aws-cdk-lib/aws-sns";
@@ -89,6 +89,45 @@ export class EmailAlarms extends Construct {
       });
 
       noConsumers.addAlarmAction(this.action);
+    }
+  };
+
+  /**
+   * Alarms on the account-level SES reputation metrics of the stack's region. The defaults are
+   * 3% bounces and 0.05% complaints, which is below the 5% / 0.1% at which SES puts an account
+   * under review (and the 10% / 0.5% at which it can pause sending).
+   */
+  readonly reportSesReputation = (
+    props: { readonly bounceRate?: number; readonly complaintRate?: number } = {},
+  ): void => {
+    const { bounceRate = 0.03, complaintRate = 0.0005 } = props;
+
+    const rates = [
+      { id: "SesBounceRateAlarm", metricName: "Reputation.BounceRate", threshold: bounceRate },
+      {
+        id: "SesComplaintRateAlarm",
+        metricName: "Reputation.ComplaintRate",
+        threshold: complaintRate,
+      },
+    ];
+
+    for (const rate of rates) {
+      const alarm = new Alarm(this, rate.id, {
+        alarmDescription: `${rate.metricName} is at or above ${rate.threshold * 100}%.`,
+        metric: new Metric({
+          namespace: "AWS/SES",
+          metricName: rate.metricName,
+          statistic: "Maximum",
+          period: Duration.hours(1),
+        }),
+        threshold: rate.threshold,
+        evaluationPeriods: 1,
+        comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: TreatMissingData.NOT_BREACHING,
+      });
+
+      alarm.addAlarmAction(this.action);
+      alarm.addOkAction(this.action);
     }
   };
 }
