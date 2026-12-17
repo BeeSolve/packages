@@ -1090,7 +1090,7 @@ Add a DynamoDB VPC Gateway Endpoint (free) to keep traffic off the public intern
 | ------------------------------------------ | ------------------------------------------------------------------ |
 | `@beesolve/auth-service`                   | Cookie utilities, session context, error types                     |
 | `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                     |
-| `@beesolve/auth-service/sdk`               | `AuthClient` for server-to-server account/session management       |
+| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList` command), `parseDeviceHash`       |
 | `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                         |
 | `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution              |
 | `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, dev presets |

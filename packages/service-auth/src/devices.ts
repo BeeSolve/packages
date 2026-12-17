@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { queryAll } from "@beesolve/dynamo-helpers";
 
 import type { Events } from "./events.ts";
 import { printError } from "./util.ts";
@@ -138,31 +139,21 @@ export class Devices {
     readonly tableName: string;
     readonly accountId: string;
   }): Promise<{ firstSeenAt: string | null; deviceIds: Array<string> }> => {
-    let firstSeenAt: string | null = null;
-    const deviceIds: Array<string> = [];
-    let startKey: Record<string, unknown> | undefined;
+    const items = await queryAll({
+      dynamo: props.dynamo,
+      input: {
+        TableName: props.tableName,
+        KeyConditionExpression: "pk = :pk",
+        ExpressionAttributeValues: { ":pk": props.accountId },
+      },
+    });
 
-    do {
-      const { Items, LastEvaluatedKey } = await props.dynamo.send(
-        new QueryCommand({
-          TableName: props.tableName,
-          KeyConditionExpression: "pk = :pk",
-          ExpressionAttributeValues: { ":pk": props.accountId },
-          ExclusiveStartKey: startKey,
-        }),
-      );
-
-      for (const item of Items ?? []) {
-        if (item.sk === Devices.markerSortKey) {
-          if (typeof item.firstDeviceAt === "number") {
-            firstSeenAt = new Date(item.firstDeviceAt * 1000).toISOString();
-          }
-        } else if (typeof item.sk === "string") {
-          deviceIds.push(item.sk);
-        }
-      }
-      startKey = LastEvaluatedKey;
-    } while (startKey != null);
+    const firstDeviceAt = items.find((item) => item.sk === Devices.markerSortKey)?.firstDeviceAt;
+    const firstSeenAt =
+      typeof firstDeviceAt === "number" ? new Date(firstDeviceAt * 1000).toISOString() : null;
+    const deviceIds = items.flatMap((item) =>
+      typeof item.sk === "string" && item.sk !== Devices.markerSortKey ? [item.sk] : [],
+    );
 
     return { firstSeenAt, deviceIds };
   };
