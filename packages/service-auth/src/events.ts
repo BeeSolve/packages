@@ -11,7 +11,8 @@ type Event =
   | PasskeyRegistered
   | PasskeyAuthUsed
   | ImpersonationStarted
-  | ImpersonationEnded;
+  | ImpersonationEnded
+  | NewDeviceLogin;
 
 interface EmailInvitation {
   readonly type: "EmailInvitation";
@@ -154,6 +155,46 @@ interface ImpersonationEnded {
     readonly currentUserId: string;
     readonly targetUserId: string;
     readonly endedAt: string;
+  };
+}
+
+interface NewDeviceLogin {
+  readonly type: "NewDeviceLogin";
+  readonly detail: {
+    readonly accountId: string;
+    /**
+     * Email address of the account, null when it cannot be resolved (e.g. passkey account without email account).
+     */
+    readonly emailAddress: string | null;
+    /**
+     * ISO date of the login
+     */
+    readonly occurredAt: string;
+    readonly method: "emailCode" | "passkey";
+    /**
+     * True when the account had no known device before this login.
+     */
+    readonly isFirstDevice: boolean;
+    /**
+     * SHA-256 (base64url) of the device cookie; the sort key of the devices table.
+     */
+    readonly deviceHash: string;
+    /**
+     * Raw request signals. They are never stored by the auth service.
+     * Each is null when CloudFront did not provide it.
+     */
+    readonly ip: string | null;
+    readonly asn: string | null;
+    readonly country: string | null;
+    readonly region: string | null;
+    readonly city: string | null;
+    readonly userAgent: string | null;
+    readonly desktopViewer: boolean | null;
+    readonly mobileViewer: boolean | null;
+    readonly tabletViewer: boolean | null;
+    readonly androidViewer: boolean | null;
+    readonly iosViewer: boolean | null;
+    readonly smartTvViewer: boolean | null;
   };
 }
 

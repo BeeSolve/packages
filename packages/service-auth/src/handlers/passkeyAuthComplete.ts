@@ -4,7 +4,8 @@ import type { ActionTokensClient } from "@beesolve/action-tokens/sdk";
 import * as v from "valibot";
 
 import type { Accounts } from "../account.ts";
-import { addSetCookies } from "../cookie.ts";
+import { addSetCookies, parseDeviceId } from "../cookie.ts";
+import type { Devices } from "../devices.ts";
 import { BadRequestError, ForbiddenError } from "../errors.ts";
 import type { Events } from "../events.ts";
 import { verifySignature } from "../passkey/cose.ts";
@@ -14,9 +15,10 @@ import { Sessions } from "../session.ts";
 
 interface Dependencies {
   readonly actionTokens: Pick<ActionTokensClient, "use">;
-  readonly accounts: Pick<Accounts, "getOne" | "updateCounter">;
+  readonly accounts: Pick<Accounts, "getOne" | "getMany" | "updateCounter">;
   readonly sessions: Pick<Sessions, "createOne">;
   readonly events: Pick<Events, "putEvents">;
+  readonly devices: Pick<Devices, "trackLogin">;
   readonly requestBody: () => Promise<unknown>;
   readonly headers: Headers;
   readonly rpId: string;
@@ -51,6 +53,7 @@ export async function passkeyAuthComplete({
   accounts,
   sessions,
   events,
+  devices,
   requestBody,
   headers,
   rpId,
@@ -121,6 +124,16 @@ export async function passkeyAuthComplete({
     { type: "PasskeyAuthUsed", detail: { userId: account.id, credentialId } },
   );
 
+  const deviceId = await devices.trackLogin({
+    accountId: account.id,
+    // Passkey accounts have no email; the email account shares the same id.
+    getEmailAddress: async () =>
+      (await accounts.getMany(account.id)).find((item) => item.type === "email")?.username ?? null,
+    method: "passkey",
+    headers,
+    cookieToken: parseDeviceId(headers.get("cookie")),
+  });
+
   if (headers.get("accept")?.includes("application/json")) {
     return new Response(JSON.stringify({ redirectTo: redirectTo ?? "/" }), {
       status: 200,
@@ -130,6 +143,7 @@ export async function passkeyAuthComplete({
           "Content-Type": "application/json",
         }),
         cookies: [{ sid: session.id, maxAge: session.maxAge }],
+        deviceId,
       }),
     });
   }
@@ -142,6 +156,7 @@ export async function passkeyAuthComplete({
         Location: redirectTo ?? "/",
       }),
       cookies: [{ sid: session.id, maxAge: session.maxAge }],
+      deviceId,
     }),
   });
 }

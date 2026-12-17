@@ -14,6 +14,7 @@ import * as v from "valibot";
 
 import { Accounts } from "./src/account.ts";
 import { parseDataTokenCookie, parseSid } from "./src/cookie.ts";
+import { Devices } from "./src/devices.ts";
 import { toDynamoClient } from "./src/dynamo.ts";
 import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from "./src/errors.ts";
 import { Events } from "./src/events.ts";
@@ -36,6 +37,7 @@ const envSchema = v.object({
   SESSIONS_USER_ID_INDEX_NAME: v.string(),
   ACCOUNTS_TABLE_NAME: v.string(),
   ACCOUNTS_REVERSE_INDEX_NAME: v.string(),
+  DEVICES_TABLE_NAME: v.string(),
   EVENT_BUS_ARN: v.string(),
   BASE_URI: v.string(),
   ALLOW_SIGN_UP: v.pipe(
@@ -69,6 +71,10 @@ const envSchema = v.object({
     ),
     "true",
   ),
+  DEVICE_MAX_AGE: v.optional(
+    v.pipe(v.string(), v.transform(Number)),
+    "31536000", // 365 days
+  ),
   RP_ID: v.optional(v.string()),
   RP_NAME: v.optional(v.string(), "Auth"),
 });
@@ -91,6 +97,12 @@ const events = new Events({
   client: new EventBridge(),
   eventBusArn: env.EVENT_BUS_ARN,
   eventSource: env.EVENT_SOURCE,
+});
+const devices = new Devices({
+  dynamo,
+  tableName: env.DEVICES_TABLE_NAME,
+  events,
+  maxAge: env.DEVICE_MAX_AGE,
 });
 
 const cookiesToStrip = new Set(["__Host-SID", "__Host-DataToken"]);
@@ -167,6 +179,7 @@ const fetch = async (request: Request): Promise<Response> => {
         accounts,
         sessions,
         events,
+        devices,
         headers: request.headers,
         requestBody,
         allowSignUp: env.ALLOW_SIGN_UP,
@@ -242,6 +255,7 @@ const fetch = async (request: Request): Promise<Response> => {
         accounts,
         sessions,
         events,
+        devices,
         requestBody,
         headers: request.headers,
         rpId: env.RP_ID,

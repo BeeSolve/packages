@@ -1,0 +1,143 @@
+import { createHash, randomBytes } from "node:crypto";
+
+import { QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+
+import type { Events } from "./events.ts";
+import { printError } from "./util.ts";
+
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Recognizes returning devices by a random `__Host-DID` cookie. Only the SHA-256 of the
+ * cookie value is stored, so a database leak cannot be replayed as a device cookie.
+ * Raw request signals (IP, user agent, ...) are only put on the `NewDeviceLogin` event.
+ */
+export class Devices {
+  constructor(
+    private readonly props: {
+      readonly dynamo: Pick<DynamoDBDocumentClient, "send">;
+      readonly tableName: string;
+      readonly events: Pick<Events, "putEvents">;
+      readonly maxAge: number;
+    },
+  ) {}
+
+  /**
+   * Records the login on this device and emits `NewDeviceLogin` when the device is new.
+   * Never throws: device tracking must not fail a login. Always returns the cookie
+   * to set so the device cookie is refreshed (rolling expiry).
+   */
+  readonly trackLogin = async (props: {
+    readonly accountId: string;
+    readonly getEmailAddress: () => Promise<string | null>;
+    readonly method: "emailCode" | "passkey";
+    readonly headers: Headers;
+    readonly cookieToken: string | null;
+  }): Promise<{ readonly token: string; readonly maxAge: number }> => {
+    const token =
+      props.cookieToken != null && tokenPattern.test(props.cookieToken)
+        ? props.cookieToken
+        : randomBytes(32).toString("base64url");
+    const result = { token, maxAge: this.props.maxAge };
+
+    try {
+      const { isNew, isFirstDevice, deviceHash } = await this.recordDevice({
+        accountId: props.accountId,
+        token,
+      });
+      if (!isNew) return result;
+
+      await this.props.events.putEvents({
+        type: "NewDeviceLogin",
+        detail: {
+          accountId: props.accountId,
+          emailAddress: await props.getEmailAddress(),
+          occurredAt: new Date().toISOString(),
+          method: props.method,
+          isFirstDevice,
+          deviceHash,
+          ...Devices.signalsFromHeaders(props.headers),
+        },
+      });
+    } catch (error) {
+      printError(error);
+    }
+
+    return result;
+  };
+
+  private readonly recordDevice = async (props: {
+    readonly accountId: string;
+    readonly token: string;
+  }) => {
+    const deviceHash = createHash("sha256").update(props.token).digest("base64url");
+    const now = Math.floor(Date.now() / 1000);
+
+    const { Items: existing = [] } = await this.props.dynamo.send(
+      new QueryCommand({
+        TableName: this.props.tableName,
+        KeyConditionExpression: "#pk = :pk",
+        ExpressionAttributeNames: { "#pk": "pk" },
+        ExpressionAttributeValues: { ":pk": props.accountId },
+        Limit: 1,
+        ConsistentRead: true,
+      }),
+    );
+
+    const { Attributes: old } = await this.props.dynamo.send(
+      new UpdateCommand({
+        TableName: this.props.tableName,
+        Key: { pk: props.accountId, sk: deviceHash },
+        UpdateExpression:
+          "ADD #count :one SET lastSeenAt = :now, expiresAt = :expiresAt, firstSeenAt = if_not_exists(firstSeenAt, :now)",
+        ExpressionAttributeNames: { "#count": "count" },
+        ExpressionAttributeValues: {
+          ":one": 1,
+          ":now": now,
+          ":expiresAt": now + this.props.maxAge,
+        },
+        ReturnValues: "ALL_OLD",
+      }),
+    );
+
+    // DynamoDB TTL deletes lazily (up to 48 hours late), so an expired row still counts as new.
+    const isNew = old == null || typeof old.expiresAt !== "number" || old.expiresAt <= now;
+
+    return { isNew, isFirstDevice: isNew && existing.length === 0, deviceHash };
+  };
+
+  /**
+   * Reads raw signals from CloudFront headers. Every value is null when the header is
+   * absent. Viewer address and ASN are only present when the origin request policy
+   * forwards them.
+   */
+  static readonly signalsFromHeaders = (headers: Headers) => {
+    const flag = (name: string) => {
+      const value = headers.get(name);
+      return value == null ? null : value === "true";
+    };
+
+    return {
+      ip: Devices.stripPort(headers.get("cloudfront-viewer-address")),
+      asn: headers.get("cloudfront-viewer-asn"),
+      country: headers.get("cloudfront-viewer-country"),
+      region: headers.get("cloudfront-viewer-country-region"),
+      city: headers.get("cloudfront-viewer-city"),
+      userAgent: headers.get("user-agent"),
+      desktopViewer: flag("cloudfront-is-desktop-viewer"),
+      mobileViewer: flag("cloudfront-is-mobile-viewer"),
+      tabletViewer: flag("cloudfront-is-tablet-viewer"),
+      androidViewer: flag("cloudfront-is-android-viewer"),
+      iosViewer: flag("cloudfront-is-ios-viewer"),
+      smartTvViewer: flag("cloudfront-is-smarttv-viewer"),
+    };
+  };
+
+  /** `1.2.3.4:5678` -> `1.2.3.4`, `[2001:db8::1]:5678` -> `2001:db8::1`. */
+  private static readonly stripPort = (address: string | null): string | null => {
+    if (address == null || address === "") return null;
+    if (address.startsWith("[")) return address.slice(1, address.indexOf("]")) || null;
+    const colons = address.split(":").length - 1;
+    return colons === 1 ? address.slice(0, address.indexOf(":")) : address;
+  };
+}

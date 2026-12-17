@@ -82,6 +82,12 @@ interface CoreProps {
   readonly dataToken?: boolean;
   /** @default Duration.days(30) */
   readonly sessionDuration?: Duration;
+  /**
+   * How long a device stays recognized after its last login. The device cookie and the
+   * devices table TTL are refreshed on every login.
+   * @default Duration.days(365)
+   */
+  readonly deviceRetention?: Duration;
   /** @default Duration.minutes(10) */
   readonly otpExpiry?: Duration;
   /** @default Duration.seconds(60) */
@@ -802,7 +808,27 @@ function createTables(
     projectionType: ProjectionType.ALL,
   });
 
-  return { sessionsTable, sessionsByUserIdIndexName, accountsTable, accountsReverseIndexName };
+  const devicesTable = new TableV2(scope, "Devices", {
+    partitionKey: { name: "pk", type: AttributeType.STRING },
+    sortKey: { name: "sk", type: AttributeType.STRING },
+    billing: Billing.onDemand(),
+    deletionProtection: props.deletionProtection,
+    encryption: props.encryptionKey
+      ? TableEncryptionV2.customerManagedKey(props.encryptionKey)
+      : TableEncryptionV2.awsManagedKey(),
+    removalPolicy: props.removalPolicy,
+    timeToLiveAttribute: "expiresAt",
+    pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: props.isProd },
+    contributorInsightsSpecification: props.contributorInsights ? { enabled: true } : undefined,
+  });
+
+  return {
+    sessionsTable,
+    sessionsByUserIdIndexName,
+    accountsTable,
+    accountsReverseIndexName,
+    devicesTable,
+  };
 }
 
 function createAuthHandler(
@@ -812,6 +838,7 @@ function createAuthHandler(
     sessionsByUserIdIndexName: string;
     accountsTable: TableV2Type;
     accountsReverseIndexName: string;
+    devicesTable: TableV2Type;
     eventBus: ReturnType<typeof EventBus.fromEventBusArn>;
     eventSource: string;
     actionTokens: ActionTokens;
@@ -833,6 +860,10 @@ function createAuthHandler(
     SESSIONS_USER_ID_INDEX_NAME: props.sessionsByUserIdIndexName,
     ACCOUNTS_TABLE_NAME: props.accountsTable.tableName,
     ACCOUNTS_REVERSE_INDEX_NAME: props.accountsReverseIndexName,
+    DEVICES_TABLE_NAME: props.devicesTable.tableName,
+    DEVICE_MAX_AGE: String(
+      Math.round((coreProps.deviceRetention ?? Duration.days(365)).toSeconds()),
+    ),
     EVENT_BUS_ARN: props.eventBus.eventBusArn,
     EVENT_SOURCE: props.eventSource,
     BASE_URI: coreProps.frontendUri,
@@ -865,6 +896,7 @@ function createAuthHandler(
   props.sessionsTable.grantReadWriteData(authHandler);
   props.actionTokens.grantAccess(authHandler);
   props.accountsTable.grantReadWriteData(authHandler);
+  props.devicesTable.grant(authHandler, "dynamodb:UpdateItem", "dynamodb:Query");
   props.eventBus.grantPutEventsTo(authHandler);
   props.alarms?.reportLambdaErrors(authHandler);
   props.warmer?.keepActive(authHandler);

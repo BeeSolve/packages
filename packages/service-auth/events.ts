@@ -121,6 +121,31 @@ const impersonationEndedSchema = v.object({
   }),
 });
 
+const newDeviceLoginSchema = v.object({
+  "detail-type": v.literal("NewDeviceLogin"),
+  source: v.string(),
+  detail: v.object({
+    accountId: v.string(),
+    emailAddress: v.nullable(v.string()),
+    occurredAt: v.string(),
+    method: v.picklist(["emailCode", "passkey"]),
+    isFirstDevice: v.boolean(),
+    deviceHash: v.string(),
+    ip: v.nullable(v.string()),
+    asn: v.nullable(v.string()),
+    country: v.nullable(v.string()),
+    region: v.nullable(v.string()),
+    city: v.nullable(v.string()),
+    userAgent: v.nullable(v.string()),
+    desktopViewer: v.nullable(v.boolean()),
+    mobileViewer: v.nullable(v.boolean()),
+    tabletViewer: v.nullable(v.boolean()),
+    androidViewer: v.nullable(v.boolean()),
+    iosViewer: v.nullable(v.boolean()),
+    smartTvViewer: v.nullable(v.boolean()),
+  }),
+});
+
 const authEventSchema = v.variant("detail-type", [
   emailCodeAuthSchema,
   emailAddressVerifiedSchema,
@@ -133,6 +158,7 @@ const authEventSchema = v.variant("detail-type", [
   passkeyAuthUsedSchema,
   impersonationStartedSchema,
   impersonationEndedSchema,
+  newDeviceLoginSchema,
 ]);
 
 export type EmailCodeAuthEvent = v.InferOutput<typeof emailCodeAuthSchema>;
@@ -146,6 +172,7 @@ export type PasskeyRegisteredEvent = v.InferOutput<typeof passkeyRegisteredSchem
 export type PasskeyAuthUsedEvent = v.InferOutput<typeof passkeyAuthUsedSchema>;
 export type ImpersonationStartedEvent = v.InferOutput<typeof impersonationStartedSchema>;
 export type ImpersonationEndedEvent = v.InferOutput<typeof impersonationEndedSchema>;
+export type NewDeviceLoginEvent = v.InferOutput<typeof newDeviceLoginSchema>;
 
 export type EmailCodeAuthDetail = EmailCodeAuthEvent["detail"];
 export type EmailAddressVerifiedDetail = EmailAddressVerifiedEvent["detail"];
@@ -159,6 +186,7 @@ export type PasskeyRegisteredDetail = PasskeyRegisteredEvent["detail"];
 export type PasskeyAuthUsedDetail = PasskeyAuthUsedEvent["detail"];
 export type ImpersonationStartedDetail = ImpersonationStartedEvent["detail"];
 export type ImpersonationEndedDetail = ImpersonationEndedEvent["detail"];
+export type NewDeviceLoginDetail = NewDeviceLoginEvent["detail"];
 
 export type AuthEvent = v.InferOutput<typeof authEventSchema>;
 
@@ -213,4 +241,8 @@ export function isImpersonationStarted(event: unknown): event is ImpersonationSt
 
 export function isImpersonationEnded(event: unknown): event is ImpersonationEndedEvent {
   return v.is(impersonationEndedSchema, event);
+}
+
+export function isNewDeviceLogin(event: unknown): event is NewDeviceLoginEvent {
+  return v.is(newDeviceLoginSchema, event);
 }

@@ -629,18 +629,19 @@ request, exactly like a normal session (see
 
 All events are emitted on the configured bus with source `beesolve.auth.api` (or `beesolve.auth.<appId>` when `appId` is set).
 
-| Event                  | When                                                                      | Key fields                                                                      |
-| ---------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `EmailCodeAuth`        | Sign-in requested / code resent                                           | `accountId`, `code`, `expiresAt`, `emailAddress`, `referenceCode`, `baseUri`    |
-| `EmailAddressVerified` | New account created (first sign-in)                                       | `accountId`, `emailAddress`, `verifiedAt`                                       |
-| `DataToken`            | Sign-in complete with `dataToken: true`                                   | `accountId`, `emailAddress`, `dataToken`                                        |
-| `SuccessfulAuth`       | Sign-in succeeded                                                         | `userId`                                                                        |
-| `UnsuccessfulAuth`     | Sign-in failed (invalid code, or unregistered email while sign-up is off) | `code`, `reason`, and `emailAddress` (only when `code` is `emailNotRegistered`) |
-| `SessionInvalidated`   | Sign-out                                                                  | `sessionId`                                                                     |
-| `PasskeyRegistered`    | New passkey credential stored                                             | `userId`, `credentialId`                                                        |
-| `PasskeyAuthUsed`      | Successful passkey sign-in                                                | `userId`, `credentialId`                                                        |
-| `ImpersonationStarted` | SDK `impersonate` command succeeds                                        | `currentUserId`, `targetUserId`, `startedAt`                                    |
-| `ImpersonationEnded`   | `/auth/endImpersonation` completes                                        | `currentUserId`, `targetUserId`, `endedAt`                                      |
+| Event                  | When                                                                      | Key fields                                                                        |
+| ---------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `EmailCodeAuth`        | Sign-in requested / code resent                                           | `accountId`, `code`, `expiresAt`, `emailAddress`, `referenceCode`, `baseUri`      |
+| `EmailAddressVerified` | New account created (first sign-in)                                       | `accountId`, `emailAddress`, `verifiedAt`                                         |
+| `DataToken`            | Sign-in complete with `dataToken: true`                                   | `accountId`, `emailAddress`, `dataToken`                                          |
+| `SuccessfulAuth`       | Sign-in succeeded                                                         | `userId`                                                                          |
+| `UnsuccessfulAuth`     | Sign-in failed (invalid code, or unregistered email while sign-up is off) | `code`, `reason`, and `emailAddress` (only when `code` is `emailNotRegistered`)   |
+| `SessionInvalidated`   | Sign-out                                                                  | `sessionId`                                                                       |
+| `PasskeyRegistered`    | New passkey credential stored                                             | `userId`, `credentialId`                                                          |
+| `PasskeyAuthUsed`      | Successful passkey sign-in                                                | `userId`, `credentialId`                                                          |
+| `ImpersonationStarted` | SDK `impersonate` command succeeds                                        | `currentUserId`, `targetUserId`, `startedAt`                                      |
+| `ImpersonationEnded`   | `/auth/endImpersonation` completes                                        | `currentUserId`, `targetUserId`, `endedAt`                                        |
+| `NewDeviceLogin`       | Sign-in (email code or passkey) from a device not seen before             | `accountId`, `emailAddress`, `method`, `isFirstDevice`, `deviceHash`, raw signals |
 
 > **You must subscribe to `EmailCodeAuth` and send the email yourself.** Use `@beesolve/email-service` or any email provider. See the `authWithEmail` sample for a complete implementation.
 
@@ -648,6 +649,12 @@ All events are emitted on the configured bus with source `beesolve.auth.api` (or
 
 - `{ code: "invalidToken", reason }` — the submitted code was invalid, expired, or already used.
 - `{ code: "emailNotRegistered", emailAddress, reason }` — a sign-in was completed for an address that has no account while `allowSignUp` is `false`. Only this variant carries `emailAddress`; narrow on `code` before reading it. See [Unregistered sign-in behaviour](#unregistered-sign-in-behaviour).
+
+### New device login
+
+Each sign-in is recorded per device. A device is recognized by the `__Host-DID` cookie (32 random bytes, `HttpOnly; Secure; SameSite=Lax`, 365 days, refreshed on every sign-in). The `Devices` table stores only `SHA-256(cookie)` under `pk = accountId`, together with `count`, `firstSeenAt`, `lastSeenAt` and `expiresAt` (TTL). When the device is new (no cookie, an unknown cookie, or an expired row), `NewDeviceLogin` is emitted with the raw `ip`, `asn`, `country`, `region`, `city`, `userAgent` and device class flags. These are never stored. Each is `null` when CloudFront did not forward it. `isFirstDevice` is `true` when the account had no device rows, so consumers can skip the alert for a first sign-in. `emailAddress` is `null` when no email account exists for a passkey account.
+
+Tracking never fails a sign-in: errors are logged and the sign-in continues, so an alert can be lost. Set `deviceRetention` (default 365 days) to change how long a device stays recognized. Deploying adds the `Devices` DynamoDB table. Users sign in once more on each browser to be recognized, and that first sign-in per browser emits `NewDeviceLogin`.
 
 ### Consuming events
 
