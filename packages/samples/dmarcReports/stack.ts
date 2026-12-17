@@ -2,7 +2,8 @@ import { AuthGateway } from "@beesolve/auth-service/cdk";
 import { DmarcConsumer } from "@beesolve/dmarc-consumer/cdk";
 import { DmarcDashboard } from "@beesolve/dmarc-dashboard/cdk";
 import { DmarcReports } from "@beesolve/dmarc-reports/cdk";
-import { RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import { Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import { ResponseHeadersPolicy } from "aws-cdk-lib/aws-cloudfront";
 import type { Construct } from "constructs";
 
 export class DmarcReportsStack extends Stack {
@@ -42,6 +43,16 @@ export class DmarcReportsStack extends Stack {
       auth,
       consumer,
       realtime: { scope: "samples-dmarc-dev" },
+      responseHeadersPolicy: new ResponseHeadersPolicy(this, "DashboardHeaders", {
+        securityHeadersBehavior: {
+          strictTransportSecurity: {
+            accessControlMaxAge: Duration.days(365),
+            includeSubdomains: true,
+            override: false,
+          },
+          contentTypeOptions: { override: false },
+        },
+      }),
       emailSender: {
         name: "DMARC Dashboard",
         emailAddress: `no-reply@${recipient.split("@")[1]}`,

@@ -6,7 +6,11 @@ import type { DmarcConsumer } from "@beesolve/dmarc-consumer/cdk";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Realtime } from "@beesolve/realtime-server/cdk";
 import { Duration, Fn } from "aws-cdk-lib";
-import type { CfnDistribution, Distribution } from "aws-cdk-lib/aws-cloudfront";
+import type {
+  CfnDistribution,
+  Distribution,
+  IResponseHeadersPolicy,
+} from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import { Rule } from "aws-cdk-lib/aws-events";
 import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
@@ -31,6 +35,12 @@ export interface DmarcDashboardProps {
     /** Topic prefix, unique per app and stage. `[A-Za-z0-9_-]{1,128}`. */
     readonly scope: string;
   };
+  /**
+   * Response headers policy attached to the default behavior and every static asset behavior.
+   *
+   * @default No response headers policy.
+   */
+  readonly responseHeadersPolicy?: IResponseHeadersPolicy;
 }
 
 export class DmarcDashboard extends Construct {
@@ -46,6 +56,7 @@ export class DmarcDashboard extends Construct {
       runtime: "node",
       invokeMode: InvokeMode.BUFFERED,
       buildDirectory,
+      responseHeadersPolicy: props.responseHeadersPolicy,
       toDefaultOrigin: ({ handler }) => {
         props.auth.addAuthorizedEndpoint({ lambda: handler, path: "/{proxy+}" });
         props.auth.grantSdkAccess(handler);
