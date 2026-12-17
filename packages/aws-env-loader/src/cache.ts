@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { Stats } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -80,9 +81,11 @@ export function writeCache(props: {
 }): void {
   const filePath = cacheFilePath(props.identity);
   const directory = dirname(filePath);
-  if (!existsSync(directory)) {
-    mkdirSync(directory, { recursive: true });
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  if (!isOwnedByCurrentUser(lstatSync(directory))) {
+    return;
   }
+  chmodSync(directory, 0o700);
   const stored: StoredCache = {
     values: props.values,
     resolvedAt: Date.now(),
@@ -91,7 +94,8 @@ export function writeCache(props: {
     secretId: props.identity.config.secretId,
     resourcesHash: hashResources(props.resources),
   };
-  writeFileSync(filePath, JSON.stringify(stored), "utf8");
+  rmSync(filePath, { force: true });
+  writeFileSync(filePath, JSON.stringify(stored), { encoding: "utf8", mode: 0o600, flag: "wx" });
 }
 
 /**
@@ -104,6 +108,9 @@ export function readCache(props: {
   readonly cacheTtlMs?: number;
 }): CacheRecord | undefined {
   const filePath = cacheFilePath(props.identity);
+  if (!isTrustedPath(dirname(filePath)) || !isTrustedPath(filePath)) {
+    return undefined;
+  }
   const result = v.safeParse(storedCacheSchema, readJsonFile(filePath));
   if (!result.success) {
     return undefined;
@@ -147,6 +154,19 @@ function hashResources(resources: CachedResources): string {
     typeof value === "function" ? value.toString() : value,
   );
   return createHash("sha256").update(serialized).digest("hex");
+}
+
+function isOwnedByCurrentUser(stats: Stats): boolean {
+  return process.getuid == null || stats.uid === process.getuid();
+}
+
+function isTrustedPath(path: string): boolean {
+  try {
+    const stats = lstatSync(path);
+    return !stats.isSymbolicLink() && isOwnedByCurrentUser(stats) && (stats.mode & 0o022) === 0;
+  } catch {
+    return false;
+  }
 }
 
 function readJsonFile(filePath: string): unknown {

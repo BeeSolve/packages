@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 
-import { IpInfoCache } from "../index.ts";
+import { IpInfoCache, lookupIpInfo } from "../index.ts";
 
 function makeDynamo() {
   const send = mock(() => Promise.resolve({}));
@@ -183,5 +183,18 @@ describe("IpInfoCache", () => {
       expect(Object.keys(result).sort()).toEqual(["1.1.1.1", "8.8.8.8"]);
       expect(result["8.8.8.8"]?.asName).toBe("Google LLC");
     });
+  });
+});
+
+describe("lookupIpInfo", () => {
+  it("passes a timeout signal to fetch", async () => {
+    const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ip: "192.0.2.1" }),
+    );
+
+    await lookupIpInfo({ ip: "192.0.2.1", apiKey: "key" });
+
+    const init = fetchSpy.mock.calls[0]?.[1];
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 });

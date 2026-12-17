@@ -45,6 +45,12 @@ export const handler = asHttpV1Handler(async (request) => {
 The `Origin` request header is never used, because the client controls it. Using it would make
 `url.origin` equal to whatever the client sends, which defeats SvelteKit's CSRF check.
 
+`Host` and `X-Forwarded-Proto` are request headers, so they are client controlled unless a proxy in
+front of the function overwrites them. Without `ORIGIN`, `url.origin` and every link or redirect
+derived from it (for example in password-reset emails) can take an attacker-chosen host, and
+`X-Forwarded-Proto: http` downgrades the scheme. Set `ORIGIN` in every deployment that serves
+untrusted clients.
+
 Set `ORIGIN` whenever the function does not see the public host in `Host`. This is the case behind
 CloudFront with an origin request policy that does not forward the viewer `Host` (the `kit-on-lambda`
 setup, where `Host` is the Function URL host). Without it, same-site `POST` requests fail SvelteKit's

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import * as v from "valibot";
 
@@ -170,6 +171,24 @@ describe("cache", () => {
     expect(onDisk.region).toBe(identity.config.region);
     expect(onDisk.stackName).toBe(identity.config.stackName);
     expect(onDisk.secretId).toBe(identity.config.secretId);
+  });
+});
+
+describe("cache permissions", () => {
+  it("creates the directory with 0700 and the file with 0600", () => {
+    const identity = track(makeIdentity());
+    writeCache({ identity, resources, values: { A: "1" } });
+
+    expect(statSync(cacheFilePath(identity)).mode & 0o777).toBe(0o600);
+    expect(statSync(dirname(cacheFilePath(identity))).mode & 0o777).toBe(0o700);
+  });
+
+  it("misses when the cache file is writable by group or others", () => {
+    const identity = track(makeIdentity());
+    writeCache({ identity, resources, values: { A: "1" } });
+    chmodSync(cacheFilePath(identity), 0o666);
+
+    expect(readCache({ identity, resources })).toBeUndefined();
   });
 });
 
