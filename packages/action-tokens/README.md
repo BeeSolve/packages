@@ -186,6 +186,14 @@ const tokens = new ActionTokens({
 });
 ```
 
+### Hashing token values
+
+Pass `valueHashKey` to store `value` as HMAC-SHA256 instead of plaintext, so a read of the table does not expose live codes. HMAC with a secret key is used instead of a plain SHA-256 because OTPs have very little entropy (a 6-digit code has 1,000,000 possibilities) and an unkeyed hash of one can be reversed in milliseconds from a leaked table. Keep the key outside DynamoDB (for example in Secrets Manager), use at least 32 characters, and note that changing it invalidates all stored tokens. Hashing is off by default. `createNew`, `createNewWithThrottling` and `use` return the plaintext `value` you passed, while `peek` returns the stored value, which is the hash when hashing is enabled.
+
+```ts
+const tokens = new ActionTokensClient({ valueHashKey: await loadSecret() });
+```
+
 ## Local Development
 
 Tests use mocked DynamoDB calls — no real AWS resources needed:
@@ -200,6 +208,7 @@ bun test
 - **GSI lookups are eventually consistent.** When `owner` is omitted in `use()`, the query goes through the GSI which does not support strongly consistent reads. Provide `owner` when you have it.
 - **TTL cleanup is not instant.** DynamoDB deletes expired items within minutes, not immediately. Application code checks `expiresAt` before the TTL sweep runs, so expired tokens are rejected in real-time.
 - **One token per `(owner, action)` pair.** If you need multiple concurrent tokens for the same owner and purpose, use distinct `action` values (e.g., `verify-email:attempt-1`).
+- **Value-only lookup is not for sensitive flows.** Do not use the value-only lookup (`owner` omitted) for security-sensitive flows such as OTPs, sign-in codes or password resets. An unknown value has no record, so there is nothing to consume or throttle: an attacker can guess values without limit and only needs one hit among all live tokens for the `action`. Value-only lookup is acceptable only for high-entropy values (for example 32 random bytes) where guessing is infeasible. Otherwise pass `owner`, so wrong guesses burn `remainingUses`.
 - **Throttle records share the same table.** They use the key pattern `owner: "throttle#<id>"` and are cleaned up by TTL like regular tokens.
 
 ## Troubleshooting
@@ -223,7 +232,7 @@ It atomically sets `remainingUses` to `0` when the value matches, ensuring no co
 
 **Can I look up a token without knowing the owner?**
 
-Yes — omit `owner` in `use()`. The call uses the GSI to query by `(value, action)`. This works for magic-link clicks where the owner is not yet known.
+Yes — omit `owner` in `use()`. The call uses the GSI to query by `(value, action)`. This works for magic-link clicks where the owner is not yet known, but only with high-entropy values. Do not use the value-only lookup (`owner` omitted) for security-sensitive flows such as OTPs, sign-in codes or password resets. See Caveats.
 
 **Why both a primary key and a GSI lookup in `use()`?**
 

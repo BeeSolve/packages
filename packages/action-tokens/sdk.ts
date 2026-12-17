@@ -15,11 +15,23 @@ const env = v.parse(envSchema, process.env);
 export class ActionTokensClient {
   private readonly model: ActionTokens;
 
-  constructor(props: { dynamoDbClient?: DynamoDBDocumentClient } = {}) {
+  constructor(
+    props: {
+      dynamoDbClient?: DynamoDBDocumentClient;
+      /**
+       * Secret used to store token values as HMAC-SHA256 instead of plaintext. Keep it outside
+       * DynamoDB and at least 32 characters long.
+       *
+       * @default undefined - values are stored in plaintext
+       */
+      valueHashKey?: string;
+    } = {},
+  ) {
     this.model = new ActionTokens({
       dynamo: props.dynamoDbClient ?? toDynamoClient(),
       tableName: env.BEESOLVE_ACTION_TOKENS_TABLE_NAME,
       valueIndexName: env.BEESOLVE_ACTION_TOKENS_INDEX_NAME,
+      valueHashKey: props.valueHashKey,
     });
   }
 
