@@ -53,9 +53,7 @@ const emailAccount = { id: "acc-123", username: "user@example.com", type: "email
 function createDeps(overrides: Record<string, unknown> = {}) {
   const events = { putEvents: mock((..._args: Array<any>) => Promise.resolve()) };
   const devicesDynamo = {
-    send: mock((command: { constructor: { name: string } }): Promise<any> =>
-      Promise.resolve(command.constructor.name === "QueryCommand" ? { Items: [] } : {}),
-    ),
+    send: mock((_command: { input: any }): Promise<any> => Promise.resolve({})),
   };
   return {
     devicesDynamo,
@@ -108,12 +106,8 @@ describe("passkeyAuthComplete device tracking", () => {
   test("known device emits no NewDeviceLogin", async () => {
     const token = "k".repeat(43);
     const deps = createDeps({ headers: new Headers({ cookie: `__Host-DID=${token}` }) });
-    deps.devicesDynamo.send.mockImplementation((command: { constructor: { name: string } }) =>
-      Promise.resolve(
-        command.constructor.name === "QueryCommand"
-          ? { Items: [{}] }
-          : { Attributes: { expiresAt: Math.floor(Date.now() / 1000) + 1000 } },
-      ),
+    deps.devicesDynamo.send.mockImplementation(() =>
+      Promise.resolve({ Attributes: { expiresAt: Math.floor(Date.now() / 1000) + 1000 } }),
     );
 
     const res = await passkeyAuthComplete(deps);

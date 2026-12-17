@@ -43,9 +43,7 @@ const mockSession = {
 function createDeps(overrides: Record<string, unknown> = {}) {
   const events = { putEvents: mock(() => Promise.resolve()) };
   const devicesDynamo = {
-    send: mock((command: { constructor: { name: string } }): Promise<any> =>
-      Promise.resolve(command.constructor.name === "QueryCommand" ? { Items: [] } : {}),
-    ),
+    send: mock((_command: { input: any }): Promise<any> => Promise.resolve({})),
   };
   return {
     devicesDynamo,
@@ -225,12 +223,8 @@ describe("signInComplete", () => {
     const deps = createDeps({
       headers: new Headers({ cookie: `__Host-DID=${deviceToken}` }),
     });
-    deps.devicesDynamo.send.mockImplementation((command: { constructor: { name: string } }) =>
-      Promise.resolve(
-        command.constructor.name === "QueryCommand"
-          ? { Items: [{}] }
-          : { Attributes: { expiresAt: Math.floor(Date.now() / 1000) + 1000 } },
-      ),
+    deps.devicesDynamo.send.mockImplementation(() =>
+      Promise.resolve({ Attributes: { expiresAt: Math.floor(Date.now() / 1000) + 1000 } }),
     );
 
     const res = await signInComplete(deps);
@@ -244,8 +238,8 @@ describe("signInComplete", () => {
 
   test("a second device for the account has isFirstDevice false", async () => {
     const deps = createDeps();
-    deps.devicesDynamo.send.mockImplementation((command: { constructor: { name: string } }) =>
-      Promise.resolve(command.constructor.name === "QueryCommand" ? { Items: [{}] } : {}),
+    deps.devicesDynamo.send.mockImplementation((command: { input: any }) =>
+      Promise.resolve(command.input.Key.sk === "#account" ? { Attributes: {} } : {}),
     );
 
     await signInComplete(deps);

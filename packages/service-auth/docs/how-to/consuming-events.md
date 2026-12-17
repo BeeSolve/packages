@@ -255,4 +255,4 @@ if (isNewDeviceLogin(event) && !event.detail.isFirstDevice && event.detail.email
 }
 ```
 
-The event carries the raw `ip`, `asn`, `country`, `region`, `city`, `userAgent` and device class flags, none of which the auth service stores. `ip` and `asn` come from the `CloudFront-Viewer-Address` and `CloudFront-Viewer-ASN` headers and are `null` when the origin request policy does not forward them. `isFirstDevice` is `true` for an account's first recorded device, which usually is its sign-up and not worth an alert.
+The event carries the raw `ip`, `asn`, `country`, `region`, `city`, `userAgent` and device class flags, none of which the auth service stores. `ip` and `asn` come from the `CloudFront-Viewer-Address` and `CloudFront-Viewer-ASN` headers and are `null` when the origin request policy does not forward them. `isFirstDevice` is `true` for an account's first recorded device (tracked by a permanent marker row, so it stays `false` after old device rows expire; accounts created before the upgrade report `true` once), which usually is its sign-up and not worth an alert.

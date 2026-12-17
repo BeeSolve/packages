@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 import type { Events } from "./events.ts";
 import { printError } from "./util.ts";
@@ -73,17 +73,6 @@ export class Devices {
     const deviceHash = createHash("sha256").update(props.token).digest("base64url");
     const now = Math.floor(Date.now() / 1000);
 
-    const { Items: existing = [] } = await this.props.dynamo.send(
-      new QueryCommand({
-        TableName: this.props.tableName,
-        KeyConditionExpression: "#pk = :pk",
-        ExpressionAttributeNames: { "#pk": "pk" },
-        ExpressionAttributeValues: { ":pk": props.accountId },
-        Limit: 1,
-        ConsistentRead: true,
-      }),
-    );
-
     const { Attributes: old } = await this.props.dynamo.send(
       new UpdateCommand({
         TableName: this.props.tableName,
@@ -103,8 +92,36 @@ export class Devices {
     // DynamoDB TTL deletes lazily (up to 48 hours late), so an expired row still counts as new.
     const isNew = old == null || typeof old.expiresAt !== "number" || old.expiresAt <= now;
 
-    return { isNew, isFirstDevice: isNew && existing.length === 0, deviceHash };
+    if (!isNew) return { isNew, isFirstDevice: false, deviceHash };
+
+    return { isNew, isFirstDevice: await this.isFirstDevice(props.accountId, now), deviceHash };
   };
+
+  /**
+   * Sets the permanent per-account marker row (no `expiresAt`, so TTL never removes it).
+   * `ALL_OLD` is atomic, so of two racing first logins exactly one sees no old item.
+   * If the write fails, returns `false`: the alert is sent instead of being suppressed.
+   */
+  private readonly isFirstDevice = async (accountId: string, now: number): Promise<boolean> => {
+    try {
+      const { Attributes: old } = await this.props.dynamo.send(
+        new UpdateCommand({
+          TableName: this.props.tableName,
+          Key: { pk: accountId, sk: Devices.markerSortKey },
+          UpdateExpression: "SET firstDeviceAt = if_not_exists(firstDeviceAt, :now)",
+          ExpressionAttributeValues: { ":now": now },
+          ReturnValues: "ALL_OLD",
+        }),
+      );
+      return old == null;
+    } catch (error) {
+      printError(error);
+      return false;
+    }
+  };
+
+  /** Reserved sort key of the marker row. Device hashes are base64url and cannot start with `#`. */
+  static readonly markerSortKey = "#account";
 
   /**
    * Reads raw signals from CloudFront headers. Every value is null when the header is

@@ -11,9 +11,9 @@ Security-conscious apps email users when their account is used from a browser th
 ## Decision
 
 1. Recognize a device by a `__Host-DID` cookie: 32 random bytes, base64url, `HttpOnly; Secure; SameSite=Lax; Path=/`, `Max-Age` 365 days, re-issued on every login.
-2. Store devices in a new DynamoDB table `Devices`: `pk = accountId`, `sk = SHA-256(cookie)`, attributes `count`, `firstSeenAt`, `lastSeenAt`, `expiresAt` (TTL). Querying `pk` lists all devices of an account.
+2. Store devices in a new DynamoDB table `Devices`: `pk = accountId`, `sk = SHA-256(cookie)`, attributes `count`, `firstSeenAt`, `lastSeenAt`, `expiresAt` (TTL). Querying `pk` lists all devices of an account, but the table also holds one marker row per account (decision 4), so listings must exclude it, for example with the key condition `pk = :pk AND sk > "#"`.
 3. On each login run one `UpdateItem` (`ADD count 1`, `SET lastSeenAt`, `expiresAt`, `firstSeenAt = if_not_exists(...)`) with `ReturnValues: ALL_OLD`. No old item, or an old item whose `expiresAt` has passed (TTL deletes lag up to 48 hours), means the device is new.
-4. A `Query` with `Limit 1` on `pk` before the update tells whether the account had any device. It becomes `isFirstDevice` on the event.
+4. Only when the device is new, one more `UpdateItem` writes a permanent marker row in the same table: `pk = accountId`, `sk = "#account"` (reserved, device hashes use only `A-Za-z0-9-_` so they cannot collide), `SET firstDeviceAt = if_not_exists(firstDeviceAt, :now)`, `ReturnValues: ALL_OLD`, and no `expiresAt`. No old item means `isFirstDevice` is `true`. If the marker write fails, the event is still emitted with `isFirstDevice: false`, so the alert is sent instead of suppressed. Delete the marker row together with the account's other data when an account is deleted.
 5. A new device emits `NewDeviceLogin` with `accountId`, `emailAddress`, `occurredAt`, `method` (`emailCode` or `passkey`), `isFirstDevice`, `deviceHash` and the raw signals from request headers. Consumers filter on `isFirstDevice`.
 6. Tracking is non-blocking. Errors are caught and logged without request data, and the login proceeds. The write happens before the emit, so a failure between them loses one alert.
 
@@ -33,14 +33,15 @@ A cookie from another account's browser, or a forged one, has no row under this 
 
 ### 4. Atomic write with ALL_OLD
 
-One conditional-free `UpdateItem` increments `count` atomically and tells new from known in the same round trip. `ConsistentRead` on the `Query` keeps `isFirstDevice` correct for two quick logins.
+One conditional-free `UpdateItem` increments `count` atomically and tells new from known in the same round trip. `ALL_OLD` on the marker `UpdateItem` is atomic too, so of two racing first logins exactly one gets `isFirstDevice: true`. The marker never expires, so `isFirstDevice` stays correct after all device rows have expired.
 
 ## Consequences
 
 - Deploying adds a `Devices` table and a `deviceRetention` prop (default 365 days). Every user is "new" on each browser the first time after deploy.
 - Clearing cookies, private windows and new browsers count as new devices. Cookie theft (copying `__Host-DID`) is not detected.
-- Each login costs one `Query` and one `UpdateItem` on the Devices table, plus one `Query` on the Accounts table for passkey logins on a new device (to find the email).
-- `isFirstDevice` can be `false` when the only existing rows are expired but not yet deleted by TTL.
+- A login from a known device costs one `UpdateItem` on the Devices table. A new device costs a second `UpdateItem` for the marker, plus one `Query` on the Accounts table for passkey logins on a new device (to find the email).
+- Accounts that exist before deploy have no marker, so their next new-device login reports `isFirstDevice: true` once.
+- If the marker write fails, `isFirstDevice` is `false` for that login even for a first device, and the next new-device login would then report `true`.
 - `ip` and `asn` depend on CloudFront forwarding `CloudFront-Viewer-Address` and `CloudFront-Viewer-ASN`. The AWS docs list them as viewer headers, but it was not confirmed that `ALL_VIEWER_EXCEPT_HOST_HEADER` forwards them, so they are nullable. Country, region and city are already read from CloudFront headers for sessions.
 - Failures are logged, not alarmed on, because they are swallowed by design.
 - Retention of the raw data is the consumer's responsibility.

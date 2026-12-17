@@ -896,7 +896,7 @@ function createAuthHandler(
   props.sessionsTable.grantReadWriteData(authHandler);
   props.actionTokens.grantAccess(authHandler);
   props.accountsTable.grantReadWriteData(authHandler);
-  props.devicesTable.grant(authHandler, "dynamodb:UpdateItem", "dynamodb:Query");
+  props.devicesTable.grant(authHandler, "dynamodb:UpdateItem");
   props.eventBus.grantPutEventsTo(authHandler);
   props.alarms?.reportLambdaErrors(authHandler);
   props.warmer?.keepActive(authHandler);

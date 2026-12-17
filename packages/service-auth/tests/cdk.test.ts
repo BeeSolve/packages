@@ -100,7 +100,7 @@ describe.each([
     expect(fn.Properties.Environment.Variables.DEVICE_MAX_AGE).toBe("2592000");
   });
 
-  it("grants the auth handler only UpdateItem and Query on the devices table", () => {
+  it("grants the auth handler only UpdateItem (no Query) on the devices table", () => {
     const template = synth();
     const [, fn] = authHandler(template);
     const role = fn.Properties.Role["Fn::GetAtt"][0];
@@ -113,6 +113,6 @@ describe.each([
     const actions = devicesStatements.flatMap((statement: { Action: string | Array<string> }) =>
       [statement.Action].flat(),
     );
-    expect(actions.toSorted()).toEqual(["dynamodb:Query", "dynamodb:UpdateItem"]);
+    expect(actions.toSorted()).toEqual(["dynamodb:UpdateItem"]);
   });
 });

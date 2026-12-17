@@ -7,13 +7,17 @@ import { Devices } from "../src/devices.ts";
 
 const maxAge = 31_536_000;
 
-/** In-memory stand-in for the devices table: handles the Query and UpdateItem the module sends. */
+/** In-memory stand-in for the devices table: handles the UpdateItems the module sends (device rows and the marker row). */
 function createFakeDynamo(rows: Array<Record<string, unknown>> = []) {
   const send = mock((command: { constructor: { name: string }; input: any }) => {
     const { input } = command;
-    if (command.constructor.name === "QueryCommand") {
-      const items = rows.filter((row) => row.pk === input.ExpressionAttributeValues[":pk"]);
-      return Promise.resolve({ Items: items.slice(0, input.Limit) });
+    if (command.constructor.name !== "UpdateCommand") throw new Error("unexpected command");
+    if (input.Key.sk === "#account") {
+      const marker = rows.find((row) => row.pk === input.Key.pk && row.sk === "#account");
+      if (marker == null) {
+        rows.push({ ...input.Key, firstDeviceAt: input.ExpressionAttributeValues[":now"] });
+      }
+      return Promise.resolve(marker == null ? {} : { Attributes: marker });
     }
     const index = rows.findIndex((row) => row.pk === input.Key.pk && row.sk === input.Key.sk);
     const old = rows[index];
@@ -91,7 +95,7 @@ describe("Devices.trackLogin", () => {
     });
     expect(new Date(event.detail.occurredAt).toISOString()).toBe(event.detail.occurredAt);
 
-    expect(dynamo.rows).toHaveLength(1);
+    expect(dynamo.rows).toHaveLength(2);
     const stored = JSON.stringify(dynamo.rows);
     expect(stored).not.toContain(token);
     expect(stored).not.toContain("203.0.113.7");
@@ -186,27 +190,91 @@ describe("Devices.trackLogin", () => {
     expect(event.detail.isFirstDevice).toBe(true);
   });
 
-  test("isFirstDevice is false when the account already has another device", async () => {
+  const commandNames = (dynamo: { calls: Array<Array<any>> }) =>
+    dynamo.calls.map((call) => call[0].constructor.name);
+
+  test("known device makes exactly one DynamoDB call: no query, no marker", async () => {
     const dynamo = createFakeDynamo([
-      {
-        pk: "acc-1",
-        sk: hash("b".repeat(43)),
-        count: 1,
-        firstSeenAt: 1,
-        expiresAt: nowSeconds() + 1000,
-      },
+      { pk: "acc-1", sk: hash(token), count: 1, firstSeenAt: 1, expiresAt: nowSeconds() + 1000 },
     ]);
+    const { devices, events } = createDevices(dynamo);
+
+    await track(devices);
+
+    expect(dynamo.calls).toHaveLength(1);
+    expect(commandNames(dynamo)).toEqual(["UpdateCommand"]);
+    expect(dynamo.calls[0]?.[0].input.Key).toEqual({ pk: "acc-1", sk: hash(token) });
+    expect(events.putEvents).not.toHaveBeenCalled();
+  });
+
+  test("new device updates the device row, then the permanent marker row", async () => {
+    const dynamo = createFakeDynamo();
+    const { devices } = createDevices(dynamo);
+    const before = nowSeconds();
+
+    await track(devices);
+
+    expect(commandNames(dynamo)).toEqual(["UpdateCommand", "UpdateCommand"]);
+    expect(dynamo.calls[0]?.[0].input.Key).toEqual({ pk: "acc-1", sk: hash(token) });
+    const marker = dynamo.calls[1]?.[0].input;
+    expect(marker.TableName).toBe("Devices");
+    expect(marker.Key).toEqual({ pk: "acc-1", sk: "#account" });
+    expect(marker.UpdateExpression).toBe("SET firstDeviceAt = if_not_exists(firstDeviceAt, :now)");
+    expect(marker.ReturnValues).toBe("ALL_OLD");
+    expect(marker.ExpressionAttributeValues[":now"]).toBeGreaterThanOrEqual(before);
+    expect(JSON.stringify(marker)).not.toContain("expiresAt");
+    expect(dynamo.rows.find((row) => row.sk === "#account")).not.toHaveProperty("expiresAt");
+  });
+
+  test("marker without old Attributes means isFirstDevice true", async () => {
+    const { devices, events } = createDevices(createFakeDynamo());
+
+    await track(devices);
+
+    const event = (events.putEvents.mock.calls as Array<Array<any>>)[0]?.[0];
+    expect(event.detail.isFirstDevice).toBe(true);
+  });
+
+  test("marker with old Attributes means isFirstDevice false, even with no device rows left", async () => {
+    const dynamo = createFakeDynamo([{ pk: "acc-1", sk: "#account", firstDeviceAt: 1 }]);
     const { devices, events } = createDevices(dynamo);
 
     await track(devices);
 
     const event = (events.putEvents.mock.calls as Array<Array<any>>)[0]?.[0];
     expect(event.detail.isFirstDevice).toBe(false);
-    const query = dynamo.calls
-      .map((call) => call[0])
-      .find((c) => c.constructor.name === "QueryCommand");
-    expect(query.input.Limit).toBe(1);
-    expect(query.input.ExpressionAttributeValues).toEqual({ ":pk": "acc-1" });
+    expect(dynamo.rows.find((row) => row.sk === "#account")?.firstDeviceAt).toBe(1);
+  });
+
+  test("an expired device row is new and the marker decides isFirstDevice", async () => {
+    const dynamo = createFakeDynamo([
+      { pk: "acc-1", sk: hash(token), count: 5, firstSeenAt: 1, expiresAt: nowSeconds() - 10 },
+      { pk: "acc-1", sk: "#account", firstDeviceAt: 1 },
+    ]);
+    const { devices, events } = createDevices(dynamo);
+
+    await track(devices);
+
+    expect(commandNames(dynamo)).toEqual(["UpdateCommand", "UpdateCommand"]);
+    const event = (events.putEvents.mock.calls as Array<Array<any>>)[0]?.[0];
+    expect(event.detail.isFirstDevice).toBe(false);
+  });
+
+  test("marker failure still emits the event with isFirstDevice false", async () => {
+    const inner = createFakeDynamo();
+    const send = mock((command: any) =>
+      command.input.Key.sk === "#account"
+        ? Promise.reject(new Error("throttled"))
+        : inner.send(command),
+    );
+    const { devices, events } = createDevices({ send });
+
+    const result = await track(devices);
+
+    expect(result).toEqual({ token, maxAge });
+    expect(events.putEvents).toHaveBeenCalledTimes(1);
+    const event = (events.putEvents.mock.calls as Array<Array<any>>)[0]?.[0];
+    expect(event.detail.isFirstDevice).toBe(false);
   });
 
   test("DynamoDB failure does not throw and still returns the cookie", async () => {
