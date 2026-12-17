@@ -1,33 +1,50 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+export const hmacAlgorithms = ["SHA256", "SHA384", "SHA512"] as const;
+
+export type HmacAlgorithm = (typeof hmacAlgorithms)[number];
+
 export interface HmacConfig {
   /**
-   * Preshared key which is used for signinatures.
+   * Preshared key which is used for signatures. Hex encoded, at least 32 bytes
+   * (64 hex characters), for example `openssl rand -hex 32`.
    */
   readonly preSharedKey: string;
   /**
    * Signature algorithm.
    *
-   * On recent releases of OpenSSL, `openssl list -digest-algorithms` will display the available digest algorithms.
-   *
    * @default "SHA256"
    */
-  readonly algorithm?: string;
+  readonly algorithm?: HmacAlgorithm;
 }
 
+const minKeyBytes = 32;
+
 export class HmacSigner {
-  constructor(private readonly config: HmacConfig) {}
+  private readonly key: Buffer;
+  private readonly algorithm: HmacAlgorithm;
+
+  constructor(config: HmacConfig) {
+    const algorithm = config.algorithm ?? "SHA256";
+    if (!hmacAlgorithms.includes(algorithm)) {
+      throw new Error(`Unsupported HMAC algorithm. Use one of: ${hmacAlgorithms.join(", ")}.`);
+    }
+    if (!/^(?:[0-9a-fA-F]{2})+$/.test(config.preSharedKey)) {
+      throw new Error("HMAC preSharedKey must be a hex encoded string.");
+    }
+    const key = Buffer.from(config.preSharedKey, "hex");
+    if (key.length < minKeyBytes) {
+      throw new Error(`HMAC preSharedKey must be at least ${minKeyBytes} bytes.`);
+    }
+    this.key = key;
+    this.algorithm = algorithm;
+  }
 
   /**
    * Signs provided value with HMAC signature.
    */
   readonly sign = (value: string): string => {
-    return createHmac(
-      this.config.algorithm ?? "SHA256",
-      Buffer.from(this.config.preSharedKey, "hex"),
-    )
-      .update(value)
-      .digest("hex");
+    return createHmac(this.algorithm, this.key).update(value).digest("hex");
   };
 
   /**
