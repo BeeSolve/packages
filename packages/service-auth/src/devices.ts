@@ -130,8 +130,8 @@ export class Devices {
 
   /**
    * Lists the devices of an account with a single paginated `Query` on `pk`. The marker
-   * row is not excluded by a key condition: it is read from the result and supplies
-   * `firstSeenAt`, every other sort key is a device hash. `firstSeenAt` is `null` when
+   * row is not excluded by a key condition: it is read as the first item of the result and
+   * supplies `firstSeenAt`, every other sort key is a device hash. `firstSeenAt` is `null` when
    * there is no marker (accounts that existed before the marker was introduced).
    */
   static readonly list = async (props: {
@@ -148,11 +148,18 @@ export class Devices {
       },
     });
 
-    const firstDeviceAt = items.find((item) => item.sk === Devices.markerSortKey)?.firstDeviceAt;
+    // Relies on DynamoDB returning the items of one partition in ascending sort-key (UTF-8 byte)
+    // order, which `queryAll` preserves across pages. The marker sort key `#account` (0x23) sorts
+    // before every device hash (base64url characters are 0x2D or higher), so when the marker
+    // exists it is the first item. It can be missing (accounts created before the marker was
+    // introduced, or a failed marker write), so the first item is only skipped when it is the marker.
+    const [first, ...rest] = items;
+    const hasMarker = first?.sk === Devices.markerSortKey;
+    const firstDeviceAt = hasMarker ? first.firstDeviceAt : null;
     const firstSeenAt =
       typeof firstDeviceAt === "number" ? new Date(firstDeviceAt * 1000).toISOString() : null;
-    const deviceIds = items.flatMap((item) =>
-      typeof item.sk === "string" && item.sk !== Devices.markerSortKey ? [item.sk] : [],
+    const deviceIds = (hasMarker ? rest : items).flatMap((item) =>
+      typeof item.sk === "string" ? [item.sk] : [],
     );
 
     return { firstSeenAt, deviceIds };

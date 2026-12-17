@@ -354,12 +354,17 @@ describe("NewDeviceLogin consumer schema", () => {
   });
 });
 
-/** Fake table that serves Query pages of `pageSize` rows, following ExclusiveStartKey. */
-function createQueryDynamo(rows: Array<Record<string, unknown>>, pageSize = 100) {
+/** Fake table that serves Query pages of `pageSize` rows, following ExclusiveStartKey. Rows come back in ascending sort-key (byte) order like DynamoDB unless `sorted` is false. */
+function createQueryDynamo(rows: Array<Record<string, unknown>>, pageSize = 100, sorted = true) {
   const send = mock((command: { constructor: { name: string }; input: any }) => {
     if (command.constructor.name !== "QueryCommand") throw new Error("unexpected command");
     const { input } = command;
-    const all = rows.filter((row) => row.pk === input.ExpressionAttributeValues[":pk"]);
+    const matching = rows.filter((row) => row.pk === input.ExpressionAttributeValues[":pk"]);
+    const all = sorted
+      ? matching.toSorted((a, b) =>
+          Buffer.compare(Buffer.from(String(a.sk)), Buffer.from(String(b.sk))),
+        )
+      : matching;
     const start =
       input.ExclusiveStartKey == null
         ? 0
@@ -404,6 +409,44 @@ describe("Devices.list", () => {
   test("returns null firstSeenAt without a marker", async () => {
     const dynamo = createQueryDynamo([{ pk: "acc-1", sk: "hash-a" }]);
     expect(await list(dynamo)).toEqual({ firstSeenAt: null, deviceIds: ["hash-a"] });
+  });
+
+  test("returns rows in sort-key order even when the marker was written last", async () => {
+    const dynamo = createQueryDynamo([
+      { pk: "acc-1", sk: "hash-b" },
+      { pk: "acc-1", sk: "-lowest" },
+      { pk: "acc-1", sk: "#account", firstDeviceAt: 1_700_000_000 },
+    ]);
+
+    expect(await list(dynamo)).toEqual({
+      firstSeenAt: new Date(1_700_000_000_000).toISOString(),
+      deviceIds: ["-lowest", "hash-b"],
+    });
+  });
+
+  test("does not drop the first device when the marker is missing", async () => {
+    const dynamo = createQueryDynamo([
+      { pk: "acc-1", sk: "-first-device" },
+      { pk: "acc-1", sk: "hash-b" },
+    ]);
+
+    expect(await list(dynamo)).toEqual({
+      firstSeenAt: null,
+      deviceIds: ["-first-device", "hash-b"],
+    });
+  });
+
+  test("only reads the marker from the first item (relies on sort order)", async () => {
+    const dynamo = createQueryDynamo(
+      [
+        { pk: "acc-1", sk: "hash-a" },
+        { pk: "acc-1", sk: "#account", firstDeviceAt: 1_700_000_000 },
+      ],
+      100,
+      false,
+    );
+
+    expect(await list(dynamo)).toEqual({ firstSeenAt: null, deviceIds: ["hash-a", "#account"] });
   });
 
   test("returns an empty result for an unknown account", async () => {
