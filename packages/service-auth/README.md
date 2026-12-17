@@ -451,6 +451,13 @@ const { id } = await auth.invoke({
 // List active sessions
 const sessions = await auth.invoke({ type: "sessionList", request: { accountId: id } });
 
+// List the devices of an account (see "New device login")
+const { firstSeenAt, deviceIds } = await auth.invoke({
+  type: "deviceList",
+  request: { accountId: id },
+});
+// → { firstSeenAt: string | null, deviceIds: string[] }
+
 // Delete all sessions (force sign-out everywhere)
 await auth.invoke({
   type: "deleteAllSessions",
@@ -653,6 +660,8 @@ All events are emitted on the configured bus with source `beesolve.auth.api` (or
 ### New device login
 
 Each sign-in is recorded per device. A device is recognized by the `__Host-DID` cookie (32 random bytes, `HttpOnly; Secure; SameSite=Lax`, 365 days, refreshed on every sign-in). The `Devices` table stores only `SHA-256(cookie)` under `pk = accountId`, together with `count`, `firstSeenAt`, `lastSeenAt` and `expiresAt` (TTL). When the device is new (no cookie, an unknown cookie, or an expired row), `NewDeviceLogin` is emitted with the raw `ip`, `asn`, `country`, `region`, `city`, `userAgent` and device class flags. These are never stored. Each is `null` when CloudFront did not forward it. `isFirstDevice` is `true` when the account's permanent marker row (`sk = "#account"` in the Devices table, no TTL) did not exist yet, so consumers can skip the alert for a first sign-in. `emailAddress` is `null` when no email account exists for a passkey account.
+
+To list an account's devices, invoke the SDK `deviceList` command. It returns `{ firstSeenAt, deviceIds }`: `firstSeenAt` is an ISO date taken from the marker row (`null` for accounts that existed before the marker was introduced) and `deviceIds` are the device hashes (the sort keys of all other rows). The SDK handler runs one `Query` on `pk = accountId`, follows `LastEvaluatedKey`, and filters the marker in memory. Consumers need no DynamoDB permission, only `grantSdkAccess`. To tell which device a request comes from, pass its `Cookie` header to `parseDeviceHash` from `@beesolve/auth-service/sdk`. It returns SHA-256 of the `__Host-DID` token in base64url, the same value as the event `deviceHash` and an entry of `deviceIds`, or `null` when the cookie is absent or malformed.
 
 Tracking never fails a sign-in: errors are logged and the sign-in continues, so an alert can be lost. Set `deviceRetention` (default 365 days) to change how long a device stays recognized. Deploying adds the `Devices` DynamoDB table. Users sign in once more on each browser to be recognized, and that first sign-in per browser emits `NewDeviceLogin`.
 

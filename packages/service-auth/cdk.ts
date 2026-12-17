@@ -981,6 +981,7 @@ function createSdkHandler(
     sessionsByUserIdIndexName: string;
     accountsTable: TableV2Type;
     accountsReverseIndexName: string;
+    devicesTable: TableV2Type;
     eventBus: IEventBus;
     eventSource: string;
     logGroupProps?: LogGroupProps;
@@ -1001,6 +1002,7 @@ function createSdkHandler(
       SESSIONS_USER_ID_INDEX_NAME: props.sessionsByUserIdIndexName,
       ACCOUNTS_TABLE_NAME: props.accountsTable.tableName,
       ACCOUNTS_REVERSE_INDEX_NAME: props.accountsReverseIndexName,
+      DEVICES_TABLE_NAME: props.devicesTable.tableName,
       EVENT_BUS_ARN: props.eventBus.eventBusArn,
       EVENT_SOURCE: props.eventSource,
     },
@@ -1008,6 +1010,7 @@ function createSdkHandler(
   });
   props.sessionsTable.grantReadWriteData(sdkHandler);
   props.accountsTable.grantReadWriteData(sdkHandler);
+  props.devicesTable.grant(sdkHandler, "dynamodb:Query");
   props.eventBus.grantPutEventsTo(sdkHandler);
   props.alarms?.reportLambdaErrors(sdkHandler);
   props.warmer?.keepActive(sdkHandler);

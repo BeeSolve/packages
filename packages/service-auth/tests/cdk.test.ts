@@ -115,4 +115,21 @@ describe.each([
     );
     expect(actions.toSorted()).toEqual(["dynamodb:UpdateItem"]);
   });
+
+  it("grants the SDK handler only Query on the devices table and passes its name", () => {
+    const template = synth();
+    const [, fn] = Object.entries(template.findResources("AWS::Lambda::Function")).find(
+      ([, resource]) => resource.Properties.Handler === "sdkHandler.handler",
+    )!;
+    expect(fn.Properties.Environment.Variables.DEVICES_TABLE_NAME).toBeDefined();
+    const role = fn.Properties.Role["Fn::GetAtt"][0];
+    const actions = Object.values(template.findResources("AWS::IAM::Policy"))
+      .filter((policy) => policy.Properties.Roles.some((r: { Ref: string }) => r.Ref === role))
+      .flatMap((policy) => policy.Properties.PolicyDocument.Statement)
+      .filter((statement: { Resource: unknown }) =>
+        JSON.stringify(statement.Resource).includes("Devices"),
+      )
+      .flatMap((statement: { Action: string | Array<string> }) => [statement.Action].flat());
+    expect(actions).toEqual(["dynamodb:Query"]);
+  });
 });

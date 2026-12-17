@@ -353,3 +353,87 @@ describe("NewDeviceLogin consumer schema", () => {
     expect(parseAuthEvent(body)).toBeNull();
   });
 });
+
+/** Fake table that serves Query pages of `pageSize` rows, following ExclusiveStartKey. */
+function createQueryDynamo(rows: Array<Record<string, unknown>>, pageSize = 100) {
+  const send = mock((command: { constructor: { name: string }; input: any }) => {
+    if (command.constructor.name !== "QueryCommand") throw new Error("unexpected command");
+    const { input } = command;
+    const all = rows.filter((row) => row.pk === input.ExpressionAttributeValues[":pk"]);
+    const start =
+      input.ExclusiveStartKey == null
+        ? 0
+        : all.findIndex((row) => row.sk === input.ExclusiveStartKey.sk) + 1;
+    const page = all.slice(start, start + pageSize);
+    const last = page.at(-1);
+    return Promise.resolve({
+      Items: page,
+      LastEvaluatedKey:
+        start + pageSize < all.length && last != null ? { pk: last.pk, sk: last.sk } : undefined,
+    });
+  });
+  return { send: send as any, calls: send.mock.calls as Array<Array<any>> };
+}
+
+describe("Devices.list", () => {
+  const list = (dynamo: { send: any }, accountId = "acc-1") =>
+    Devices.list({ dynamo, tableName: "Devices", accountId });
+
+  test("uses the marker for firstSeenAt and excludes it from deviceIds", async () => {
+    const dynamo = createQueryDynamo([
+      { pk: "acc-1", sk: "#account", firstDeviceAt: 1_700_000_000 },
+      { pk: "acc-1", sk: "hash-a", count: 1 },
+      { pk: "acc-1", sk: "hash-b", count: 2 },
+      { pk: "acc-2", sk: "hash-other" },
+    ]);
+
+    expect(await list(dynamo)).toEqual({
+      firstSeenAt: new Date(1_700_000_000_000).toISOString(),
+      deviceIds: ["hash-a", "hash-b"],
+    });
+  });
+
+  test("queries only pk, without a sort key condition", async () => {
+    const dynamo = createQueryDynamo([]);
+    await list(dynamo);
+
+    expect(dynamo.calls).toHaveLength(1);
+    expect(dynamo.calls[0]?.[0].input.KeyConditionExpression).toBe("pk = :pk");
+  });
+
+  test("returns null firstSeenAt without a marker", async () => {
+    const dynamo = createQueryDynamo([{ pk: "acc-1", sk: "hash-a" }]);
+    expect(await list(dynamo)).toEqual({ firstSeenAt: null, deviceIds: ["hash-a"] });
+  });
+
+  test("returns an empty result for an unknown account", async () => {
+    expect(await list(createQueryDynamo([]))).toEqual({ firstSeenAt: null, deviceIds: [] });
+  });
+
+  test("follows LastEvaluatedKey across pages", async () => {
+    const dynamo = createQueryDynamo(
+      [
+        { pk: "acc-1", sk: "#account", firstDeviceAt: 1_700_000_000 },
+        { pk: "acc-1", sk: "hash-a" },
+        { pk: "acc-1", sk: "hash-b" },
+        { pk: "acc-1", sk: "hash-c" },
+      ],
+      1,
+    );
+
+    const result = await list(dynamo);
+    expect(dynamo.calls).toHaveLength(4);
+    expect(result.deviceIds).toEqual(["hash-a", "hash-b", "hash-c"]);
+    expect(result.firstSeenAt).toBe(new Date(1_700_000_000_000).toISOString());
+  });
+
+  test("lists what trackLogin recorded", async () => {
+    const rows: Array<Record<string, unknown>> = [];
+    const { devices } = createDevices(createFakeDynamo(rows));
+    await track(devices);
+
+    const result = await list(createQueryDynamo(rows));
+    expect(result.deviceIds).toEqual([hash(token)]);
+    expect(result.firstSeenAt).not.toBeNull();
+  });
+});

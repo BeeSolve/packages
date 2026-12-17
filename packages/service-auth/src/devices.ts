@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 
 import type { Events } from "./events.ts";
 import { printError } from "./util.ts";
@@ -35,7 +35,7 @@ export class Devices {
     readonly cookieToken: string | null;
   }): Promise<{ readonly token: string; readonly maxAge: number }> => {
     const token =
-      props.cookieToken != null && tokenPattern.test(props.cookieToken)
+      props.cookieToken != null && Devices.isToken(props.cookieToken)
         ? props.cookieToken
         : randomBytes(32).toString("base64url");
     const result = { token, maxAge: this.props.maxAge };
@@ -70,7 +70,7 @@ export class Devices {
     readonly accountId: string;
     readonly token: string;
   }) => {
-    const deviceHash = createHash("sha256").update(props.token).digest("base64url");
+    const deviceHash = Devices.hashToken(props.token);
     const now = Math.floor(Date.now() / 1000);
 
     const { Attributes: old } = await this.props.dynamo.send(
@@ -118,6 +118,53 @@ export class Devices {
       printError(error);
       return false;
     }
+  };
+
+  /** `true` when the value has the shape of a `__Host-DID` token (43 base64url characters). */
+  static readonly isToken = (value: string): boolean => tokenPattern.test(value);
+
+  /** SHA-256 of the cookie token in base64url: the table sort key and the event `deviceHash`. */
+  static readonly hashToken = (token: string): string =>
+    createHash("sha256").update(token).digest("base64url");
+
+  /**
+   * Lists the devices of an account with a single paginated `Query` on `pk`. The marker
+   * row is not excluded by a key condition: it is read from the result and supplies
+   * `firstSeenAt`, every other sort key is a device hash. `firstSeenAt` is `null` when
+   * there is no marker (accounts that existed before the marker was introduced).
+   */
+  static readonly list = async (props: {
+    readonly dynamo: Pick<DynamoDBDocumentClient, "send">;
+    readonly tableName: string;
+    readonly accountId: string;
+  }): Promise<{ firstSeenAt: string | null; deviceIds: Array<string> }> => {
+    let firstSeenAt: string | null = null;
+    const deviceIds: Array<string> = [];
+    let startKey: Record<string, unknown> | undefined;
+
+    do {
+      const { Items, LastEvaluatedKey } = await props.dynamo.send(
+        new QueryCommand({
+          TableName: props.tableName,
+          KeyConditionExpression: "pk = :pk",
+          ExpressionAttributeValues: { ":pk": props.accountId },
+          ExclusiveStartKey: startKey,
+        }),
+      );
+
+      for (const item of Items ?? []) {
+        if (item.sk === Devices.markerSortKey) {
+          if (typeof item.firstDeviceAt === "number") {
+            firstSeenAt = new Date(item.firstDeviceAt * 1000).toISOString();
+          }
+        } else if (typeof item.sk === "string") {
+          deviceIds.push(item.sk);
+        }
+      }
+      startKey = LastEvaluatedKey;
+    } while (startKey != null);
+
+    return { firstSeenAt, deviceIds };
   };
 
   /** Reserved sort key of the marker row. Device hashes are base64url and cannot start with `#`. */
