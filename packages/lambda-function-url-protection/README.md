@@ -17,7 +17,7 @@ CDK side (the `.` export):
 
 Runtime side (the `./runtime` export):
 
-- `protectFetch(fetch)` - wraps a `Fetch` handler, rejecting requests without a matching token with a 403.
-- `protectHandler(handler)` - wraps a Lambda proxy handler, rejecting events without a matching token with a 403.
+- `protectFetch(fetch)` - wraps a `Fetch` handler, rejecting requests without a matching token with a 403. Throws at init when `ORIGIN_TOKEN` is unset or empty.
+- `protectHandler(handler)` - wraps a Lambda proxy handler, rejecting events without a matching token with a 403. Throws at init when `ORIGIN_TOKEN` is unset or empty.
 
 See [DOCS.md](./DOCS.md) for how-to guides.
