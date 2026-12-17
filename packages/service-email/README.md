@@ -327,7 +327,8 @@ export const handler = async (event: SQSEvent) => {
 
 - **SES sandbox**: New AWS accounts start in the SES sandbox. You can only send to verified addresses until you request production access.
 - **Attachment size limit**: 25 MB per attachment (binary). The SES raw message limit is 40 MB post-base64 encoding.
-- **Public URL attachments**: Fetched by the handler Lambda with a 10-second timeout. Ensure URLs are accessible from the Lambda's network.
+- **Public URL attachments**: Fetched by the handler Lambda with a 10-second timeout. The URL must use `https:` and its host must resolve only to public addresses; loopback, private, link-local (including the cloud metadata and container credentials endpoints) and other reserved ranges are rejected, so VPC-internal hosts cannot be attached. Redirects are not followed, any non-2xx response fails the message, and the body is read with a 25 MB cap even when `content-length` is missing.
+- **S3 attachments**: `fileId` is read from the attachment bucket as-is. The bucket is dedicated to this service and holds only SDK-uploaded objects, so there is no key prefix to restrict to.
 - **Recipient validation**: Email addresses are validated with Valibot and normalised to lowercase. Invalid addresses cause the SQS message to fail.
 - **Single region**: The construct deploys to one region. SES must be configured in that region.
 
