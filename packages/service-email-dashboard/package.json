@@ -51,7 +51,7 @@
     "@beesolve/realtime-core": "workspace:^",
     "@beesolve/realtime-server": "workspace:^",
     "@drop-in/graffiti": "^4.30.0",
-    "kit-on-lambda": "^2.0.1",
+    "kit-on-lambda": "^2.2.0",
     "valibot": "catalog:"
   },
   "devDependencies": {

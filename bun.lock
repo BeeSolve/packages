@@ -43,7 +43,7 @@
     },
     "packages/analytics-dashboard": {
       "name": "@beesolve/analytics-dashboard",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/lib-dynamodb": "catalog:",
@@ -242,7 +242,7 @@
         "@beesolve/realtime-core": "workspace:^",
         "@beesolve/realtime-server": "workspace:^",
         "@drop-in/graffiti": "^4.30.0",
-        "kit-on-lambda": "^2.0.1",
+        "kit-on-lambda": "^2.2.0",
         "valibot": "catalog:",
       },
       "devDependencies": {
@@ -499,7 +499,7 @@
     },
     "packages/lambda-function-url-protection": {
       "name": "@beesolve/lambda-function-url-protection",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "dependencies": {
         "@types/aws-lambda": "catalog:",
       },
@@ -745,7 +745,7 @@
         "@beesolve/realtime-core": "workspace:^",
         "@beesolve/realtime-server": "workspace:^",
         "@drop-in/graffiti": "^4.30.0",
-        "kit-on-lambda": "^2.0.1",
+        "kit-on-lambda": "^2.2.0",
         "valibot": "catalog:",
       },
       "devDependencies": {
