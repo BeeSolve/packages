@@ -1,5 +1,16 @@
 # @beesolve/dmarc-dashboard
 
+## 1.3.0
+
+### Minor Changes
+
+- aedf2ab: Add the optional `responseHeadersPolicy` prop to `DmarcDashboard`. It attaches a CloudFront response headers policy to the default behavior and every static asset behavior (requires `kit-on-lambda` 2.2.0 or later).
+
+### Patch Changes
+
+- Updated dependencies [a9b6c17]
+  - @beesolve/auth-service@1.5.0
+
 ## 1.2.1
 
 ### Patch Changes
