@@ -15,7 +15,7 @@ import { addSetCookies, parseDeviceId } from "../cookie.ts";
 import type { Devices } from "../devices.ts";
 import { BadRequestError } from "../errors.ts";
 import type { Events } from "../events.ts";
-import { parseBody } from "../request.ts";
+import { parseBody, redirectToSchema } from "../request.ts";
 import { Sessions } from "../session.ts";
 
 interface Dependencies {
@@ -30,16 +30,10 @@ interface Dependencies {
   readonly dataToken: string | undefined;
 }
 
-const safeRedirectTo = v.pipe(
-  v.string(),
-  v.transform(decodeURIComponent),
-  v.regex(/^\/(?!\/)/, "redirectTo must be a relative path"),
-);
-
 const schema = v.object({
   code: v.pipe(v.string(), v.length(6), v.digits()),
   token: v.string(),
-  redirectTo: v.optional(safeRedirectTo),
+  redirectTo: v.optional(redirectToSchema),
 });
 
 export async function signInComplete({

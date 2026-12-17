@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import {
   ConditionalCheckFailedException,
@@ -85,14 +85,24 @@ export class Sessions {
       readonly refreshDrift?: number;
       /** Minimum time between session rotations in milliseconds. @default 3_600_000 (1 hour) */
       readonly refreshInterval?: number;
+      /**
+       * Store `sha256(sessionId)` (base64url) as the table key instead of the raw id. The cookie keeps
+       * the raw id. Must be the same for every component sharing the table, and sessions created
+       * before enabling it stop resolving. `listMany` then returns hashed ids.
+       * @default false
+       */
+      readonly hashIds?: boolean;
     },
   ) {}
+
+  private readonly storedId = (id: string): string =>
+    this.props.hashIds === true ? createHash("sha256").update(id).digest("base64url") : id;
 
   readonly getOne = async (id: string): Promise<Session> => {
     const { Item: item } = await this.props.dynamo.send(
       new GetCommand({
         TableName: this.props.tableName,
-        Key: { id },
+        Key: { id: this.storedId(id) },
         ProjectionExpression: [
           "id",
           "expiresAt",
@@ -107,7 +117,7 @@ export class Sessions {
 
     if (item == null) throw new NotFoundError(`Session does not exist.`);
 
-    return this.parseOne(item);
+    return { ...this.parseOne(item), id };
   };
 
   readonly listMany = async (userId: string) => {
@@ -230,7 +240,7 @@ export class Sessions {
               Update: {
                 TableName: this.props.tableName,
                 Key: {
-                  id: props.session.id,
+                  id: this.storedId(props.session.id),
                 },
                 UpdateExpression: `SET #expiresAt = :expiresAt, #updatedAt = :updatedAt`,
                 ConditionExpression: `#id = :id`,
@@ -240,7 +250,7 @@ export class Sessions {
                   "#updatedAt": "updatedAt",
                 },
                 ExpressionAttributeValues: {
-                  ":id": props.session.id,
+                  ":id": this.storedId(props.session.id),
                   ":expiresAt": expiresAt,
                   ":updatedAt": start.toISOString(),
                 },
@@ -290,7 +300,7 @@ export class Sessions {
       await this.props.dynamo.send(
         new UpdateCommand({
           TableName: this.props.tableName,
-          Key: { id: props.id },
+          Key: { id: this.storedId(props.id) },
           UpdateExpression: "SET #impersonatedId = :impersonatedId, #updatedAt = :updatedAt",
           ConditionExpression: "attribute_exists(id) AND attribute_not_exists(#impersonatedId)",
           ExpressionAttributeNames: {
@@ -316,7 +326,7 @@ export class Sessions {
       await this.props.dynamo.send(
         new UpdateCommand({
           TableName: this.props.tableName,
-          Key: { id },
+          Key: { id: this.storedId(id) },
           UpdateExpression: "REMOVE #impersonatedId SET #updatedAt = :updatedAt",
           ConditionExpression: "attribute_exists(id) AND attribute_exists(#impersonatedId)",
           ExpressionAttributeNames: {
@@ -340,16 +350,18 @@ export class Sessions {
     await this.props.dynamo.send(
       new DeleteCommand({
         TableName: this.props.tableName,
-        Key: { id },
+        Key: { id: this.storedId(id) },
       }),
     );
   };
 
   readonly deleteAllForUser = async (props: { userId: string; exceptSessionId?: string }) => {
     const keys = await this.fetchMany(props.userId);
-    const toDelete = props.exceptSessionId
-      ? keys.filter(({ id }) => id !== props.exceptSessionId)
-      : keys;
+    const exceptId = props.exceptSessionId;
+    const toDelete =
+      exceptId != null
+        ? keys.filter(({ id }) => id !== exceptId && id !== this.storedId(exceptId))
+        : keys;
 
     if (toDelete.length === 0) return;
 
@@ -380,8 +392,9 @@ export class Sessions {
     const expiresAt = new Date();
     expiresAt.setUTCSeconds(expiresAt.getUTCSeconds() + maxAge);
 
+    const id = randomBytes(32).toString("base64url");
     const item: NewSession = {
-      id: randomBytes(32).toString("base64url"),
+      id: this.storedId(id),
       sessionId: props.sessionId ?? randomBytes(32).toString("base64url"),
       expiresAt: Math.round(expiresAt.getTime() / 1000),
       userId: props.userId,
@@ -391,7 +404,7 @@ export class Sessions {
       updatedAt: createdAt,
       startedAt: props.startedAt ?? createdAt,
     };
-    const model = this.parseOneFull(item);
+    const model = this.parseOneFull({ ...item, id });
 
     return { item, model, maxAge };
   };

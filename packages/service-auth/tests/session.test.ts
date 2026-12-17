@@ -315,3 +315,53 @@ describe("Sessions.stopImpersonating", () => {
     expect(sessions.stopImpersonating("missing-sid")).rejects.toBeInstanceOf(BadRequestError);
   });
 });
+
+describe("Sessions hashIds", () => {
+  const hashOf = (id: string) => new Bun.CryptoHasher("sha256").update(id).digest("base64url");
+
+  it("stores the hash, returns the raw id and keeps the cookie id raw", async () => {
+    const dynamo = createMockDynamo();
+    const sessions = new Sessions({
+      dynamo,
+      tableName: "sessions",
+      userIdIndexName: "userIdGsi",
+      hashIds: true,
+    });
+
+    const created = await sessions.createOne({ userId: "user-123", data: {} });
+
+    const item = commandInput(dynamo.send, "PutCommand")["Item"];
+    expect(item).toMatchObject({ id: hashOf(created.id) });
+    expect(item).not.toMatchObject({ id: created.id });
+  });
+
+  it("looks sessions up by the hash and returns the raw id", async () => {
+    const dynamo = {
+      send: mock(() =>
+        Promise.resolve({
+          Item: { ...makeSession(), id: hashOf("raw-sid"), expiresAt: 4_102_444_800 },
+        }),
+      ),
+    };
+    const sessions = new Sessions({
+      dynamo,
+      tableName: "sessions",
+      userIdIndexName: "userIdGsi",
+      hashIds: true,
+    });
+
+    const session = await sessions.getOne("raw-sid");
+
+    expect(commandInput(dynamo.send, "GetCommand")["Key"]).toEqual({ id: hashOf("raw-sid") });
+    expect(session.id).toBe("raw-sid");
+  });
+
+  it("uses the raw id as key when disabled", async () => {
+    const dynamo = createMockDynamo();
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+
+    await sessions.delete("raw-sid");
+
+    expect(commandInput(dynamo.send, "DeleteCommand")["Key"]).toEqual({ id: "raw-sid" });
+  });
+});

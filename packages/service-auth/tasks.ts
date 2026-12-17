@@ -9,6 +9,13 @@ const env = v.parse(
   v.object({
     SESSIONS_TABLE_NAME: v.string(),
     SESSIONS_USER_ID_INDEX_NAME: v.string(),
+    HASH_SESSION_IDS: v.optional(
+      v.pipe(
+        v.string(),
+        v.transform((value) => value === "true"),
+      ),
+      "false",
+    ),
     BEESOLVE_TASKS_MAIN_QUEUE_URL: v.string(),
   }),
   process.env,
@@ -18,6 +25,7 @@ const sessions = new Sessions({
   dynamo: toDynamoClient(),
   tableName: env.SESSIONS_TABLE_NAME,
   userIdIndexName: env.SESSIONS_USER_ID_INDEX_NAME,
+  hashIds: env.HASH_SESSION_IDS,
 });
 
 export const [handler, tasks] = createSqsHandlers({

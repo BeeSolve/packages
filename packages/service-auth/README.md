@@ -150,6 +150,7 @@ distribution.addBehavior("/auth/*", auth.authBehavior.origin, auth.authBehavior)
 | `sdkHandlerReservedConcurrency` | `number?`                 | SDK handler Lambda reserved concurrency.                                                                                      |
 | `authorizerCache`               | preset or `Duration`      | Authorizer cache behavior (AuthGateway only). Default `"balanced"`.                                                           |
 | `accessLogging`                 | `boolean?`                | API Gateway access logging (AuthGateway only). Default `true` in prod.                                                        |
+| `hashSessionIds`                | `boolean?`                | Store `sha256(sessionId)` in DynamoDB instead of the raw id. Default `false`. Invalidates existing sessions when toggled.     |
 | `rpId`                          | `string?`                 | Relying Party ID for passkeys (your domain). Enables `/auth/passkey/*` endpoints.                                             |
 | `rpName`                        | `string?`                 | Relying Party display name for passkeys. Default `"Auth"`.                                                                    |
 
@@ -958,7 +959,7 @@ if (event != null && isPasskeyRegistered(event)) {
 - **Replay protection** — signature counters are verified and monotonically increasing.
 - **Challenge binding** — each ceremony uses a single-use, 5-minute, cryptographically random challenge stored in action-tokens.
 - **Origin verification** — `clientDataJSON.origin` is verified against the configured `BASE_URI`.
-- **User verification** — registration requires UV (biometric/PIN). Authentication requires user presence.
+- **User verification** — registration requires UV (biometric/PIN). Authentication requests `userVerification: "preferred"` and verifies user presence only; the UV flag is not enforced at sign-in.
 - **No attestation trust** — uses `attestation: "none"` (recommended for consumer apps). No certificate chain validation needed.
 - **Discoverable credentials** — `requireResidentKey: true` enables username-less sign-in.
 - **Multi-device** — backup state (`backedUp`) is tracked for each credential.
@@ -993,6 +994,15 @@ Verification never rotates the session, because IoT handshakes and refreshes can
 - Session rotation causes one reconnect about every `sessionRefreshInterval`.
 
 See [the realtime guide](docs/how-to/realtime.md).
+
+## Security Notes
+
+See [Security Notes](docs/how-to/security.md) for details.
+
+- **The authorizer returns `Allow` for invalid and expired sessions.** Backends must check `context.session.type === "valid"`. With `authorizerCache`, a revoked session keeps working for the cache TTL; use `"disabled"` or a short TTL for sensitive APIs.
+- **Sign-in codes are 6 digits** with 3 attempts per token and a per-email (not per-IP) throttle. Add a per-IP limit with the `waf` prop.
+- **Session ids are stored raw by default.** Set `hashSessionIds: true` to store `sha256(sessionId)` instead.
+- **`redirectTo` must be a same-origin path.** Anything else (`//host`, `/\host`, control characters) is rejected with `400`.
 
 ## Caveats & Constraints
 
