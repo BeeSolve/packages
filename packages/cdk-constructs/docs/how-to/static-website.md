@@ -20,7 +20,9 @@ bun add @beesolve/cdk-constructs
 
 ### 2. Deploy a single-page application
 
-`refererId` is a shared secret placed in the CloudFront origin request header and the S3 bucket policy - use a long random string. It must be non-empty and must not contain `*` or `?`.
+In single-page mode, extensionless and directory paths (`/`, `/about`, `/about/`) serve `/index.html`; paths with a file extension are passed through, so a missing asset returns a real 404.
+
+In multi-page mode, `/about/` and `/about` both serve `about/index.html` (rewrite, no redirect). Missing pages return 404 with `/404.html` (see `notFoundPath` and `customErrorPage`).
 
 ```ts
 import { StaticWebsite } from "@beesolve/cdk-constructs";
@@ -29,7 +31,6 @@ import { Source } from "aws-cdk-lib/aws-s3-deployment";
 const site = new StaticWebsite(this, "Site", {
   mode: "singlePageApplication",
   source: Source.asset("dist"),
-  refererId: "a3f8-long-random-secret-c9d2",
   contentSecurityPolicy: {
     connectSrc: ["https://api.example.com"],
     scriptSrc: ["'self'"],
@@ -47,7 +48,6 @@ Provide the bare domain name and a certificate (ARN string or `Certificate`). DN
 new StaticWebsite(this, "Site", {
   mode: "singlePageApplication",
   source: Source.asset("dist"),
-  refererId: "a3f8-long-random-secret-c9d2",
   contentSecurityPolicy: { connectSrc: ["'self'"] },
   domain: {
     name: "example.com",
@@ -63,7 +63,6 @@ new StaticWebsite(this, "Site", {
 new StaticWebsite(this, "Site", {
   mode: "singlePageApplication",
   source: Source.asset("dist"),
-  refererId: "a3f8-long-random-secret-c9d2",
   contentSecurityPolicy: { connectSrc: ["'self'"] },
   basicHttpAuthentication: {
     username: "admin",
@@ -87,7 +86,6 @@ const logging = new CloudFrontAccessLoggingSettings(this, "Logging", {
 new StaticWebsite(this, "Site", {
   mode: "singlePageApplication",
   source: Source.asset("dist"),
-  refererId: "a3f8-long-random-secret-c9d2",
   contentSecurityPolicy: { connectSrc: ["'self'"] },
   logging: logging.cloudFrontLoggingSettings,
 });
@@ -95,7 +93,9 @@ new StaticWebsite(this, "Site", {
 
 ## Common Pitfalls
 
-- An empty `refererId`, or one containing `*` or `?`, throws at synth time - the wildcard check prevents unintended public S3 access.
+- The bucket is private and served through CloudFront Origin Access Control, so objects are not reachable by their S3 URL.
+- Paths whose last segment contains a `.` are treated as files. A route like `/users/john.doe` is not rewritten to `index.html`.
+- The redirect, basic auth and rewrite run in one viewer-request function. Do not add another viewer-request function to `site.distribution`'s default behavior.
 - The ACM certificate for a CloudFront custom domain must be in `us-east-1`, regardless of your stack region.
 - `connectSrc` defaults to `'none'`, so XHR/fetch calls are blocked until you list your API origins in `contentSecurityPolicy`.
 - With a custom domain and default DNS, the hosted zone for `domain.name` must already exist in the account - `HostedZone.fromLookup` fails otherwise.

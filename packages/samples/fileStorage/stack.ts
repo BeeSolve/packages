@@ -49,7 +49,6 @@ export class FileStorageStack extends Stack {
       source: Source.asset(resolve(__dirname, "./site/dist")),
       mode: { type: "multiPageApplication", customErrorPage: false },
       domain: undefined,
-      refererId: "samples-file-storage",
       contentSecurityPolicy: {
         connectSrc: ["'self'", `https://*.s3.${this.region}.amazonaws.com`],
         requireTrustedTypesFor: [],
