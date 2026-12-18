@@ -94,6 +94,19 @@ The backfill walks the historic hour range through the same write path as the ho
 is resumable and exactly-once (per-hour idempotency markers), so re-running skips hours already
 processed. Pass `--rollups` to also build daily/monthly aggregates over the backfilled range.
 
+### 5. Create the first admin
+
+Open `/setup` on the deployed URL right after the deploy and enter the admin email address.
+Setup is claimed by the first browser that submits the form:
+
+1. The first submit atomically writes a `system#config` / `setup-pending` item to the table and sets a random token in an `HttpOnly`, `SameSite=Strict` cookie (`__Host-SETUP`, `Secure`). Only the SHA-256 of the token is stored.
+2. Every further submit must present that cookie. Other browsers get a 403 and cannot create an admin, so concurrent requests can no longer create two admins.
+3. The auth account and the admin user are created, then the `setup` item is written and the cookie removed.
+
+If creating the admin fails (the page shows an error), reload `/setup` in the same browser and submit again. The cookie lasts 7 days.
+
+**Residual risk.** The claim is first come, first served. Whoever reaches `/setup` first on a fresh deployment becomes the admin, and the owner then sees "Setup was already started from another browser". Open `/setup` immediately after the first deploy. To recover from a claim you do not recognize, delete the item with `pk = system#config` and `sk = setup-pending` from the table (and the admin user and auth account if they were created), then run setup again. The same recovery applies if the cookie is lost or expires. See ADR-003 in the analytics-dashboard package for the reasoning.
+
 ## Common Pitfalls
 
 - First deploy is chicken-and-egg: set `FRONTEND_URI` to a placeholder, deploy, then redeploy
