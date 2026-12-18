@@ -36,29 +36,11 @@ export function addSetCookies(props: {
 }
 
 export function parseDeviceId(cookieHeader: string | null | undefined): string | null {
-  if (cookieHeader == null) return null;
-
-  // Device tokens are base64url (no "=" padding), see parseSid.
-  return (
-    cookieHeader
-      .split(";")
-      .map((item) => item.trim().split("="))
-      .filter(([key]) => key === "__Host-DID")?.[0]?.[1] ?? null
-  );
+  return parseCookie(cookieHeader, "__Host-DID");
 }
 
-export function parseSid(cookieHeader: string | null | undefined) {
-  if (cookieHeader == null) return null;
-
-  // Splits on "=" and takes index [1] only — safe because SID tokens are
-  // base64url-encoded (no "=" padding). If the token format ever changes
-  // to include "=", replace with an indexOf("=")-based split.
-  return (
-    cookieHeader
-      .split(";")
-      .map((item) => item.split("="))
-      .filter(([key]) => key?.trim() === "__Host-SID")?.[0]?.[1] ?? null
-  );
+export function parseSid(cookieHeader: string | null | undefined): string | null {
+  return parseCookie(cookieHeader, "__Host-SID");
 }
 
 const cookieName = "__Host-DataToken";
@@ -68,13 +50,17 @@ export function toDataTokenCookie(token: string, maxAge: number = 900) {
 }
 
 export function parseDataTokenCookie(cookieHeader: string | null | undefined): string | null {
+  return parseCookie(cookieHeader, cookieName);
+}
+
+function parseCookie(cookieHeader: string | null | undefined, name: string): string | null {
   if (cookieHeader == null) return null;
 
-  // Same index [1] assumption as parseSid — safe while tokens are base64url.
-  return (
-    cookieHeader
-      .split(";")
-      .map((item) => item.trim().split("="))
-      .filter(([key]) => key?.trim() === cookieName)?.[0]?.[1] ?? null
-  );
+  for (const item of cookieHeader.split(";")) {
+    const separator = item.indexOf("=");
+    if (separator === -1) continue;
+    if (item.slice(0, separator).trim() === name) return item.slice(separator + 1).trim();
+  }
+
+  return null;
 }

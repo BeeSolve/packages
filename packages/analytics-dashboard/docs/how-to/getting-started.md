@@ -103,6 +103,7 @@ processed. Pass `--rollups` to also build daily/monthly aggregates over the back
   lag for v2 delivery).
 - Country columns show `ZZ` for IPs that cannot be resolved and are blank entirely unless the
   processor was given an ipinfo API key.
+- The app sends a `Content-Security-Policy` header through SvelteKit's `kit.csp` (`script-src 'self'` with nonces, no inline styles except `style` attributes). It is set by the app, not by `responseHeadersPolicy`, because SvelteKit needs per-request nonces for its inline scripts. Do not cache HTML responses at the CDN, or the nonce is reused. A `responseHeadersPolicy` you pass in can still add other security headers.
 
 ## See Also
 

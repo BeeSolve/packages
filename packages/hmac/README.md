@@ -14,7 +14,7 @@ bun install @beesolve/hmac
 import { HmacSigner } from "@beesolve/hmac";
 
 const hmac = new HmacSigner({
-  preSharedKey: "your secure key",
+  preSharedKey: process.env.HMAC_KEY!, // hex, at least 32 bytes, e.g. `openssl rand -hex 32`
 });
 
 const data = JSON.stringify({ your: "data" });
@@ -25,15 +25,17 @@ console.log(hmac.isValidSignature({ value: data, signature })); // true
 console.log(hmac.isValidSignature({ value: data, signature: "invalid signature" })); // false
 ```
 
+`preSharedKey` must be hex encoded and at least 32 bytes (64 hex characters); the constructor throws otherwise. `algorithm` is `"SHA256"` (default), `"SHA384"` or `"SHA512"`.
+
 ### Signed URLs
 
-Sign a URL with an expiry and verify it later. The query parameters are sorted before signing, so the signature is stable regardless of parameter order.
+Sign a URL with an expiry and verify it later. The query parameters are sorted by UTF-16 code unit before signing (independent of locale), so the signature is stable regardless of parameter order.
 
 ```ts
 import { HmacSigner } from "@beesolve/hmac";
 import { ensureValidUrl, signUrl, SignedUrlError } from "@beesolve/hmac/url";
 
-const hmac = new HmacSigner({ preSharedKey: "your secure key" });
+const hmac = new HmacSigner({ preSharedKey: process.env.HMAC_KEY! });
 
 const signed = signUrl({
   url: new URL("https://example.com/download?file=report.pdf"),

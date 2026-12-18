@@ -4,7 +4,7 @@ import { HmacSigner } from "../index";
 import { ensureValidUrl, signUrl, SignedUrlError, type SignedUrlErrorCode } from "../url";
 
 describe("signUrl / ensureValidUrl", () => {
-  const preSharedKey = Buffer.from("super-secret-key").toString("hex");
+  const preSharedKey = Buffer.from("super-secret-key".repeat(3)).toString("hex");
   const hmac = new HmacSigner({ preSharedKey });
 
   const now = new Date("2026-09-07T00:00:00.000Z").getTime();
@@ -50,6 +50,18 @@ describe("signUrl / ensureValidUrl", () => {
     });
 
     expect(() => ensureValidUrl({ url: new URL(signed), hmac })).not.toThrow();
+  });
+
+  it("sorts query parameters by code unit, not by locale", () => {
+    const signed = new URL(
+      signUrl({
+        url: new URL("https://example.com/path?a=1&B=2"),
+        expiresInSeconds: 60,
+        hmac,
+      }),
+    );
+
+    expect([...signed.searchParams.keys()].slice(0, 2)).toEqual(["B", "a"]);
   });
 
   it("produces a stable signature regardless of query parameter order", () => {
@@ -101,7 +113,9 @@ describe("signUrl / ensureValidUrl", () => {
   });
 
   it("rejects a url signed with a different key", () => {
-    const other = new HmacSigner({ preSharedKey: Buffer.from("another-key").toString("hex") });
+    const other = new HmacSigner({
+      preSharedKey: Buffer.from("another-key".repeat(3)).toString("hex"),
+    });
     const signed = signUrl({
       url: new URL("https://example.com/path"),
       expiresInSeconds: 60,

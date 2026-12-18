@@ -120,6 +120,14 @@ interface CoreProps {
    */
   readonly contributorInsights?: boolean;
   readonly sdkHandlerReservedConcurrency?: number;
+  /**
+   * Store `sha256(sessionId)` (base64url) in the sessions table instead of the raw session id,
+   * so read access to the table does not yield usable session cookies. The cookie keeps the raw
+   * id. Enabling or disabling it invalidates all existing sessions.
+   *
+   * @default false
+   */
+  readonly hashSessionIds?: boolean;
   /** Relying Party ID for passkeys (typically the domain without port, e.g. "example.com"). When set, passkey endpoints are enabled. */
   readonly rpId?: string;
   /** Relying Party display name for passkeys. @default "Auth" */
@@ -195,6 +203,7 @@ export class AuthGateway extends Construct {
   private readonly sessionMaxAge: string;
   private readonly sessionRefreshDrift: string;
   private readonly sessionRefreshInterval: string;
+  private readonly hashSessionIds: boolean;
   private readonly logGroupProps?: LogGroupProps;
 
   constructor(
@@ -258,6 +267,7 @@ export class AuthGateway extends Construct {
     this.sessionMaxAge = sessionMaxAge;
     this.sessionRefreshDrift = sessionRefreshDrift;
     this.sessionRefreshInterval = sessionRefreshInterval;
+    this.hashSessionIds = props.hashSessionIds ?? false;
     this.sessionsTable = tables.sessionsTable;
     this.logGroupProps = props.logGroupProps;
     this.sessionsByUserIdIndexName = tables.sessionsByUserIdIndexName;
@@ -311,6 +321,7 @@ export class AuthGateway extends Construct {
         SESSION_MAX_AGE: sessionMaxAge,
         SESSION_REFRESH_DRIFT: sessionRefreshDrift,
         SESSION_REFRESH_INTERVAL: sessionRefreshInterval,
+        ...(props.hashSessionIds === true ? { HASH_SESSION_IDS: "true" } : {}),
       },
       logGroupProps: props.logGroupProps,
     });
@@ -364,6 +375,7 @@ export class AuthGateway extends Construct {
       alarms: props.alarms,
       warmer: props.warmer,
       reservedConcurrency: props.sdkHandlerReservedConcurrency,
+      hashSessionIds: props.hashSessionIds,
     });
     this.sdkHandler = sdkHandler;
 
@@ -461,6 +473,7 @@ export class AuthGateway extends Construct {
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_MAX_AGE", this.sessionMaxAge);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_DRIFT", this.sessionRefreshDrift);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
+    if (this.hashSessionIds) handler.addEnvironment("BEESOLVE_AUTH_HASH_SESSION_IDS", "true");
   };
 
   /**
@@ -478,6 +491,7 @@ export class AuthGateway extends Construct {
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_MAX_AGE", this.sessionMaxAge);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_DRIFT", this.sessionRefreshDrift);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
+    if (this.hashSessionIds) handler.addEnvironment("BEESOLVE_AUTH_HASH_SESSION_IDS", "true");
   };
 
   /**
@@ -494,6 +508,7 @@ export class AuthGateway extends Construct {
       sessionMaxAge: this.sessionMaxAge,
       sessionRefreshDrift: this.sessionRefreshDrift,
       sessionRefreshInterval: this.sessionRefreshInterval,
+      hashSessionIds: this.hashSessionIds,
       logGroupProps: this.logGroupProps,
     });
   };
@@ -566,6 +581,7 @@ export class AuthService extends Construct {
   private readonly sessionMaxAge: string;
   private readonly sessionRefreshDrift: string;
   private readonly sessionRefreshInterval: string;
+  private readonly hashSessionIds: boolean;
   private readonly logGroupProps?: LogGroupProps;
   private readonly sdkHandler: Function;
 
@@ -586,6 +602,7 @@ export class AuthService extends Construct {
     this.sessionRefreshInterval = String(
       Math.round((props.sessionRefreshInterval ?? Duration.hours(1)).toMilliseconds()),
     );
+    this.hashSessionIds = props.hashSessionIds ?? false;
 
     const tables = createTables(this, {
       deletionProtection,
@@ -642,6 +659,7 @@ export class AuthService extends Construct {
       alarms: props.alarms,
       warmer: props.warmer,
       reservedConcurrency: props.sdkHandlerReservedConcurrency,
+      hashSessionIds: props.hashSessionIds,
     });
     this.sdkHandler = sdkHandler;
 
@@ -683,6 +701,7 @@ export class AuthService extends Construct {
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_MAX_AGE", this.sessionMaxAge);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_DRIFT", this.sessionRefreshDrift);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
+    if (this.hashSessionIds) handler.addEnvironment("BEESOLVE_AUTH_HASH_SESSION_IDS", "true");
   };
 
   /**
@@ -700,6 +719,7 @@ export class AuthService extends Construct {
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_MAX_AGE", this.sessionMaxAge);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_DRIFT", this.sessionRefreshDrift);
     handler.addEnvironment("BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL", this.sessionRefreshInterval);
+    if (this.hashSessionIds) handler.addEnvironment("BEESOLVE_AUTH_HASH_SESSION_IDS", "true");
   };
 
   /**
@@ -716,6 +736,7 @@ export class AuthService extends Construct {
       sessionMaxAge: this.sessionMaxAge,
       sessionRefreshDrift: this.sessionRefreshDrift,
       sessionRefreshInterval: this.sessionRefreshInterval,
+      hashSessionIds: this.hashSessionIds,
       logGroupProps: this.logGroupProps,
     });
   };
@@ -735,6 +756,7 @@ function createRealtimeAuthorizer(
     sessionMaxAge: string;
     sessionRefreshDrift: string;
     sessionRefreshInterval: string;
+    hashSessionIds: boolean;
     logGroupProps?: LogGroupProps;
   },
 ): RealtimeAuthorizerFunction {
@@ -750,6 +772,7 @@ function createRealtimeAuthorizer(
       BEESOLVE_AUTH_SESSION_MAX_AGE: props.sessionMaxAge,
       BEESOLVE_AUTH_SESSION_REFRESH_DRIFT: props.sessionRefreshDrift,
       BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL: props.sessionRefreshInterval,
+      ...(props.hashSessionIds ? { BEESOLVE_AUTH_HASH_SESSION_IDS: "true" } : {}),
     },
     logGroupProps: props.logGroupProps,
   });
@@ -878,6 +901,9 @@ function createAuthHandler(
   if (coreProps.dataToken === true) {
     authHandlerEnv["DATA_TOKEN"] = "true";
   }
+  if (coreProps.hashSessionIds === true) {
+    authHandlerEnv["HASH_SESSION_IDS"] = "true";
+  }
   if (coreProps.rpId != null) {
     authHandlerEnv["RP_ID"] = coreProps.rpId;
   }
@@ -910,6 +936,7 @@ function createAuthHandler(
       environment: {
         SESSIONS_TABLE_NAME: props.sessionsTable.tableName,
         SESSIONS_USER_ID_INDEX_NAME: props.sessionsByUserIdIndexName,
+        ...(coreProps.hashSessionIds === true ? { HASH_SESSION_IDS: "true" } : {}),
       },
       logGroupProps: props.logGroupProps,
     },
@@ -988,6 +1015,7 @@ function createSdkHandler(
     alarms?: EmailAlarms;
     warmer?: LambdaKeepActive;
     reservedConcurrency?: number;
+    hashSessionIds?: boolean;
   },
 ) {
   const sdkHandler = new Nodejs26Function(scope, "SdkHandler", {
@@ -1005,6 +1033,7 @@ function createSdkHandler(
       DEVICES_TABLE_NAME: props.devicesTable.tableName,
       EVENT_BUS_ARN: props.eventBus.eventBusArn,
       EVENT_SOURCE: props.eventSource,
+      ...(props.hashSessionIds === true ? { HASH_SESSION_IDS: "true" } : {}),
     },
     logGroupProps: props.logGroupProps,
   });

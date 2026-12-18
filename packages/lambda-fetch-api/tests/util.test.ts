@@ -193,6 +193,13 @@ describe("awsRequest origin", () => {
     ).not.toThrow();
   });
 
+  test("does not throw when the event has no headers", () => {
+    const event = makeV2Event({});
+    Reflect.deleteProperty(event, "headers");
+    const request = awsRequest(event);
+    expect(new URL(request.url).protocol).toBe("https:");
+  });
+
   test("uses the ORIGIN environment variable when set", () => {
     process.env.ORIGIN = "https://app.example";
     try {

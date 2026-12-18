@@ -34,10 +34,9 @@ function awsEventMethod(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): s
 function awsEventURL(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): URL {
   const path = "path" in event ? event.path : event.rawPath;
   const query = awsEventQuery(event);
+  const headers = event.headers ?? {};
   const protocol =
-    (event.headers["X-Forwarded-Proto"] || event.headers["x-forwarded-proto"]) === "http"
-      ? "http"
-      : "https";
+    (headers["X-Forwarded-Proto"] || headers["x-forwarded-proto"]) === "http" ? "http" : "https";
 
   try {
     const canonicalOrigin = process.env.ORIGIN;
@@ -45,7 +44,7 @@ function awsEventURL(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): URL 
       canonicalOrigin != null && canonicalOrigin !== ""
         ? new URL(canonicalOrigin).origin
         : `${protocol}://${
-            event.headers.host || event.headers.Host || event.requestContext?.domainName || "."
+            headers.host || headers.Host || event.requestContext?.domainName || "."
           }`;
 
     return new URL(`${path}${query ? `?${query}` : ""}`, base);
@@ -77,7 +76,7 @@ function awsEventQuery(event: APIGatewayProxyEvent | APIGatewayProxyEventV2) {
 
 function awsEventHeaders(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): Headers {
   const headers = new Headers();
-  for (const [key, value] of Object.entries(event.headers)) {
+  for (const [key, value] of Object.entries(event.headers ?? {})) {
     if (value) {
       headers.set(key, value);
     }

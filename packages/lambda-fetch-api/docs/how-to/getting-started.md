@@ -85,6 +85,7 @@ Use `getAwsEvent()` for the auto-detected union, `getAwsV1Event()` / `getAwsV2Ev
 - Calling `getAwsEvent()`, `getAwsV2Event()`, `getAwsContext()`, or any `getAws*` getter outside of a handler invocation throws `NotInHandlerContextError`. These only resolve inside the async call chain started by the handler. In tests, wrap your code in `runWithAwsContext(event, context, fn)`.
 - `getAwsV1Event()` throws if the current event is a v2 event (and vice versa). Use `getAwsEvent()` with the `isAPIGatewayProxyEventV2` type guard when the version is not known ahead of time.
 - Match the adapter to the API Gateway version. An HTTP API v2 route needs `asHttpV2Handler`; a REST API v1 route needs `asHttpV1Handler`.
+- Set the `ORIGIN` environment variable (for example `https://example.com`) on the function. Without it `request.url` is built from the `Host` and `X-Forwarded-Proto` request headers, which are client controlled unless a proxy overwrites them, so `url.origin` and links generated from it can take an attacker-chosen host or an `http` scheme.
 
 ## See Also
 

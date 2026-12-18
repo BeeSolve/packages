@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { createHmac } from "node:crypto";
 
 import {
   ConditionalCheckFailedException,
@@ -488,5 +489,113 @@ describe("ActionTokens.createNewWithThrottling", () => {
       .createNewWithThrottling(baseProps)
       .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(TokenAlreadyExistsError);
+  });
+});
+
+describe("ActionTokens value hashing", () => {
+  const valueHashKey = "k".repeat(32);
+
+  function makeHashingClient(send: (command: unknown) => Promise<unknown>) {
+    return new ActionTokens({
+      dynamo: { send } as Pick<DynamoDBDocumentClient, "send">,
+      tableName: "tokens",
+      valueIndexName: "value-index",
+      valueHashKey,
+    });
+  }
+
+  test("rejects a short key", () => {
+    expect(
+      () =>
+        new ActionTokens({
+          dynamo: { send: async () => ({}) } as Pick<DynamoDBDocumentClient, "send">,
+          tableName: "tokens",
+          valueIndexName: "value-index",
+          valueHashKey: "short",
+        }),
+    ).toThrow("valueHashKey");
+  });
+
+  test("createNew stores an HMAC and returns the plaintext value", async () => {
+    const send = mock(async (_command: unknown) => ({}));
+    const token = await makeHashingClient(send).createNew({
+      owner: "user-1",
+      action: "verify-email",
+      value: "123456",
+      remainingUses: 3,
+      expiresAt: new Date(Date.now() + 60_000),
+      data: undefined,
+      overwrite: true,
+    });
+
+    const stored = getCommand(send, PutCommand).input.Item;
+    expect(stored?.value).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored?.value).not.toBe("123456");
+    expect(token.value).toBe("123456");
+  });
+
+  test("use validates a hashed value and returns the presented value", async () => {
+    const hashed = createHmac("sha256", valueHashKey).update("123456").digest("hex");
+    const send = mock(async (command: unknown) => {
+      if (command instanceof GetCommand) return { Item: makeRawToken({ value: hashed }) };
+      return { Attributes: makeRawToken({ value: hashed }) };
+    });
+
+    const token = await makeHashingClient(send).use({
+      owner: "user-1",
+      action: "verify-email",
+      value: "123456",
+      drainWhenValid: false,
+    });
+    expect(token.value).toBe("123456");
+
+    expect(
+      makeHashingClient(send).use({
+        owner: "user-1",
+        action: "verify-email",
+        value: "000000",
+        drainWhenValid: false,
+      }),
+    ).rejects.toBeInstanceOf(TokenInvalidError);
+  });
+
+  test("the value index query uses the hashed value", async () => {
+    const hashed = createHmac("sha256", valueHashKey).update("123456").digest("hex");
+    const send = mock(async (command: unknown) => {
+      if (command instanceof QueryCommand) return { Items: [makeRawToken({ value: hashed })] };
+      return { Attributes: makeRawToken({ value: hashed }) };
+    });
+
+    await makeHashingClient(send).use({
+      owner: undefined,
+      action: "verify-email",
+      value: "123456",
+      drainWhenValid: false,
+    });
+
+    expect(getCommand(send, QueryCommand).input.ExpressionAttributeValues?.[":value"]).toBe(hashed);
+  });
+});
+
+describe("ActionTokens validation logging", () => {
+  test("does not print item values when a stored item is malformed", async () => {
+    const logged: Array<unknown> = [];
+    const original = console.error;
+    console.error = (...args: Array<unknown>) => {
+      logged.push(args);
+    };
+    try {
+      const send = mock(async (_command: unknown) => ({
+        Item: makeRawToken({ value: 424242, owner: "secret-owner" }),
+      }));
+      expect(
+        makeClient(send).peek({ owner: "secret-owner", action: "verify-email" }),
+      ).rejects.toBeInstanceOf(MalformedTokenError);
+    } finally {
+      console.error = original;
+    }
+
+    expect(logged.length).toBeGreaterThan(0);
+    expect(JSON.stringify(logged)).not.toContain("424242");
   });
 });

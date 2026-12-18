@@ -16,6 +16,13 @@ import { type UserSession, Sessions } from "./src/session.ts";
 const envSchema = v.object({
   SESSIONS_TABLE_NAME: v.string(),
   SESSIONS_USER_ID_INDEX_NAME: v.string(),
+  HASH_SESSION_IDS: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((value) => value === "true"),
+    ),
+    "false",
+  ),
   ACCOUNTS_TABLE_NAME: v.string(),
   ACCOUNTS_REVERSE_INDEX_NAME: v.string(),
   DEVICES_TABLE_NAME: v.string(),
@@ -29,6 +36,7 @@ const sessions = new Sessions({
   dynamo,
   tableName: env.SESSIONS_TABLE_NAME,
   userIdIndexName: env.SESSIONS_USER_ID_INDEX_NAME,
+  hashIds: env.HASH_SESSION_IDS,
 });
 const accounts = new Accounts({
   dynamo,

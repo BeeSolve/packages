@@ -20,6 +20,13 @@ const envSchema = v.object({
   BEESOLVE_AUTH_SESSION_MAX_AGE: v.pipe(v.string(), v.transform(Number)),
   BEESOLVE_AUTH_SESSION_REFRESH_DRIFT: v.pipe(v.string(), v.transform(Number)),
   BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL: v.pipe(v.string(), v.transform(Number)),
+  BEESOLVE_AUTH_HASH_SESSION_IDS: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((value) => value === "true"),
+    ),
+    "false",
+  ),
 });
 const env = v.parse(envSchema, process.env);
 
@@ -38,6 +45,7 @@ export class SessionAuthorizer {
       defaultMaxAge: env.BEESOLVE_AUTH_SESSION_MAX_AGE,
       refreshDrift: env.BEESOLVE_AUTH_SESSION_REFRESH_DRIFT,
       refreshInterval: env.BEESOLVE_AUTH_SESSION_REFRESH_INTERVAL,
+      hashIds: env.BEESOLVE_AUTH_HASH_SESSION_IDS,
     });
   }
 

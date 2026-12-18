@@ -130,7 +130,7 @@ export const inviteUser = form(inviteUserSchema, async ({ email, domains }) => {
     subject: "You've been invited to DMARC Dashboard",
     html: `<p>Hi,</p>
 <p>You've been invited to the DMARC Dashboard. You can sign in at any time using your email address — a one-time code will be sent to verify your identity.</p>
-<p>Your assigned domains: <strong>${domains.join(", ")}</strong></p>
+<p>Your assigned domains: <strong>${domains.map(escapeHtml).join(", ")}</strong></p>
 <p>— DMARC Dashboard</p>`,
     text: `Hi,\n\nYou've been invited to the DMARC Dashboard. You can sign in at any time using your email address — a one-time code will be sent to verify your identity.\n\nYour assigned domains: ${domains.join(", ")}\n\n— DMARC Dashboard`,
   });
@@ -163,3 +163,12 @@ export const updateUser = form(updateUserSchema, async ({ email, type, domains }
 
   redirect(303, "/users");
 });
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}

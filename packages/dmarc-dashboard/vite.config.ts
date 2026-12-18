@@ -33,6 +33,22 @@ export default defineConfig({
       // against the current route depth (e.g. /domains/_app/...) and 404,
       // stripping styling on nested routes.
       paths: { relative: false },
+      csp: {
+        mode: "auto",
+        directives: {
+          "default-src": ["self"],
+          "script-src": ["self"],
+          "style-src": ["self"],
+          "style-src-attr": ["unsafe-inline"],
+          "img-src": ["self", "data:"],
+          "font-src": ["self"],
+          "connect-src": ["self"],
+          "object-src": ["none"],
+          "base-uri": ["self"],
+          "form-action": ["self"],
+          "frame-ancestors": ["none"],
+        },
+      },
       experimental: { remoteFunctions: true },
       compilerOptions: { experimental: { async: true } },
     }),

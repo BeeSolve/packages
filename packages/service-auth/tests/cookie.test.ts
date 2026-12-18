@@ -191,3 +191,16 @@ describe("device cookie", () => {
     expect(parseDeviceId("__Host-SID=x")).toBeNull();
   });
 });
+
+describe("cookie value parsing", () => {
+  test("keeps everything after the first '='", () => {
+    expect(parseSid("__Host-SID=abc==")).toBe("abc==");
+    expect(parseSid("a=b; __Host-SID=x=y=z")).toBe("x=y=z");
+    expect(parseDeviceId("__Host-DID=t=1")).toBe("t=1");
+    expect(parseDataTokenCookie("__Host-DataToken=a=b")).toBe("a=b");
+  });
+
+  test("ignores items without '='", () => {
+    expect(parseSid("garbage; __Host-SID=ok")).toBe("ok");
+  });
+});

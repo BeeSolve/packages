@@ -10,7 +10,7 @@ import { BadRequestError, ForbiddenError } from "../errors.ts";
 import type { Events } from "../events.ts";
 import { verifySignature } from "../passkey/cose.ts";
 import { parseAuthenticatorData } from "../passkey/parseAuthData.ts";
-import { parseBody } from "../request.ts";
+import { parseBody, redirectToSchema } from "../request.ts";
 import { Sessions } from "../session.ts";
 
 interface Dependencies {
@@ -33,13 +33,7 @@ const schema = v.object({
     clientDataJSON: v.string(),
     signature: v.string(),
   }),
-  redirectTo: v.optional(
-    v.pipe(
-      v.string(),
-      v.transform(decodeURIComponent),
-      v.regex(/^\/(?!\/)/, "redirectTo must be a relative path"),
-    ),
-  ),
+  redirectTo: v.optional(redirectToSchema),
 });
 
 const clientDataSchema = v.object({

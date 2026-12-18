@@ -46,13 +46,13 @@ input and return results keyed by that input IP.
 
 ## API
 
-| Export              | Description                                                            |
-| ------------------- | ---------------------------------------------------------------------- |
-| `IpInfoCache`       | DynamoDB-backed cache with `get`/`getMany`/`put`/`enrich`/`enrichMany` |
-| `lookupIpInfo`      | Direct, uncached ipinfo.io lite lookup for a single IP                 |
-| `IpInfo`            | Normalized lookup result shape                                         |
-| `IpInfoCacheItem`   | Stored cache record shape                                              |
-| `ipInfoCacheSchema` | Valibot schema for a stored cache record                               |
+| Export              | Description                                                                |
+| ------------------- | -------------------------------------------------------------------------- |
+| `IpInfoCache`       | DynamoDB-backed cache with `get`/`getMany`/`put`/`enrich`/`enrichMany`     |
+| `lookupIpInfo`      | Direct, uncached ipinfo.io lite lookup for a single IP (10 second timeout) |
+| `IpInfo`            | Normalized lookup result shape                                             |
+| `IpInfoCacheItem`   | Stored cache record shape                                                  |
+| `ipInfoCacheSchema` | Valibot schema for a stored cache record                                   |
 
 ## License
 

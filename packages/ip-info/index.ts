@@ -32,6 +32,8 @@ export const ipInfoCacheSchema = v.object({
 
 export type IpInfoCacheItem = v.InferOutput<typeof ipInfoCacheSchema>;
 
+const fetchTimeoutMs = 10_000;
+
 const liteApiResponseSchema = v.object({
   ip: v.string(),
   asn: v.optional(v.string()),
@@ -47,6 +49,7 @@ export async function lookupIpInfo(props: {
 }): Promise<IpInfo> {
   const response = await fetch(`https://api.ipinfo.io/lite/${encodeURIComponent(props.ip)}`, {
     headers: { Authorization: `Bearer ${props.apiKey}` },
+    signal: AbortSignal.timeout(fetchTimeoutMs),
   });
 
   if (!response.ok) {
