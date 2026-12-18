@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 
-import { IpInfoCache, lookupIpInfo } from "../index.ts";
+import { IpInfoCache, lookupIpInfo, maxEnrichLookups } from "../index.ts";
 
 function makeDynamo() {
   const send = mock(() => Promise.resolve({}));
@@ -154,6 +154,18 @@ describe("IpInfoCache", () => {
       // Both IPs are present in the merged result.
       expect(result["8.8.8.8"]?.asName).toBe("Google LLC");
       expect(result["1.1.1.1"]?.asName).toBe("Cloudflare, Inc.");
+    });
+
+    it("throws before any lookup when too many IPs are uncached", async () => {
+      const cache = new IpInfoCache({ dynamo: makeDynamo(), tableName: "t", apiKey: "key" });
+      spyOn(cache, "getMany").mockResolvedValue({});
+      const fetchSpy = spyOn(globalThis, "fetch");
+      const ips = Array.from({ length: maxEnrichLookups + 1 }, (_, index) => `10.0.0.${index}`);
+
+      const error = await cache.enrichMany({ ips }).catch((caught: unknown) => caught);
+
+      expect(String(error)).toContain("limit is 100");
+      expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it("returns an empty record and does not call the API without an apiKey", async () => {

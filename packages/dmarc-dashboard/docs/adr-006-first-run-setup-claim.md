@@ -43,7 +43,7 @@ A failed attempt is retried from the same browser without operator action. If th
 - First come, first served is unchanged: whoever submits first on a fresh deployment holds the claim. The owner notices because their own submit gets a 403, and the remedy is deleting the pending item (plus any admin or account the claimant created). The mitigation is to run setup right after deploy.
 - An abandoned claim stays until it is deleted by hand. It has no TTL, because the table's TTL attribute is not guaranteed to exist for this item.
 - A browser holding the claim can submit a different email on retry, which can create a second admin. Only the claimant can do this.
-- The logic is duplicated in `dmarc-dashboard` and `@beesolve/email-service-dashboard`, as the `Setup` class was before. `analytics-dashboard` has the same `/setup` and is not changed by this ADR.
+- The logic is duplicated in `dmarc-dashboard` and `@beesolve/email-service-dashboard`, as the `Setup` class was before. `analytics-dashboard` uses the same flow (see its ADR-003).
 
 ## Alternatives Considered
 

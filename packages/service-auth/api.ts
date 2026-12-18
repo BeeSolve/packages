@@ -83,6 +83,12 @@ const envSchema = v.object({
     ),
     "false",
   ),
+  ALLOWED_ORIGINS: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((value) => value.split(",")),
+    ),
+  ),
   RP_ID: v.optional(v.string()),
   RP_NAME: v.optional(v.string(), "Auth"),
 });
@@ -135,6 +141,10 @@ const fetch = async (request: Request): Promise<Response> => {
   try {
     if (request.method.toLowerCase() !== "post") {
       throw new BadRequestError("Invalid HTTP method.");
+    }
+    const origin = request.headers.get("origin");
+    if (env.ALLOWED_ORIGINS != null && origin != null && !env.ALLOWED_ORIGINS.includes(origin)) {
+      throw new ForbiddenError("Origin not allowed.");
     }
     if (request.body == null) {
       throw new BadRequestError("Body must be present.");

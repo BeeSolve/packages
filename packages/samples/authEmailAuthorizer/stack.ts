@@ -49,6 +49,8 @@ export class EmailAuthorizerStack extends Stack {
       },
     });
 
+    site.handler.addEnvironment("ORIGIN", frontendUri);
+
     // Attach ensureCookieFunction to the default behavior via L1 escape hatch.
     // kit-on-lambda manages the default behavior internally, so we add the
     // function association on the underlying CfnDistribution.

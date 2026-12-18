@@ -34,6 +34,7 @@ Object.assign(process.env, {
   ALLOW_SIGN_UP: "false",
   EVENT_SOURCE: "test",
   RP_ID: "example.com",
+  ALLOWED_ORIGINS: "https://app.example.com,https://fr.example.com",
   AWS_REGION: "eu-west-1",
   BEESOLVE_ACTION_TOKENS_TABLE_NAME: "tokens",
   BEESOLVE_ACTION_TOKENS_INDEX_NAME: "tokens-idx",
@@ -42,11 +43,15 @@ Object.assign(process.env, {
 
 const { default: api } = await import("../api.ts");
 
-function post(path: string, sid: string) {
+function post(path: string, sid: string, origin?: string) {
   return api.fetch(
     new Request(`https://app.example.com${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: `__Host-SID=${sid}` },
+      headers: {
+        "content-type": "application/json",
+        cookie: `__Host-SID=${sid}`,
+        ...(origin == null ? {} : { origin }),
+      },
       body: "{}",
     }),
   );
@@ -63,6 +68,30 @@ describe("passkey registration session resolution", () => {
     send.mockImplementationOnce(() => Promise.resolve({}));
 
     const response = await post("/auth/passkey/registerOptions", "missing-sid");
+
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("allowedOrigins", () => {
+  test("rejects a listed-out origin with 403", async () => {
+    const response = await post("/auth/signOut", "valid-sid", "https://evil.example.net");
+
+    expect(response.status).toBe(403);
+  });
+
+  test("lets a listed origin through", async () => {
+    const response = await post(
+      "/auth/passkey/registerOptions",
+      "expired-sid",
+      "https://fr.example.com",
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  test("lets a request without Origin through", async () => {
+    const response = await post("/auth/passkey/registerOptions", "expired-sid");
 
     expect(response.status).toBe(401);
   });
