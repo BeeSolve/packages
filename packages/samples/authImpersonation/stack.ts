@@ -80,6 +80,8 @@ export class ImpersonationStack extends Stack {
       },
     });
 
+    site.handler.addEnvironment("ORIGIN", frontendUri);
+
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const cfnDist = site.distribution.node.defaultChild as CfnDistribution;
     cfnDist.addPropertyOverride("DistributionConfig.DefaultCacheBehavior.FunctionAssociations", [

@@ -50,6 +50,8 @@ export class EmailSimpleStack extends Stack {
       },
     });
 
+    site.handler.addEnvironment("ORIGIN", frontendUri);
+
     const authBehaviour = auth.createAuthBehavior(site.distribution);
     site.distribution.addBehavior("/auth/*", authBehaviour.origin, authBehaviour);
 
