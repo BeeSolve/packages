@@ -47,4 +47,17 @@ new AuthGateway(this, "Auth", {
 
 ## Request origin
 
-State-changing endpoints are POST-only and the session cookie is `SameSite=Strict`. The package does not check the `Origin` header, because the deployment can legitimately be reached from several origins (for example locale domains, see `requestOrigin` in [Consuming Events](./consuming-events.md)). Enforce an origin allow-list at the CDN or in your app if you need a second layer.
+State-changing endpoints are POST-only and the session cookie is `SameSite=Strict`. By default the package does not check the `Origin` header, because the deployment can legitimately be reached from several origins (for example locale domains, see `requestOrigin` in [Consuming Events](./consuming-events.md)).
+
+Set `allowedOrigins` to opt in to a check. A POST whose `Origin` header is present and not in the list is rejected with `403`. Requests without an `Origin` header are not affected.
+
+```ts
+new AuthGateway(this, "Auth", {
+  stage: "prod",
+  frontendUri: "https://app.example.com",
+  allowSignUp: false,
+  allowedOrigins: ["https://app.example.com", "https://fr.example.com"],
+});
+```
+
+The list is passed to the auth Lambda as the comma-separated `ALLOWED_ORIGINS` environment variable. Each entry must match the browser's `Origin` exactly (scheme, host, port, no trailing slash).

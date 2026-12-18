@@ -95,6 +95,17 @@ describe.each([
     expect(env.DEVICE_MAX_AGE).toBe("31536000");
   });
 
+  it("sets ALLOWED_ORIGINS only when allowedOrigins is given", () => {
+    const [, unset] = authHandler(synth());
+    expect(unset.Properties.Environment.Variables.ALLOWED_ORIGINS).toBeUndefined();
+    const [, set] = authHandler(
+      synth({ allowedOrigins: ["https://a.example.com", "https://b.example.com"] }),
+    );
+    expect(set.Properties.Environment.Variables.ALLOWED_ORIGINS).toBe(
+      "https://a.example.com,https://b.example.com",
+    );
+  });
+
   it("honors deviceRetention", () => {
     const [, fn] = authHandler(synth({ deviceRetention: Duration.days(30) }));
     expect(fn.Properties.Environment.Variables.DEVICE_MAX_AGE).toBe("2592000");

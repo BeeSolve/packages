@@ -128,6 +128,15 @@ interface CoreProps {
    * @default false
    */
   readonly hashSessionIds?: boolean;
+  /**
+   * Origins (for example `https://app.example.com`) allowed to call the state-changing auth
+   * endpoints. A request whose `Origin` header is present and not in the list is rejected with
+   * 403. Requests without an `Origin` header are not affected. Leave unset when the deployment is
+   * reached from several origins, such as locale domains.
+   *
+   * @default undefined (no check)
+   */
+  readonly allowedOrigins?: Array<string>;
   /** Relying Party ID for passkeys (typically the domain without port, e.g. "example.com"). When set, passkey endpoints are enabled. */
   readonly rpId?: string;
   /** Relying Party display name for passkeys. @default "Auth" */
@@ -903,6 +912,9 @@ function createAuthHandler(
   }
   if (coreProps.hashSessionIds === true) {
     authHandlerEnv["HASH_SESSION_IDS"] = "true";
+  }
+  if (coreProps.allowedOrigins != null) {
+    authHandlerEnv["ALLOWED_ORIGINS"] = coreProps.allowedOrigins.join(",");
   }
   if (coreProps.rpId != null) {
     authHandlerEnv["RP_ID"] = coreProps.rpId;

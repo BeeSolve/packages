@@ -151,6 +151,7 @@ distribution.addBehavior("/auth/*", auth.authBehavior.origin, auth.authBehavior)
 | `authorizerCache`               | preset or `Duration`      | Authorizer cache behavior (AuthGateway only). Default `"balanced"`.                                                           |
 | `accessLogging`                 | `boolean?`                | API Gateway access logging (AuthGateway only). Default `true` in prod.                                                        |
 | `hashSessionIds`                | `boolean?`                | Store `sha256(sessionId)` in DynamoDB instead of the raw id. Default `false`. Invalidates existing sessions when toggled.     |
+| `allowedOrigins`                | `Array<string>?`          | Reject POSTs whose `Origin` header is present and not listed (403). Default unset, no check.                                  |
 | `rpId`                          | `string?`                 | Relying Party ID for passkeys (your domain). Enables `/auth/passkey/*` endpoints.                                             |
 | `rpName`                        | `string?`                 | Relying Party display name for passkeys. Default `"Auth"`.                                                                    |
 
