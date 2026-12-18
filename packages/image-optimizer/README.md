@@ -71,7 +71,6 @@ The distribution always comes from the caller. `createImageOptimizerDistribution
 | `timeout`                      | `Duration.seconds(30)`                | Lambda timeout                                                                                                      |
 | `reservedConcurrentExecutions` | none (off)                            | Caps concurrent image function instances, see below                                                                 |
 | `keepActive`                   | none                                  | `LambdaKeepActive` from `@beesolve/lambda-keep-active`, keeps the function from becoming inactive                   |
-| `localImages`                  | none                                  | Development only, `{ scope?, requestTimeout? }`, see [Local Images](#local-images)                                  |
 
 `maxOutputPixels` bounds the size of what the function produces, `maxPixels` the size of what it reads. A request over the limit answers 400 before any pixel work (`Output would have 33177600 pixels, more than the limit of 25000000 set by maxOutputPixels`). It applies to stills and to every frame of an animation, not to `placeholder=1` (64 pixels on the longest edge) and not to `original=1`. The default is 5000x5000: `w=5000` of a 3:2 photo (5000x3333) and `fit=scale&w=5000&h=5000` are served, `w=8192` of a 3:2 photo (8192x5461, 44.7 megapixels) is not. `w` and `h` keep their limit of 8192 (the CloudFront Function checks it and does not know the construct configuration), the pixel limit is what protects the function. `generateUrl` does not know the limit either, it builds the URL and the function answers 400. Larger outputs are slow, see [Performance and cost per operation](#performance-and-cost-per-operation): raise `maxOutputPixels` together with `timeout`, and with `maxPixels` when the limit is above it (`Bun.Image` refuses outputs with more than `maxPixels` pixels, the answer is a 422 naming `maxPixels`).
 
@@ -452,10 +451,6 @@ Animated images, `crop`, padding and `bg` need a native module (`dist/handler/na
 - Output pixels: `maxOutputPixels` (default 25 million, width times height of the response), 400 above it. Originals: `maxPixels` and `maxSourceBytes` (422)
 - Animated images: `maxAnimationFrames` and `maxAnimationPixels`, see above
 - The optimizer does not sign URLs itself. Anyone who knows the distribution can request any supported transformation of any object under an unrestricted prefix. Restrict a prefix with `trustedKeyGroups` to require CloudFront signed URLs or cookies
-
-## Local Images
-
-`localImages: {}` adds a dev variant of the image optimizer Lambda and a `/_local/*` behavior, so a deployed development stack can resize files from a folder on your machine, served by the CLI `@beesolve/image-optimizer-local`. It is for development stacks only, `cdk synth` prints a warning. `optimizer.grantClient(grantee)` grants the CLI its IAM permissions. See [Test images from your machine](./docs/how-to/test-local-images.md).
 
 Pair with `@beesolve/file-storage` for user uploads: it adds presigned uploads and signed URLs for private files on top of this construct.
 

@@ -1,19 +1,5 @@
 # @beesolve/file-storage
 
-## 0.5.2
-
-### Patch Changes
-
-- Updated dependencies [5bd4502]
-  - @beesolve/image-optimizer@0.6.0
-
-## 0.5.1
-
-### Patch Changes
-
-- Updated dependencies [ae54dad]
-  - @beesolve/cdk-constructs@2.0.0
-
 ## 0.5.0
 
 ### Minor Changes

@@ -100,24 +100,6 @@ jobs:
           table=$(jq -r --arg stack "$FILE_STORAGE_STACK_NAME" '.[$stack].DevCodesTableName' file-storage-outputs.json)
           bun run verify:fileStorage:browser "${{ steps.outputs.outputs.url }}" "$table"
 
-      # The Lambda log groups are deleted with the stack, so print them before Destroy.
-      - name: Lambda logs after a failure
-        if: failure() && steps.deploy.outcome == 'success'
-        continue-on-error: true
-        run: |
-          since=$(( ($(date +%s) - 3600) * 1000 ))
-          functions=$(aws cloudformation list-stack-resources --stack-name "$FILE_STORAGE_STACK_NAME" \
-            --query "StackResourceSummaries[?ResourceType=='AWS::Lambda::Function'].PhysicalResourceId" \
-            --output text)
-          for function in $functions; do
-            group=$(aws lambda get-function-configuration --function-name "$function" \
-              --query 'LoggingConfig.LogGroup' --output text 2>/dev/null || echo "/aws/lambda/$function")
-            echo "::group::$function"
-            aws logs filter-log-events --log-group-name "$group" --start-time "$since" \
-              --query 'events[].message' --output json 2>&1 | jq -r '.[]?' || true
-            echo "::endgroup::"
-          done
-
       - name: Destroy
         if: always() && steps.deploy.outcome != 'skipped'
         env:

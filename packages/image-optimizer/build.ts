@@ -135,25 +135,4 @@ export async function buildAll(): Promise<void> {
 
   const native = await buildNative({ outFile: join(handlerDir, "native.node") });
   console.log(`dist/handler/native.node ${native}`);
-
-  // The dev variant lives in its own directory because the Lambda asset is the directory of the
-  // entrypoint, so the production Lambda never contains the IoT client.
-  const localHandlerDir = join(packageRoot, "dist/localHandler");
-  await rm(localHandlerDir, { force: true, recursive: true });
-  const localHandler = await Bun.build({
-    entrypoints: [join(packageRoot, "src/localHandler.ts")],
-    outdir: localHandlerDir,
-    target: "bun",
-    format: "esm",
-    minify: true,
-  });
-  if (!localHandler.success) {
-    throw new Error(
-      `Local handler bundle failed: ${localHandler.logs.map((log) => log.message).join("\n")}`,
-    );
-  }
-  console.log(`dist/localHandler/localHandler.js ${localHandler.outputs[0]?.size ?? 0} bytes`);
-  if (native !== "skipped") {
-    await copyFile(join(handlerDir, "native.node"), join(localHandlerDir, "native.node"));
-  }
 }

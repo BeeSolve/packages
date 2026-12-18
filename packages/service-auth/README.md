@@ -460,19 +460,6 @@ const { firstSeenAt, deviceIds } = await auth.invoke({
 });
 // → { firstSeenAt: string | null, deviceIds: string[] }
 
-// List the passkeys of an account (public metadata only, no key material)
-const passkeys = await auth.invoke({ type: "passkeyList", request: { accountId: id } });
-// → { credentialId, createdAt, updatedAt, backedUp, transports, aaguid }[]
-
-// Remove one passkey (throws BadRequestError when the account has no such passkey)
-await auth.invoke({
-  type: "passkeyDelete",
-  request: { accountId: id, credentialId: passkeys[0].credentialId },
-});
-
-// Revoke one session (throws NotFoundError when the account has no such session)
-await auth.invoke({ type: "sessionDelete", request: { accountId: id, sessionId: sessions[0].id } });
-
 // Delete all sessions (force sign-out everywhere)
 await auth.invoke({
   type: "deleteAllSessions",
@@ -988,7 +975,7 @@ if (event != null && isPasskeyRegistered(event)) {
 ### Limitations
 
 - **No attestation verification** — the server accepts `"none"` attestation only. Enterprise deployments requiring attestation trust (e.g. FIDO Metadata Service) are not supported.
-- **No credential management UI** — build your own with the SDK `passkeyList` and `passkeyDelete` commands. Passkeys have no display name, so the list identifies them by `credentialId`, `aaguid`, `createdAt` and `backedUp`.
+- **No credential management UI** — listing/deleting passkeys requires building your own UI using the account data.
 - **Passkey-only sign-up not supported** — the first account must be created via email OTP or SDK. Once an account exists, passkeys can be added.
 
 ## Realtime
@@ -1110,15 +1097,15 @@ Add a DynamoDB VPC Gateway Endpoint (free) to keep traffic off the public intern
 
 ## Package Exports
 
-| Export                                     | Purpose                                                                                               |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `@beesolve/auth-service`                   | Cookie utilities, session context, error types                                                        |
-| `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                                                        |
-| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList`, `passkeyList`, `passkeyDelete`, `sessionDelete`), `parseDeviceHash` |
-| `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                                                            |
-| `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution                                                 |
-| `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, dev presets                                    |
-| `@beesolve/auth-service/dev`               | `withDevSession` for local dev without Lambda                                                         |
+| Export                                     | Purpose                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| `@beesolve/auth-service`                   | Cookie utilities, session context, error types                     |
+| `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                     |
+| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList` command), `parseDeviceHash`       |
+| `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                         |
+| `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution              |
+| `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, dev presets |
+| `@beesolve/auth-service/dev`               | `withDevSession` for local dev without Lambda                      |
 
 ## Further Reading
 

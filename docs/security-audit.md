@@ -51,7 +51,7 @@ Updated after the first fix round (PR #164) and the follow-up round. "Fixed" mea
 | 8   | Documented   | Design choice: the authorizer allows invalid sessions so apps can redirect to sign-in. Documented in `service-auth` `docs/how-to/security.md`.                                                                                                                                                                  |
 | 9   | Partly fixed | Null check added, `ORIGIN` documented, `ORIGIN` set in seven samples. The three dashboards do not know their own URL and do not set it yet (see open questions).                                                                                                                                                |
 | 10  | Not started  | See open questions.                                                                                                                                                                                                                                                                                             |
-| 11  | Fixed        | `StaticWebsite` uses a private bucket with CloudFront OAC (cdk-constructs ADR-003, major release). See "Spike: OAC versus Referer".                                                                                                                                                                             |
+| 11  | Spike done   | Recommendation: move to OAC. Not implemented. See "Spike: OAC versus Referer".                                                                                                                                                                                                                                  |
 | 12  | Fixed        |                                                                                                                                                                                                                                                                                                                 |
 | 13  | Fixed        | Optional HMAC hashing of values (default off). Lookup by value only is documented as not for security or sensitive flows: with an unknown value there is no record to consume, so only a per-caller limit (IP or WAF) can throttle it.                                                                          |
 | 14  | Documented   |                                                                                                                                                                                                                                                                                                                 |
@@ -77,6 +77,7 @@ Updated after the first fix round (PR #164) and the follow-up round. "Fixed" mea
 ### Open questions (continued)
 
 - **Dashboards and `ORIGIN` (#9).** `dmarc-dashboard`, `service-email-dashboard` and `analytics-dashboard` cannot set `ORIGIN` themselves: they take no frontend URL, and using the distribution domain would create a circular reference and be wrong with a custom domain. Options: an optional `origin` prop on each construct, or a public `frontendUri` field on `AuthGateway`. Also: should `samples/emailVerify` get a `frontendUri` env var?
+- **Implement #11.** The spike recommends OAC. Do we implement it (breaking, minor bump)? See below.
 
 ## Spike: OAC versus Referer (#11)
 
@@ -117,7 +118,7 @@ Hits are equal within noise. Misses cost B 5 to 20 ms at the median, paid once p
 
 Not available on the REST origin: website routing rules, `x-amz-website-redirect-location` and the website error document. The construct uses none of them. Not tested: the MPA custom 404 page on B.
 
-**Recommendation.** Move `StaticWebsite` to a private bucket with `S3BucketOrigin.withOriginAccessControl` and remove `refererId`. Add a viewer-request function for directory index, plus the SPA rewrite in SPA mode. The change is breaking and needs a major bump (`@beesolve/cdk-constructs` is at 1.2.0). Test the MPA 404 page and the `/dir` redirect on the real construct first. Keep the website endpoint only as an opt-in if someone needs routing rules or per-object redirects. Commit 8bcf6d8 already moved dmarc-dashboard to a REST origin with OAC through kit-on-lambda, so there is precedent.
+**Recommendation.** Move `StaticWebsite` to a private bucket with `S3BucketOrigin.withOriginAccessControl` and remove `refererId`. Add a viewer-request function for directory index, plus the SPA rewrite in SPA mode. The change is breaking (pre-1.0, so a minor bump). Test the MPA 404 page and the `/dir` redirect on the real construct first. Keep the website endpoint only as an opt-in if someone needs routing rules or per-object redirects. Commit 8bcf6d8 already moved dmarc-dashboard to a REST origin with OAC through kit-on-lambda, so there is precedent.
 
 ## High
 

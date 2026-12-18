@@ -1,0 +1,67 @@
+{
+  "name": "reviewer",
+  "description": "Read-only reviewer for the uncommitted changes of one implemented plan task. Checks the diff against the plan and the workspace rules, runs the check, type-check and test gates, and writes review.md.",
+  "prompt": "file://./reviewer-prompt.md",
+  "tools": ["read", "write", "shell", "grep", "glob", "thinking", "todo"],
+  "includeMcpJson": false,
+  "includePowers": false,
+  "resources": [
+    "file://.kiro/steering/adrs.md",
+    "file://.kiro/steering/minimal-implementation.md",
+    "file://.kiro/steering/sveltekit-lambda.md",
+    "file://.kiro/steering/typescript.md",
+    "file://.kiro/steering/versioning.md"
+  ],
+  "permissions": {
+    "rules": [
+      { "capability": "fs_read", "effect": "allow" },
+      {
+        "capability": "fs_write",
+        "match": ["**", "/**"],
+        "exclude": ["review.md"],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "ls *",
+          "wc *",
+          "bun run check",
+          "bun run type-check",
+          "bun test",
+          "bun test *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": ["*"],
+        "exclude": [
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "ls *",
+          "wc *",
+          "bun run check",
+          "bun run type-check",
+          "bun test",
+          "bun test *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": ["*>*", "*|*sh*", "sudo *", "aws *", "*cdk deploy*", "*cdk destroy*", "*publish*"],
+        "effect": "deny"
+      }
+    ]
+  },
+  "welcomeMessage": "Reviewer: read-only. I read the diff and the plan task, run bun run check, bun run type-check and bun test, and write review.md. I do not change code."
+}

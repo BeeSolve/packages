@@ -1,12 +1,5 @@
 # @beesolve/lambda-keep-active
 
-## 2.3.1
-
-### Patch Changes
-
-- Updated dependencies [ae54dad]
-  - @beesolve/cdk-constructs@2.0.0
-
 ## 2.3.0
 
 ### Minor Changes

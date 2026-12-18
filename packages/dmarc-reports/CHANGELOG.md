@@ -1,13 +1,5 @@
 # @beesolve/dmarc-reports
 
-## 1.1.1
-
-### Patch Changes
-
-- Updated dependencies [ae54dad]
-  - @beesolve/cdk-constructs@2.0.0
-  - @beesolve/lambda-keep-active@2.3.1
-
 ## 1.1.0
 
 ### Minor Changes

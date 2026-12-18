@@ -1,6 +1,6 @@
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { DeleteCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { queryAll } from "@beesolve/dynamo-helpers";
 import * as v from "valibot";
 
@@ -9,26 +9,6 @@ import { dateSchema } from "./validation.ts";
 
 export type Account = v.InferOutput<typeof schema>;
 export type PasskeyAccount = v.InferOutput<typeof passkeyAccountSchema>;
-
-export type PasskeySummary = {
-  readonly credentialId: string;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-  readonly backedUp: boolean;
-  readonly transports: Array<string>;
-  readonly aaguid: string;
-};
-
-export function toPasskeySummary(passkey: PasskeyAccount): PasskeySummary {
-  return {
-    credentialId: passkey.username,
-    createdAt: passkey.createdAt,
-    updatedAt: passkey.updatedAt,
-    backedUp: passkey.backedUp,
-    transports: passkey.transports,
-    aaguid: passkey.aaguid,
-  };
-}
 
 const baseFields = {
   id: v.string(),
@@ -243,28 +223,6 @@ export class Accounts {
     const accounts = await this.getMany(userId);
 
     return accounts.filter((account): account is PasskeyAccount => account.type === "passkey");
-  };
-
-  readonly deletePasskey = async (props: {
-    readonly userId: string;
-    readonly credentialId: string;
-  }) => {
-    await this.props.dynamo
-      .send(
-        new DeleteCommand({
-          TableName: this.props.tableName,
-          Key: { id: props.userId, username: props.credentialId },
-          ConditionExpression: "#type = :passkey",
-          ExpressionAttributeNames: { "#type": "type" },
-          ExpressionAttributeValues: { ":passkey": "passkey" },
-        }),
-      )
-      .catch((error) => {
-        if (error instanceof ConditionalCheckFailedException)
-          throw new BadRequestError(`Passkey does not exist.`);
-
-        throw error;
-      });
   };
 
   private readonly parseOne = (item: unknown, errorMessage: string = `Malformed account.`) => {

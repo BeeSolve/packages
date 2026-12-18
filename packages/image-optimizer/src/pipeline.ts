@@ -713,7 +713,7 @@ function oversized(maxSourceBytes: number): Input {
   return { kind: "rejected", message: sourceBytesMessage(maxSourceBytes) };
 }
 
-export function sourceBytesMessage(maxSourceBytes: number): string {
+function sourceBytesMessage(maxSourceBytes: number): string {
   return `Image is larger than ${maxSourceBytes} bytes, the limit set by maxSourceBytes`;
 }
 

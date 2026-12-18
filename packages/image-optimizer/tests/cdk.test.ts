@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { LambdaKeepActive } from "@beesolve/lambda-keep-active";
 import { App, Duration, Stack } from "aws-cdk-lib";
-import { Annotations, Match, Template } from "aws-cdk-lib/assertions";
+import { Match, Template } from "aws-cdk-lib/assertions";
 import {
   Distribution,
   KeyGroup,
@@ -13,7 +13,6 @@ import {
   ResponseHeadersPolicy,
 } from "aws-cdk-lib/aws-cloudfront";
 import { S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
-import { Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { Bucket } from "aws-cdk-lib/aws-s3";
 
 import { buildAll } from "../build";
@@ -509,176 +508,6 @@ describe("ImageOptimizer validation", () => {
     throws({ assetsPathPrefix: "" });
     throws({ assetsPathPrefix: "/" });
     throws({ assetsPathPrefix: "a/*" });
-  });
-});
-
-interface Statement {
-  Action: string | Array<string>;
-  Resource: unknown;
-}
-
-function statementsOf(template: Template): Array<Statement> {
-  return Object.values(template.findResources("AWS::IAM::Policy")).flatMap(
-    (policy): Array<Statement> => policy.Properties.PolicyDocument.Statement,
-  );
-}
-
-function withAction(statements: Array<Statement>, action: string): Array<Statement> {
-  return statements.filter((statement) => [statement.Action].flat().includes(action));
-}
-
-describe("localImages", () => {
-  let local: ReturnType<typeof create>;
-
-  beforeAll(() => {
-    local = create({ localImages: {} });
-  });
-
-  it("adds nothing without localImages", () => {
-    const json = JSON.stringify(template.toJSON());
-
-    expect(json).not.toContain("iot:");
-    expect(json).not.toContain("/_local/");
-    expect(json).not.toContain("LOCAL_");
-    expect(json).not.toContain("LocalStaging");
-    template.hasResourceProperties("AWS::Lambda::Function", { Handler: "handler.handler" });
-  });
-
-  it("runs the dev variant entry with the local environment", () => {
-    local.template.hasResourceProperties("AWS::Lambda::Function", {
-      Handler: "localHandler.handler",
-      Description: Match.stringLikeRegexp("dev variant"),
-      Environment: {
-        Variables: Match.objectLike({
-          LOCAL_SCOPE: "image-local",
-          LOCAL_REQUEST_TIMEOUT_SECONDS: "10",
-          LOCAL_STAGING_BUCKET: Match.anyValue(),
-          LOCAL_IOT_ENDPOINT: Match.anyValue(),
-        }),
-      },
-    });
-  });
-
-  it("expires the private staging bucket after one day", () => {
-    local.template.hasResourceProperties("AWS::S3::Bucket", {
-      PublicAccessBlockConfiguration: Match.objectLike({ BlockPublicAcls: true }),
-      LifecycleConfiguration: {
-        Rules: [Match.objectLike({ ExpirationInDays: 1, Status: "Enabled" })],
-      },
-    });
-    expect(Object.keys(local.template.findResources("AWS::S3::Bucket"))).toHaveLength(
-      Object.keys(template.findResources("AWS::S3::Bucket")).length + 1,
-    );
-  });
-
-  it("lets the function publish to the scope topics and only read the staging bucket", () => {
-    const statements = statementsOf(local.template);
-
-    const publish = withAction(statements, "iot:Publish");
-    expect(publish).toHaveLength(1);
-    expect(JSON.stringify(publish[0]?.Resource)).toContain(":topic/image-local/*");
-    const get = withAction(statements, "s3:GetObject").filter((statement) =>
-      JSON.stringify(statement.Resource).includes("LocalStaging"),
-    );
-    expect(JSON.stringify(get)).toContain("/blobs/*");
-    expect(JSON.stringify(get)).toContain("/res/*");
-    expect(JSON.stringify(get)).toContain("/ack/*");
-    expect(JSON.stringify(get)).not.toContain("/sessions/");
-    expect(JSON.stringify(get)).not.toContain("instance");
-    const writes = statements.filter(
-      (statement) =>
-        [statement.Action].flat().some((action) => action.startsWith("s3:Put")) &&
-        JSON.stringify(statement.Resource).includes("LocalStaging"),
-    );
-    expect(writes).toEqual([]);
-  });
-
-  it("never lets the function write to the source bucket", () => {
-    const writes = statementsOf(local.template).filter(
-      (statement) =>
-        [statement.Action].flat().some((action) => /^s3:(Put|Delete|Abort)/.test(action)) &&
-        JSON.stringify(statement.Resource).includes("Source"),
-    );
-
-    expect(writes).toEqual([]);
-  });
-
-  it("routes /_local/* to the image function with the image cache policy and edge function", () => {
-    const [distribution] = Object.values(
-      local.template.findResources("AWS::CloudFront::Distribution"),
-    );
-    const behaviors: Array<{
-      PathPattern: string;
-      CachePolicyId: unknown;
-      TargetOriginId: string;
-      FunctionAssociations: unknown;
-    }> = distribution?.Properties.DistributionConfig.CacheBehaviors;
-    const localBehavior = behaviors.find((behavior) => behavior.PathPattern === "/_local/*");
-    const imageBehavior = behaviors.find((behavior) => behavior.PathPattern === "/assets/*.jpg");
-
-    expect(localBehavior).toBeDefined();
-    expect(localBehavior?.CachePolicyId).toEqual(imageBehavior?.CachePolicyId);
-    expect(localBehavior?.TargetOriginId).toBe(imageBehavior?.TargetOriginId);
-    expect(localBehavior?.FunctionAssociations).toEqual(imageBehavior?.FunctionAssociations);
-  });
-
-  it("outputs the client settings and warns that it is for development", () => {
-    const outputs: Array<{ Description: string; Value: unknown }> = Object.values(
-      local.template.toJSON().Outputs ?? {},
-    );
-    const output = outputs.find((item) => item.Description.includes("local client"));
-
-    expect(JSON.stringify(output?.Value)).toContain("iotEndpoint");
-    expect(JSON.stringify(output?.Value)).toContain("/_local");
-    Annotations.fromStack(local.stack).hasWarning(
-      "*",
-      Match.stringLikeRegexp("development stacks only"),
-    );
-  });
-
-  it("validates scope and request timeout", () => {
-    throws({ localImages: { scope: "Bad/Scope" } });
-    throws({ localImages: { scope: "a".repeat(33) } });
-    throws({ localImages: { requestTimeout: Duration.seconds(0) } });
-    throws({ localImages: { requestTimeout: Duration.millis(1500) } });
-    throws({ localImages: { requestTimeout: Duration.seconds(30) } });
-  });
-
-  it("grants the client IoT access and staging bucket writes, and refuses without localImages", () => {
-    const { stack, bucket, distribution } = createFixture();
-    const optimizer = new ImageOptimizer(stack, "Images", {
-      bucket,
-      distribution,
-      localImages: { scope: "dev-images" },
-    });
-    optimizer.grantClient(
-      new Role(stack, "Dev", { assumedBy: new ServicePrincipal("iot.amazonaws.com") }),
-    );
-    const statements = statementsOf(Template.fromStack(stack));
-
-    expect(JSON.stringify(withAction(statements, "iot:Connect"))).toContain("client/image-local-*");
-    expect(JSON.stringify(withAction(statements, "iot:Subscribe"))).toContain(
-      "topicfilter/dev-images/*/req",
-    );
-    expect(JSON.stringify(withAction(statements, "iot:Receive"))).toContain(
-      "topic/dev-images/*/req",
-    );
-    const put = JSON.stringify(withAction(statements, "s3:PutObject"));
-    for (const prefix of ["blobs", "res", "ack", "instance"]) expect(put).toContain(`/${prefix}/*`);
-    const remove = withAction(statements, "s3:DeleteObject");
-    expect(JSON.stringify(remove)).toContain("/instance/*");
-    expect(JSON.stringify(remove)).not.toContain("/blobs/");
-    expect(JSON.stringify(withAction(statements, "cloudformation:DescribeStacks"))).toContain(
-      "stack/Test/*",
-    );
-
-    const plain = createFixture();
-    const without = new ImageOptimizer(plain.stack, "Images", plain);
-    expect(() =>
-      without.grantClient(
-        new Role(plain.stack, "Dev", { assumedBy: new ServicePrincipal("iot.amazonaws.com") }),
-      ),
-    ).toThrow("localImages");
   });
 });
 

@@ -12,10 +12,3 @@ export const environmentNames = {
   maxAnimationFrames: "MAX_ANIMATION_FRAMES",
   maxAnimationPixels: "MAX_ANIMATION_PIXELS",
 } as const;
-
-export const localEnvironmentNames = {
-  stagingBucket: "LOCAL_STAGING_BUCKET",
-  scope: "LOCAL_SCOPE",
-  iotEndpoint: "LOCAL_IOT_ENDPOINT",
-  requestTimeoutSeconds: "LOCAL_REQUEST_TIMEOUT_SECONDS",
-} as const;

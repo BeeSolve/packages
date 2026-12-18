@@ -1,16 +1,5 @@
 # @beesolve/analytics-dashboard
 
-## 1.2.3
-
-### Patch Changes
-
-- Updated dependencies [ae54dad]
-  - @beesolve/cdk-constructs@2.0.0
-  - @beesolve/analytics-processor@1.3.1
-  - @beesolve/lambda-keep-active@2.3.1
-  - @beesolve/auth-service@2.1.1
-  - @beesolve/email-service@2.0.1
-
 ## 1.2.2
 
 ### Patch Changes

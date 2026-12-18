@@ -355,26 +355,6 @@ export class Sessions {
     );
   };
 
-  /** `sessionId` is the `id` returned by `listMany`, which is already the stored key. */
-  readonly deleteOneForUser = async (props: { userId: string; sessionId: string }) => {
-    await this.props.dynamo
-      .send(
-        new DeleteCommand({
-          TableName: this.props.tableName,
-          Key: { id: props.sessionId },
-          ConditionExpression: "#userId = :userId",
-          ExpressionAttributeNames: { "#userId": "userId" },
-          ExpressionAttributeValues: { ":userId": props.userId },
-        }),
-      )
-      .catch((error) => {
-        if (error instanceof ConditionalCheckFailedException)
-          throw new NotFoundError(`Session does not exist.`);
-
-        throw error;
-      });
-  };
-
   readonly deleteAllForUser = async (props: { userId: string; exceptSessionId?: string }) => {
     const keys = await this.fetchMany(props.userId);
     const exceptId = props.exceptSessionId;

@@ -256,7 +256,7 @@ const workspace: Array<DefineWorkspaceItem> = [
     name: "@beesolve/image-optimizer",
     root: "packages/image-optimizer",
     config: {
-      entry: ["index.ts", "cdk.ts", "local.ts"],
+      entry: ["index.ts", "cdk.ts"],
       dts: {
         inferTypes: true,
         tsgo: true,
@@ -305,13 +305,6 @@ const workspace: Array<DefineWorkspaceItem> = [
         inferTypes: true,
         tsgo: true,
       },
-    },
-  },
-  {
-    name: "@beesolve/image-optimizer-local",
-    root: "packages/image-optimizer-local",
-    config: {
-      entry: ["cli.ts"],
     },
   },
 ];

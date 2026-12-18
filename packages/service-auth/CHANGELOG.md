@@ -1,20 +1,5 @@
 # @beesolve/auth-service
 
-## 2.2.0
-
-### Minor Changes
-
-- cc36cb7: Add SDK commands `passkeyList` and `passkeyDelete`. `passkeyList` returns public passkey metadata (`credentialId`, `createdAt`, `updatedAt`, `backedUp`, `transports`, `aaguid`) and never key material. `passkeyDelete` removes one passkey of an account and cannot delete an email account or another account's credential.
-
-## 2.1.1
-
-### Patch Changes
-
-- Updated dependencies [ae54dad]
-  - @beesolve/cdk-constructs@2.0.0
-  - @beesolve/lambda-keep-active@2.3.1
-  - @beesolve/sqs-handler@1.1.1
-
 ## 2.1.0
 
 ### Minor Changes
