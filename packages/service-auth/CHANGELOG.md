@@ -1,5 +1,14 @@
 # @beesolve/auth-service
 
+## 2.1.1
+
+### Patch Changes
+
+- Updated dependencies [ae54dad]
+  - @beesolve/cdk-constructs@2.0.0
+  - @beesolve/lambda-keep-active@2.3.1
+  - @beesolve/sqs-handler@1.1.1
+
 ## 2.1.0
 
 ### Minor Changes
