@@ -17,7 +17,7 @@ The website endpoint was also doing work implicitly: directory index (`/about/` 
 - The bucket is private (`BlockPublicAccess.BLOCK_ALL`, `enforceSSL`, S3-managed encryption) and CloudFront reads it through `S3BucketOrigin.withOriginAccessControl`. `refererId`, the website index document and the CORS rule are removed.
 - The distribution gets an extra bucket policy statement: `s3:ListBucket` on the bucket ARN for `cloudfront.amazonaws.com` with an `AWS:SourceArn` condition on the distribution. CDK's OAC helper only generates `s3:GetObject` on `bucket/*`.
 - One viewer-request CloudFront Function is built from code fragments in a fixed order: www redirect (only with `domain`), basic auth (only with `basicHttpAuthentication`), then the path rewrite.
-- Multi-page mode rewrites `/x/` and extensionless `/x` to `/x/index.html`, without a redirect. Single-page mode rewrites `/`-terminated and extensionless paths to `/index.html` and passes paths whose last segment contains a `.` through. The SPA 404 to `/index.html` error response is removed.
+- Multi-page mode rewrites `/x/` and extensionless `/x` to `/x/index.html`, without a redirect. Single-page mode needs no rewrite: `/` is the default root object and the existing 404 to `/index.html` (200) error response serves every unknown path, which works because the distribution has `s3:ListBucket` and S3 therefore answers 404 for missing keys. Without any other function feature the construct creates no CloudFront Function in single-page mode.
 - `permissions-policy` moves into the response headers policy as a custom header with `override: false`. The viewer-response function is removed.
 
 ## Rationale
@@ -38,9 +38,9 @@ CloudFront allows one function per event type per behavior. The previous code pu
 
 A redirect function cannot know whether `/x` is a directory. In the spike every missing extensionless path returned 301 before the 404, and the query string was dropped. Rewriting costs one behavior change (no 302, relative links on `/about` resolve against `/`) and keeps 404s correct and cacheable.
 
-### 5. SPA mode has no error response
+### 5. SPA mode keeps its error response
 
-With the rewrite in place, every route reaches `index.html` before S3. Keeping the 404 to `index.html` (200) error response would turn every missing asset into an HTML 200 cached for 365 days, which hides broken deploys and matches the behavior that kit-on-lambda dropped in commit 8bcf6d8. Removing it means a route whose last segment contains a `.` (for example `/users/john.doe`) now returns 404. This is the main accepted regression for SPAs.
+A single-page app needs every unknown path to serve `/index.html` with 200 so the client router can handle it. `s3:ListBucket` makes S3 answer 404 for missing keys, and the 404 to `/index.html` (200) error response then behaves as it did with the website endpoint. As before, a missing asset is also answered with the HTML shell.
 
 ### 6. CORS rule removed
 
@@ -71,10 +71,6 @@ Rejected. It works for the MPA custom page but loses negative caching, and `cust
 ### Redirect `/x` to `/x/` in the function
 
 Rejected. Every missing extensionless path would answer 301 before the 404 and the query string would be dropped.
-
-### Keep the SPA 404 to `index.html` error response
-
-Rejected. It masks missing assets as HTML 200 responses. A future opt-in prop could restore it if a consumer needs the old behavior.
 
 ### Separate functions for redirect, auth and rewrite
 

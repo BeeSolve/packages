@@ -8,6 +8,7 @@ import {
   type DistributionProps,
   type ErrorResponse,
   Function,
+  type FunctionAssociation,
   FunctionCode,
   FunctionEventType,
   FunctionRuntime,
@@ -112,10 +113,19 @@ export class StaticWebsite extends Construct {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
-    const viewerRequestFunction = new Function(this, "ViewerRequest", {
-      runtime: FunctionRuntime.JS_2_0,
-      code: FunctionCode.fromInline(toViewerRequestCode()),
-    });
+    const viewerRequestCode = toViewerRequestCode();
+    const functionAssociations: Array<FunctionAssociation> =
+      viewerRequestCode == null
+        ? []
+        : [
+            {
+              eventType: FunctionEventType.VIEWER_REQUEST,
+              function: new Function(this, "ViewerRequest", {
+                runtime: FunctionRuntime.JS_2_0,
+                code: FunctionCode.fromInline(viewerRequestCode),
+              }),
+            },
+          ];
 
     const distribution = new Distribution(this, "Distribution", {
       comment: `${props.domain ? props.domain.name : this.node.path} website`,
@@ -166,9 +176,7 @@ export class StaticWebsite extends Construct {
             },
           },
         }),
-        functionAssociations: [
-          { eventType: FunctionEventType.VIEWER_REQUEST, function: viewerRequestFunction },
-        ],
+        functionAssociations,
       },
       errorResponses: toErrorResponses(),
       priceClass: PriceClass.PRICE_CLASS_100,
@@ -222,7 +230,17 @@ export class StaticWebsite extends Construct {
     }
 
     function toErrorResponses(): Array<ErrorResponse> {
-      if (props.mode.type === "singlePageApplication") return [];
+      if (props.mode.type === "singlePageApplication") {
+        return [
+          {
+            httpStatus: 404,
+            // CloudFront will automatically return 304 if the content was not modified.
+            responseHttpStatus: 200,
+            responsePagePath: "/index.html",
+            ttl: Duration.days(365),
+          },
+        ];
+      }
 
       if (props.mode.type === "multiPageApplication") {
         if (props.mode.customErrorPage === false) return [];
@@ -240,10 +258,14 @@ export class StaticWebsite extends Construct {
       assertUnreachable(props.mode);
     }
 
-    function toViewerRequestCode(): string {
+    function toViewerRequestCode(): string | undefined {
+      const fragments = [toRedirectCode(), toBasicAuthCode(), toRewriteCode()].filter(
+        (code) => code != null,
+      );
+      if (fragments.length === 0) return undefined;
       return `async function handler(event) {
   var request = event.request;
-${[toRedirectCode(), toBasicAuthCode(), toRewriteCode()].filter((code) => code != null).join("\n")}
+${fragments.join("\n")}
   return request;
 }`;
     }
@@ -303,17 +325,14 @@ ${[toRedirectCode(), toBasicAuthCode(), toRewriteCode()].filter((code) => code !
   }`;
     }
 
-    function toRewriteCode(): string {
-      const target =
-        props.mode.type === "singlePageApplication" ? "'/index.html'" : "uri + '/index.html'";
-      const directoryTarget =
-        props.mode.type === "singlePageApplication" ? "'/index.html'" : "uri + 'index.html'";
+    function toRewriteCode(): string | undefined {
+      if (props.mode.type === "singlePageApplication") return undefined;
       return `  var uri = request.uri;
   var lastSegment = uri.substring(uri.lastIndexOf('/') + 1);
   if (uri.endsWith('/')) {
-    request.uri = ${directoryTarget};
+    request.uri = uri + 'index.html';
   } else if (lastSegment.indexOf('.') === -1) {
-    request.uri = ${target};
+    request.uri = uri + '/index.html';
   }`;
     }
 

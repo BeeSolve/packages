@@ -20,7 +20,7 @@ bun add @beesolve/cdk-constructs
 
 ### 2. Deploy a single-page application
 
-In single-page mode, extensionless and directory paths (`/`, `/about`, `/about/`) serve `/index.html`; paths with a file extension are passed through, so a missing asset returns a real 404.
+In single-page mode every path that does not exist in the bucket is answered with `/index.html` and status 200, so the client router can handle it.
 
 In multi-page mode, `/about/` and `/about` both serve `about/index.html` (rewrite, no redirect). Missing pages return 404 with `/404.html` (see `notFoundPath` and `customErrorPage`).
 
@@ -94,7 +94,6 @@ new StaticWebsite(this, "Site", {
 ## Common Pitfalls
 
 - The bucket is private and served through CloudFront Origin Access Control, so objects are not reachable by their S3 URL.
-- Paths whose last segment contains a `.` are treated as files. A route like `/users/john.doe` is not rewritten to `index.html`.
 - The redirect, basic auth and rewrite run in one viewer-request function. Do not add another viewer-request function to `site.distribution`'s default behavior.
 - The ACM certificate for a CloudFront custom domain must be in `us-east-1`, regardless of your stack region.
 - `connectSrc` defaults to `'none'`, so XHR/fetch calls are blocked until you list your API origins in `contentSecurityPolicy`.

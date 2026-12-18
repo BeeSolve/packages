@@ -14,11 +14,12 @@ const baseProps = {
 } satisfies ConstructorParameters<typeof StaticWebsite>[2];
 
 describe("StaticWebsite synthesis", () => {
-  function makeWebsite() {
+  function makeWebsite(overrides: Partial<ConstructorParameters<typeof StaticWebsite>[2]> = {}) {
     const app = new App();
     const stack = new Stack(app, "TestStack");
     new StaticWebsite(stack, "Website", {
       ...baseProps,
+      ...overrides,
     });
     return Template.fromStack(stack);
   }
@@ -42,13 +43,16 @@ describe("StaticWebsite synthesis", () => {
     });
   });
 
-  test("SPA mode has no error responses so missing assets return a real 404", () => {
+  test("SPA mode serves /index.html with 200 for missing paths and needs no function", () => {
     const template = makeWebsite();
-    for (const distribution of Object.values(
-      template.findResources("AWS::CloudFront::Distribution"),
-    )) {
-      expect(distribution.Properties.DistributionConfig.CustomErrorResponses).toBeUndefined();
-    }
+    template.resourceCountIs("AWS::CloudFront::Function", 0);
+    template.hasResourceProperties("AWS::CloudFront::Distribution", {
+      DistributionConfig: {
+        CustomErrorResponses: [
+          { ErrorCode: 404, ResponseCode: 200, ResponsePagePath: "/index.html" },
+        ],
+      },
+    });
   });
 
   test("uses an origin access control and no website endpoint", () => {
@@ -115,7 +119,7 @@ describe("StaticWebsite synthesis", () => {
   });
 
   test("uses a single viewer-request function", () => {
-    const template = makeWebsite();
+    const template = makeWebsite({ mode: { type: "multiPageApplication" } });
     template.resourceCountIs("AWS::CloudFront::Function", 1);
     template.hasResourceProperties("AWS::CloudFront::Distribution", {
       DistributionConfig: {
@@ -158,15 +162,6 @@ describe("StaticWebsite viewer-request function", () => {
     expect((await rewrite(handler, "/assets/app.js")).uri).toBe("/assets/app.js");
     expect((await rewrite(handler, "/a/b.c/")).uri).toBe("/a/b.c/index.html");
     expect((await rewrite(handler, "/a/b.c")).uri).toBe("/a/b.c");
-  });
-
-  test("SPA mode rewrites routes to /index.html and passes files through", async () => {
-    const handler = handlerFor({});
-    expect((await rewrite(handler, "/")).uri).toBe("/index.html");
-    expect((await rewrite(handler, "/about/")).uri).toBe("/index.html");
-    expect((await rewrite(handler, "/about")).uri).toBe("/index.html");
-    expect((await rewrite(handler, "/assets/app.js")).uri).toBe("/assets/app.js");
-    expect((await rewrite(handler, "/a/b.c/")).uri).toBe("/index.html");
   });
 
   test("redirects to www before anything else", async () => {
