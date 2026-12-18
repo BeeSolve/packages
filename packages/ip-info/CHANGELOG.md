@@ -1,5 +1,11 @@
 # @beesolve/ip-info
 
+## 1.0.2
+
+### Patch Changes
+
+- 77f0424: Abort `lookupIpInfo` requests after 10 seconds.
+
 ## 1.0.1
 
 ### Patch Changes
