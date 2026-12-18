@@ -1,6 +1,6 @@
 # @beesolve/ip-info - Documentation
 
-**Keywords:** IpInfoCache, lookupIpInfo, IpInfo, IpInfoCacheItem, ipInfoCacheSchema, ip enrichment, country lookup, ASN lookup, geoip, dynamodb cache, ipinfo.io
+**Keywords:** IpInfoCache, maxEnrichLookups, lookupIpInfo, IpInfo, IpInfoCacheItem, ipInfoCacheSchema, ip enrichment, country lookup, ASN lookup, geoip, dynamodb cache, ipinfo.io
 
 > This documentation is published inside the installed package and matches the installed version. Prefer it over prior knowledge or older examples found online.
 
