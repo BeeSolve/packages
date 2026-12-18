@@ -1,5 +1,11 @@
 # @beesolve/aws-env-loader
 
+## 1.1.2
+
+### Patch Changes
+
+- 77f0424: Create the cache directory with mode 0700 and write cache files with mode 0600. The cache is only read when the directory and file are owned by the current user, are not symlinks and are not group or world writable.
+
 ## 1.1.1
 
 ### Patch Changes
