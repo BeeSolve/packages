@@ -5,7 +5,7 @@ import { asNull, assertUnreachable, decodeFromStringifiable } from "@beesolve/he
 import { keptActive } from "@beesolve/lambda-keep-active/runtime";
 import * as v from "valibot";
 
-import { Accounts } from "./src/account.ts";
+import { Accounts, type PasskeySummary, toPasskeySummary } from "./src/account.ts";
 import { parseSid } from "./src/cookie.ts";
 import { Devices } from "./src/devices.ts";
 import { toDynamoClient } from "./src/dynamo.ts";
@@ -66,6 +66,15 @@ const deviceListSchema = v.object({
   accountId: v.string(),
 });
 
+const passkeyListSchema = v.object({
+  accountId: v.string(),
+});
+
+const passkeyDeleteSchema = v.object({
+  accountId: v.string(),
+  credentialId: v.string(),
+});
+
 const deleteAllSessionsSchema = v.object({
   accountId: v.string(),
   exceptSessionId: v.optional(v.string()),
@@ -103,6 +112,19 @@ type DeviceListRequest = {
   readonly response: { readonly firstSeenAt: string | null; readonly deviceIds: Array<string> };
 };
 
+type PasskeyListRequest = {
+  readonly type: "passkeyList";
+  readonly request: v.InferInput<typeof passkeyListSchema>;
+  /** Public metadata only. The public key, counter and algorithm are never returned. */
+  readonly response: Array<PasskeySummary>;
+};
+
+type PasskeyDeleteRequest = {
+  readonly type: "passkeyDelete";
+  readonly request: v.InferInput<typeof passkeyDeleteSchema>;
+  readonly response: undefined;
+};
+
 type DeleteAllSessionsRequest = {
   readonly type: "deleteAllSessions";
   readonly request: v.InferInput<typeof deleteAllSessionsSchema>;
@@ -120,6 +142,8 @@ export type Commands =
   | AccountIdByEmailRequest
   | SessionListRequest
   | DeviceListRequest
+  | PasskeyListRequest
+  | PasskeyDeleteRequest
   | DeleteAllSessionsRequest
   | ImpersonateCommand;
 
@@ -138,6 +162,8 @@ type HandlerEvent = ToRequest<
   | AccountIdByEmailRequest
   | SessionListRequest
   | DeviceListRequest
+  | PasskeyListRequest
+  | PasskeyDeleteRequest
   | DeleteAllSessionsRequest
   | ImpersonateCommand
 >;
@@ -201,6 +227,21 @@ export const handler = keptActive(async (event: HandlerEvent) => {
       tableName: env.DEVICES_TABLE_NAME,
       accountId: parsed.accountId,
     });
+  }
+
+  if (type === "passkeyList") {
+    const parsed = v.parse(passkeyListSchema, request);
+    const passkeys = await accounts.getPasskeysByUserId(parsed.accountId);
+
+    return passkeys
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((passkey) => toPasskeySummary(passkey));
+  }
+
+  if (type === "passkeyDelete") {
+    const parsed = v.parse(passkeyDeleteSchema, request);
+    await accounts.deletePasskey({ userId: parsed.accountId, credentialId: parsed.credentialId });
+    return;
   }
 
   if (type === "deleteAllSessions") {
