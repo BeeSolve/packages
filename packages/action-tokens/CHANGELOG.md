@@ -1,5 +1,11 @@
 # @beesolve/action-tokens
 
+## 1.1.0
+
+### Minor Changes
+
+- 77f0424: Add optional `valueHashKey` to store token values as HMAC-SHA256 instead of plaintext (off by default). Validation errors for malformed items no longer log received values. Document that value-only lookup must not be used for low-entropy or sensitive flows.
+
 ## 1.0.1
 
 ### Patch Changes

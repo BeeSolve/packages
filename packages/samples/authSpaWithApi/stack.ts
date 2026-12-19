@@ -53,7 +53,6 @@ export class SpaWithApiStack extends Stack {
       source: Source.asset(resolve(__dirname, "./site/dist")),
       mode: { type: "singlePageApplication" },
       domain: undefined,
-      refererId: "samples-auth-spa-with-api",
       contentSecurityPolicy: {
         connectSrc: ["'self'"],
         requireTrustedTypesFor: [],

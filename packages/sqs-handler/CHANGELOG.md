@@ -1,5 +1,12 @@
 # @beesolve/sqs-handler
 
+## 1.1.1
+
+### Patch Changes
+
+- Updated dependencies [ae54dad]
+  - @beesolve/cdk-constructs@2.0.0
+
 ## 1.1.0
 
 ### Minor Changes

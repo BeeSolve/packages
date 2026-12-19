@@ -1,5 +1,45 @@
 # @beesolve/auth-service
 
+## 2.2.0
+
+### Minor Changes
+
+- cc36cb7: Add SDK commands `passkeyList` and `passkeyDelete`. `passkeyList` returns public passkey metadata (`credentialId`, `createdAt`, `updatedAt`, `backedUp`, `transports`, `aaguid`) and never key material. `passkeyDelete` removes one passkey of an account and cannot delete an email account or another account's credential.
+
+## 2.1.1
+
+### Patch Changes
+
+- Updated dependencies [ae54dad]
+  - @beesolve/cdk-constructs@2.0.0
+  - @beesolve/lambda-keep-active@2.3.1
+  - @beesolve/sqs-handler@1.1.1
+
+## 2.1.0
+
+### Minor Changes
+
+- 037fa18: Add opt-in `allowedOrigins` prop. When set, POST auth endpoints reject a request with a present `Origin` header that is not in the list with 403. Unset by default, so existing deployments are unchanged.
+
+## 2.0.0
+
+### Major Changes
+
+- 77f0424: Security hardening.
+
+  - `redirectTo` on `signInComplete`, `passkeyAuthComplete`, `signOut` and `endImpersonation` is validated by one shared schema. It is no longer URL-decoded before the check (so a value that clients percent-encoded is now used as sent), and rejects `/\host`, `//host`, control characters and anything not a same-origin path with `400`. Malformed input no longer causes a `500`.
+  - Passkey registration endpoints now resolve the session with `verify()`, so expired and rotated-out sessions are rejected.
+  - New optional `hashSessionIds` prop on `AuthGateway` and `AuthService` (and `hashIds` on `Sessions`) stores `sha256(sessionId)` in DynamoDB instead of the raw id. Default off; toggling it invalidates existing sessions.
+  - Cookie parsing splits on the first `=` only.
+  - Documented authorizer `Allow` semantics and caching, OTP limits and the passkey user-verification behavior in a new "Security Notes" guide.
+
+### Patch Changes
+
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+  - @beesolve/action-tokens@1.1.0
+  - @beesolve/lambda-fetch-api@2.2.1
+
 ## 1.5.0
 
 ### Minor Changes

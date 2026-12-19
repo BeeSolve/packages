@@ -1,5 +1,43 @@
 # @beesolve/analytics-dashboard
 
+## 1.2.3
+
+### Patch Changes
+
+- Updated dependencies [ae54dad]
+  - @beesolve/cdk-constructs@2.0.0
+  - @beesolve/analytics-processor@1.3.1
+  - @beesolve/lambda-keep-active@2.3.1
+  - @beesolve/auth-service@2.1.1
+  - @beesolve/email-service@2.0.1
+
+## 1.2.2
+
+### Patch Changes
+
+- 037fa18: Security hardening: `/setup` now claims the setup with a conditional put of a `setup-pending` item and binds it to the submitting browser through a `__Host-SETUP` cookie (SHA-256 of the token stored). Other browsers get 403, and concurrent requests can no longer create two admins. A failed admin creation can be retried from the same browser. See the getting-started guide for recovery.
+- Updated dependencies [037fa18]
+  - @beesolve/auth-service@2.1.0
+
+## 1.2.1
+
+### Patch Changes
+
+- 77f0424: Security hardening.
+
+  - `dmarc-dashboard` and `email-service-dashboard`: `/setup` now claims the setup with a conditional put of a `setup-pending` item and binds it to the submitting browser through a `__Host-SETUP` cookie (SHA-256 of the token stored). Other browsers get 403, and concurrent requests can no longer create two admins. A failed admin creation can be retried from the same browser. See the getting-started guide for recovery.
+  - All three dashboards send a `Content-Security-Policy` header through SvelteKit `kit.csp` (nonces for inline scripts). `email-service-dashboard` allows `https:` images and inline styles because its sandboxed email preview inherits the policy.
+  - `dmarc-dashboard`: HTML-escape domain names in the invite email.
+
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+  - @beesolve/email-service@2.0.0
+  - @beesolve/lambda-fetch-api@2.2.1
+  - @beesolve/lambda-function-url-protection@2.0.0
+  - @beesolve/auth-service@2.0.0
+
 ## 1.2.0
 
 ### Minor Changes

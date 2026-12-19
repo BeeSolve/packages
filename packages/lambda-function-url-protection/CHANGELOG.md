@@ -1,5 +1,11 @@
 # @beesolve/lambda-function-url-protection
 
+## 2.0.0
+
+### Major Changes
+
+- 77f0424: Breaking: `protectFetch` and `protectHandler` now throw when called while `ORIGIN_TOKEN` is unset or empty, instead of passing requests through. Handlers shared with non-token origins must not be wrapped for those deployments.
+
 ## 1.1.0
 
 ### Minor Changes
