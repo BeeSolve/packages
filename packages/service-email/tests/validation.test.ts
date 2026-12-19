@@ -75,4 +75,19 @@ describe("requestSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  test("rejects a non-https public attachment URL", () => {
+    const result = parse({
+      ...minimal,
+      attachments: [
+        {
+          type: "public",
+          mimeType: "application/pdf",
+          publicUrl: "http://example.com/file.pdf",
+          customName: "file.pdf",
+        },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
 });

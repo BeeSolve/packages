@@ -42,17 +42,20 @@ the IP and carries only the derived enrichment (country/ASN), so an IP cannot be
 read back out of the table. `get`/`getMany`/`enrich`/`enrichMany` take the IP as
 input and return results keyed by that input IP.
 `enrich`/`enrichMany` only call the API for IPs not already cached, and return
-`null`/`{}` respectively when no `apiKey` is configured.
+`null`/`{}` respectively when no `apiKey` is configured. `enrichMany` throws,
+before any lookup, when more than `maxEnrichLookups` (100) unique IPs are
+uncached; split larger inputs across calls.
 
 ## API
 
-| Export              | Description                                                            |
-| ------------------- | ---------------------------------------------------------------------- |
-| `IpInfoCache`       | DynamoDB-backed cache with `get`/`getMany`/`put`/`enrich`/`enrichMany` |
-| `lookupIpInfo`      | Direct, uncached ipinfo.io lite lookup for a single IP                 |
-| `IpInfo`            | Normalized lookup result shape                                         |
-| `IpInfoCacheItem`   | Stored cache record shape                                              |
-| `ipInfoCacheSchema` | Valibot schema for a stored cache record                               |
+| Export              | Description                                                                |
+| ------------------- | -------------------------------------------------------------------------- |
+| `IpInfoCache`       | DynamoDB-backed cache with `get`/`getMany`/`put`/`enrich`/`enrichMany`     |
+| `maxEnrichLookups`  | Max uncached IPs per `enrichMany` call (100)                               |
+| `lookupIpInfo`      | Direct, uncached ipinfo.io lite lookup for a single IP (10 second timeout) |
+| `IpInfo`            | Normalized lookup result shape                                             |
+| `IpInfoCacheItem`   | Stored cache record shape                                                  |
+| `ipInfoCacheSchema` | Valibot schema for a stored cache record                                   |
 
 ## License
 

@@ -11,10 +11,11 @@ import { asNull, call } from "@beesolve/helpers";
 import * as v from "valibot";
 
 import type { Accounts, Account } from "../account.ts";
-import { addSetCookies } from "../cookie.ts";
+import { addSetCookies, parseDeviceId } from "../cookie.ts";
+import type { Devices } from "../devices.ts";
 import { BadRequestError } from "../errors.ts";
 import type { Events } from "../events.ts";
-import { parseBody } from "../request.ts";
+import { parseBody, redirectToSchema } from "../request.ts";
 import { Sessions } from "../session.ts";
 
 interface Dependencies {
@@ -22,22 +23,17 @@ interface Dependencies {
   readonly sessions: Pick<Sessions, "createOne">;
   readonly accounts: Pick<Accounts, "getOne" | "createNew">;
   readonly events: Pick<Events, "putEvents">;
+  readonly devices: Pick<Devices, "trackLogin">;
   readonly headers: Headers;
   readonly requestBody: () => Promise<unknown>;
   readonly allowSignUp: boolean;
   readonly dataToken: string | undefined;
 }
 
-const safeRedirectTo = v.pipe(
-  v.string(),
-  v.transform(decodeURIComponent),
-  v.regex(/^\/(?!\/)/, "redirectTo must be a relative path"),
-);
-
 const schema = v.object({
   code: v.pipe(v.string(), v.length(6), v.digits()),
   token: v.string(),
-  redirectTo: v.optional(safeRedirectTo),
+  redirectTo: v.optional(redirectToSchema),
 });
 
 export async function signInComplete({
@@ -47,6 +43,7 @@ export async function signInComplete({
   requestBody,
   headers,
   events,
+  devices,
   allowSignUp,
   dataToken,
 }: Dependencies): Promise<Response> {
@@ -99,6 +96,16 @@ export async function signInComplete({
         });
 
   const cookies = session == null ? [] : [{ sid: session.id, maxAge: session.maxAge }];
+  const deviceId =
+    account == null || session == null
+      ? undefined
+      : await devices.trackLogin({
+          accountId: account.id,
+          getEmailAddress: async () => result.output.emailAddress,
+          method: "emailCode",
+          headers,
+          cookieToken: parseDeviceId(headers.get("cookie")),
+        });
 
   if (headers.get("accept")?.includes("application/json")) {
     return new Response(JSON.stringify({ redirectTo: redirectTo ?? "/" }), {
@@ -109,6 +116,7 @@ export async function signInComplete({
           "Content-Type": "application/json",
         }),
         cookies,
+        deviceId,
       }),
     });
   }
@@ -121,6 +129,7 @@ export async function signInComplete({
         Location: redirectTo ?? "/",
       }),
       cookies,
+      deviceId,
     }),
   });
 

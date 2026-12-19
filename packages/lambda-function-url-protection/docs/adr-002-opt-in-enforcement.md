@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (supersedes the "fail-closed only" rationale in ADR-001 section 1)
+Superseded by ADR-003
 
 ## Context
 

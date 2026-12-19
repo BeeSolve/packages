@@ -45,22 +45,22 @@ jobs:
     env:
       IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: image-optimizer-native
           path: native-binary
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_INTEG_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -87,7 +87,7 @@ jobs:
       - name: Automated checks
         run: bun run verify:imageOptimizer "${{ steps.outputs.outputs.url }}"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-optimizer-screenshots
           path: packages/samples/image-optimizer-screenshots
@@ -117,7 +117,7 @@ jobs:
         id: compare
         run: bun run compare:imageOptimizer "$RUNNER_TEMP/image-optimizer-baseline" image-optimizer-screenshots image-optimizer-diffs
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-optimizer-diffs
           path: packages/samples/image-optimizer-diffs
@@ -150,12 +150,12 @@ jobs:
     if: always() && github.ref == 'refs/heads/main' && needs.deploy.result == 'success' && (needs.visual-review.result == 'success' || needs.visual-review.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: image-optimizer-screenshots
           path: image-optimizer-baseline
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-optimizer-baseline
           path: image-optimizer-baseline
@@ -175,22 +175,22 @@ jobs:
     env:
       IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: image-optimizer-native
           path: native-binary
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_INTEG_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 
-import { IpInfoCache } from "../index.ts";
+import { IpInfoCache, lookupIpInfo, maxEnrichLookups } from "../index.ts";
 
 function makeDynamo() {
   const send = mock(() => Promise.resolve({}));
@@ -156,6 +156,18 @@ describe("IpInfoCache", () => {
       expect(result["1.1.1.1"]?.asName).toBe("Cloudflare, Inc.");
     });
 
+    it("throws before any lookup when too many IPs are uncached", async () => {
+      const cache = new IpInfoCache({ dynamo: makeDynamo(), tableName: "t", apiKey: "key" });
+      spyOn(cache, "getMany").mockResolvedValue({});
+      const fetchSpy = spyOn(globalThis, "fetch");
+      const ips = Array.from({ length: maxEnrichLookups + 1 }, (_, index) => `10.0.0.${index}`);
+
+      const error = await cache.enrichMany({ ips }).catch((caught: unknown) => caught);
+
+      expect(String(error)).toContain("limit is 100");
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
     it("returns an empty record and does not call the API without an apiKey", async () => {
       const dynamo = makeDynamo();
       const fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(
@@ -183,5 +195,18 @@ describe("IpInfoCache", () => {
       expect(Object.keys(result).sort()).toEqual(["1.1.1.1", "8.8.8.8"]);
       expect(result["8.8.8.8"]?.asName).toBe("Google LLC");
     });
+  });
+});
+
+describe("lookupIpInfo", () => {
+  it("passes a timeout signal to fetch", async () => {
+    const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ip: "192.0.2.1" }),
+    );
+
+    await lookupIpInfo({ ip: "192.0.2.1", apiKey: "key" });
+
+    const init = fetchSpy.mock.calls[0]?.[1];
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 });

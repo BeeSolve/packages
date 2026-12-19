@@ -230,3 +230,29 @@ The raw `Accept-Language` header value, e.g. `"fr-FR,fr;q=0.9,en;q=0.8"`. Pass t
 - [Getting Started](./getting-started.md) - minimal end-to-end setup
 - [Multi-app event isolation (ADR-006)](https://github.com/BeeSolve/packages/tree/main/packages/service-auth/docs/adr-006-multi-app-event-isolation.md)
 - [Full example with real email delivery on GitHub](https://github.com/BeeSolve/packages/tree/main/packages/samples/authWithEmail)
+
+## New device login alerts
+
+Subscribe to `NewDeviceLogin` to warn users about sign-ins from an unfamiliar browser:
+
+```ts
+new Rule(this, "NewDeviceRule", {
+  eventBus: auth.eventBus,
+  eventPattern: {
+    source: [auth.eventSource],
+    detailType: ["NewDeviceLogin"],
+  },
+  targets: [new SqsQueue(consumer.queue)],
+});
+```
+
+```ts
+import { isNewDeviceLogin, parseAuthEvent } from "@beesolve/auth-service/events";
+
+const event = parseAuthEvent(record.body);
+if (isNewDeviceLogin(event) && !event.detail.isFirstDevice && event.detail.emailAddress != null) {
+  // send the security email using event.detail.ip, country, city, userAgent, occurredAt
+}
+```
+
+The event carries the raw `ip`, `asn`, `country`, `region`, `city`, `userAgent` and device class flags, none of which the auth service stores. `ip` and `asn` come from the `CloudFront-Viewer-Address` and `CloudFront-Viewer-ASN` headers and are `null` when the origin request policy does not forward them. `isFirstDevice` is `true` for an account's first recorded device (tracked by a permanent marker row, so it stays `false` after old device rows expire; accounts created before the upgrade report `true` once), which usually is its sign-up and not worth an alert.

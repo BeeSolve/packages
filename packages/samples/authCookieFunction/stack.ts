@@ -62,6 +62,8 @@ export class CookieFunctionStack extends Stack {
       },
     });
 
+    site.handler.addEnvironment("ORIGIN", frontendUri);
+
     // Attach ensureCookieFunction to the default behavior via L1 escape hatch.
     //
     // Why this is needed: the authorizer's identity source includes `$request.cookies.__Host-SID`.

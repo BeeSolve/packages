@@ -32,6 +32,11 @@ export const ipInfoCacheSchema = v.object({
 
 export type IpInfoCacheItem = v.InferOutput<typeof ipInfoCacheSchema>;
 
+/** Maximum number of uncached IPs that a single `enrichMany` call will look up. */
+export const maxEnrichLookups = 100;
+
+const fetchTimeoutMs = 10_000;
+
 const liteApiResponseSchema = v.object({
   ip: v.string(),
   asn: v.optional(v.string()),
@@ -47,6 +52,7 @@ export async function lookupIpInfo(props: {
 }): Promise<IpInfo> {
   const response = await fetch(`https://api.ipinfo.io/lite/${encodeURIComponent(props.ip)}`, {
     headers: { Authorization: `Bearer ${props.apiKey}` },
+    signal: AbortSignal.timeout(fetchTimeoutMs),
   });
 
   if (!response.ok) {
@@ -158,7 +164,8 @@ export class IpInfoCache {
   /**
    * Presence-only cache enrichment for many IPs. Only IPs that are not already
    * cached trigger an API call. No-op returning `{}` when no API key is
-   * configured.
+   * configured. Throws before any lookup when more than `maxEnrichLookups`
+   * unique IPs are uncached.
    */
   readonly enrichMany = async (props: {
     readonly ips: Array<string>;
@@ -170,6 +177,11 @@ export class IpInfoCache {
     const result: Record<string, IpInfoCacheItem> = { ...existing };
 
     const toFetch = uniqueIps.filter((ip) => existing[ip] == null);
+    if (toFetch.length > maxEnrichLookups) {
+      throw new Error(
+        `enrichMany would look up ${String(toFetch.length)} uncached IPs, the limit is ${String(maxEnrichLookups)}.`,
+      );
+    }
 
     for (const ip of toFetch) {
       const info = await lookupIpInfo({ ip, apiKey: this.props.apiKey });

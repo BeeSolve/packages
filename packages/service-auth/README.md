@@ -150,6 +150,8 @@ distribution.addBehavior("/auth/*", auth.authBehavior.origin, auth.authBehavior)
 | `sdkHandlerReservedConcurrency` | `number?`                 | SDK handler Lambda reserved concurrency.                                                                                      |
 | `authorizerCache`               | preset or `Duration`      | Authorizer cache behavior (AuthGateway only). Default `"balanced"`.                                                           |
 | `accessLogging`                 | `boolean?`                | API Gateway access logging (AuthGateway only). Default `true` in prod.                                                        |
+| `hashSessionIds`                | `boolean?`                | Store `sha256(sessionId)` in DynamoDB instead of the raw id. Default `false`. Invalidates existing sessions when toggled.     |
+| `allowedOrigins`                | `Array<string>?`          | Reject POSTs whose `Origin` header is present and not listed (403). Default unset, no check.                                  |
 | `rpId`                          | `string?`                 | Relying Party ID for passkeys (your domain). Enables `/auth/passkey/*` endpoints.                                             |
 | `rpName`                        | `string?`                 | Relying Party display name for passkeys. Default `"Auth"`.                                                                    |
 
@@ -451,6 +453,13 @@ const { id } = await auth.invoke({
 // List active sessions
 const sessions = await auth.invoke({ type: "sessionList", request: { accountId: id } });
 
+// List the devices of an account (see "New device login")
+const { firstSeenAt, deviceIds } = await auth.invoke({
+  type: "deviceList",
+  request: { accountId: id },
+});
+// → { firstSeenAt: string | null, deviceIds: string[] }
+
 // Delete all sessions (force sign-out everywhere)
 await auth.invoke({
   type: "deleteAllSessions",
@@ -629,18 +638,19 @@ request, exactly like a normal session (see
 
 All events are emitted on the configured bus with source `beesolve.auth.api` (or `beesolve.auth.<appId>` when `appId` is set).
 
-| Event                  | When                                                                      | Key fields                                                                      |
-| ---------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `EmailCodeAuth`        | Sign-in requested / code resent                                           | `accountId`, `code`, `expiresAt`, `emailAddress`, `referenceCode`, `baseUri`    |
-| `EmailAddressVerified` | New account created (first sign-in)                                       | `accountId`, `emailAddress`, `verifiedAt`                                       |
-| `DataToken`            | Sign-in complete with `dataToken: true`                                   | `accountId`, `emailAddress`, `dataToken`                                        |
-| `SuccessfulAuth`       | Sign-in succeeded                                                         | `userId`                                                                        |
-| `UnsuccessfulAuth`     | Sign-in failed (invalid code, or unregistered email while sign-up is off) | `code`, `reason`, and `emailAddress` (only when `code` is `emailNotRegistered`) |
-| `SessionInvalidated`   | Sign-out                                                                  | `sessionId`                                                                     |
-| `PasskeyRegistered`    | New passkey credential stored                                             | `userId`, `credentialId`                                                        |
-| `PasskeyAuthUsed`      | Successful passkey sign-in                                                | `userId`, `credentialId`                                                        |
-| `ImpersonationStarted` | SDK `impersonate` command succeeds                                        | `currentUserId`, `targetUserId`, `startedAt`                                    |
-| `ImpersonationEnded`   | `/auth/endImpersonation` completes                                        | `currentUserId`, `targetUserId`, `endedAt`                                      |
+| Event                  | When                                                                      | Key fields                                                                        |
+| ---------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `EmailCodeAuth`        | Sign-in requested / code resent                                           | `accountId`, `code`, `expiresAt`, `emailAddress`, `referenceCode`, `baseUri`      |
+| `EmailAddressVerified` | New account created (first sign-in)                                       | `accountId`, `emailAddress`, `verifiedAt`                                         |
+| `DataToken`            | Sign-in complete with `dataToken: true`                                   | `accountId`, `emailAddress`, `dataToken`                                          |
+| `SuccessfulAuth`       | Sign-in succeeded                                                         | `userId`                                                                          |
+| `UnsuccessfulAuth`     | Sign-in failed (invalid code, or unregistered email while sign-up is off) | `code`, `reason`, and `emailAddress` (only when `code` is `emailNotRegistered`)   |
+| `SessionInvalidated`   | Sign-out                                                                  | `sessionId`                                                                       |
+| `PasskeyRegistered`    | New passkey credential stored                                             | `userId`, `credentialId`                                                          |
+| `PasskeyAuthUsed`      | Successful passkey sign-in                                                | `userId`, `credentialId`                                                          |
+| `ImpersonationStarted` | SDK `impersonate` command succeeds                                        | `currentUserId`, `targetUserId`, `startedAt`                                      |
+| `ImpersonationEnded`   | `/auth/endImpersonation` completes                                        | `currentUserId`, `targetUserId`, `endedAt`                                        |
+| `NewDeviceLogin`       | Sign-in (email code or passkey) from a device not seen before             | `accountId`, `emailAddress`, `method`, `isFirstDevice`, `deviceHash`, raw signals |
 
 > **You must subscribe to `EmailCodeAuth` and send the email yourself.** Use `@beesolve/email-service` or any email provider. See the `authWithEmail` sample for a complete implementation.
 
@@ -648,6 +658,14 @@ All events are emitted on the configured bus with source `beesolve.auth.api` (or
 
 - `{ code: "invalidToken", reason }` — the submitted code was invalid, expired, or already used.
 - `{ code: "emailNotRegistered", emailAddress, reason }` — a sign-in was completed for an address that has no account while `allowSignUp` is `false`. Only this variant carries `emailAddress`; narrow on `code` before reading it. See [Unregistered sign-in behaviour](#unregistered-sign-in-behaviour).
+
+### New device login
+
+Each sign-in is recorded per device. A device is recognized by the `__Host-DID` cookie (32 random bytes, `HttpOnly; Secure; SameSite=Lax`, 365 days, refreshed on every sign-in). The `Devices` table stores only `SHA-256(cookie)` under `pk = accountId`, together with `count`, `firstSeenAt`, `lastSeenAt` and `expiresAt` (TTL). When the device is new (no cookie, an unknown cookie, or an expired row), `NewDeviceLogin` is emitted with the raw `ip`, `asn`, `country`, `region`, `city`, `userAgent` and device class flags. These are never stored. Each is `null` when CloudFront did not forward it. `isFirstDevice` is `true` when the account's permanent marker row (`sk = "#account"` in the Devices table, no TTL) did not exist yet, so consumers can skip the alert for a first sign-in. `emailAddress` is `null` when no email account exists for a passkey account.
+
+To list an account's devices, invoke the SDK `deviceList` command. It returns `{ firstSeenAt, deviceIds }`: `firstSeenAt` is an ISO date taken from the marker row (`null` for accounts that existed before the marker was introduced) and `deviceIds` are the device hashes (the sort keys of all other rows). The SDK handler runs one `Query` on `pk = accountId`, follows `LastEvaluatedKey`, and reads the marker as the first item of the result: DynamoDB returns a partition in sort-key order and `#account` sorts before every device hash. Consumers need no DynamoDB permission, only `grantSdkAccess`. To tell which device a request comes from, pass its `Cookie` header to `parseDeviceHash` from `@beesolve/auth-service/sdk`. It returns SHA-256 of the `__Host-DID` token in base64url, the same value as the event `deviceHash` and an entry of `deviceIds`, or `null` when the cookie is absent or malformed.
+
+Tracking never fails a sign-in: errors are logged and the sign-in continues, so an alert can be lost. Set `deviceRetention` (default 365 days) to change how long a device stays recognized. Deploying adds the `Devices` DynamoDB table. Users sign in once more on each browser to be recognized, and that first sign-in per browser emits `NewDeviceLogin`.
 
 ### Consuming events
 
@@ -942,7 +960,7 @@ if (event != null && isPasskeyRegistered(event)) {
 - **Replay protection** — signature counters are verified and monotonically increasing.
 - **Challenge binding** — each ceremony uses a single-use, 5-minute, cryptographically random challenge stored in action-tokens.
 - **Origin verification** — `clientDataJSON.origin` is verified against the configured `BASE_URI`.
-- **User verification** — registration requires UV (biometric/PIN). Authentication requires user presence.
+- **User verification** — registration requires UV (biometric/PIN). Authentication requests `userVerification: "preferred"` and verifies user presence only; the UV flag is not enforced at sign-in.
 - **No attestation trust** — uses `attestation: "none"` (recommended for consumer apps). No certificate chain validation needed.
 - **Discoverable credentials** — `requireResidentKey: true` enables username-less sign-in.
 - **Multi-device** — backup state (`backedUp`) is tracked for each credential.
@@ -977,6 +995,15 @@ Verification never rotates the session, because IoT handshakes and refreshes can
 - Session rotation causes one reconnect about every `sessionRefreshInterval`.
 
 See [the realtime guide](docs/how-to/realtime.md).
+
+## Security Notes
+
+See [Security Notes](docs/how-to/security.md) for details.
+
+- **The authorizer returns `Allow` for invalid and expired sessions.** Backends must check `context.session.type === "valid"`. With `authorizerCache`, a revoked session keeps working for the cache TTL; use `"disabled"` or a short TTL for sensitive APIs.
+- **Sign-in codes are 6 digits** with 3 attempts per token and a per-email (not per-IP) throttle. Add a per-IP limit with the `waf` prop.
+- **Session ids are stored raw by default.** Set `hashSessionIds: true` to store `sha256(sessionId)` instead.
+- **`redirectTo` must be a same-origin path.** Anything else (`//host`, `/\host`, control characters) is rejected with `400`.
 
 ## Caveats & Constraints
 
@@ -1074,7 +1101,7 @@ Add a DynamoDB VPC Gateway Endpoint (free) to keep traffic off the public intern
 | ------------------------------------------ | ------------------------------------------------------------------ |
 | `@beesolve/auth-service`                   | Cookie utilities, session context, error types                     |
 | `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                     |
-| `@beesolve/auth-service/sdk`               | `AuthClient` for server-to-server account/session management       |
+| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList` command), `parseDeviceHash`       |
 | `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                         |
 | `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution              |
 | `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, dev presets |

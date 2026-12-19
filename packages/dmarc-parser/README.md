@@ -59,6 +59,8 @@ Auto-detects format by filename extension:
 - `.zip` — extracts first `.xml` file from zip archive
 - otherwise — returns raw UTF-8 string
 
+Attachments come from the internet, so limits apply: input larger than 10 MiB is rejected before decompressing, gzip and deflate output is capped at 10 MiB (`maxOutputLength`), zip archives with more than 100 entries are rejected, and zip offsets and declared sizes must fit inside the buffer. Violations throw an `Error`. Only the first `.xml` entry of a zip is inflated.
+
 ### `decompressGzip(buffer: Buffer): string`
 
 Decompresses a gzip buffer to UTF-8 string.

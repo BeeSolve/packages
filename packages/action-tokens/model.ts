@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 import {
   ConditionalCheckFailedException,
@@ -31,14 +31,28 @@ const schema = v.object({
 type NewToken = v.InferInput<typeof schema>;
 type Token = v.InferOutput<typeof schema>;
 
+const minValueHashKeyLength = 32;
+
 export class ActionTokens {
   constructor(
     private readonly props: {
       readonly dynamo: Pick<DynamoDBDocumentClient, "send">;
       readonly tableName: string;
       readonly valueIndexName: string;
+      /**
+       * Secret used to store `value` as HMAC-SHA256 instead of plaintext, so a read of the table
+       * does not expose live codes. Keep it outside DynamoDB (for example in Secrets Manager) and
+       * at least 32 characters long. Changing it invalidates all stored tokens.
+       *
+       * @default undefined - values are stored in plaintext
+       */
+      readonly valueHashKey?: string;
     },
-  ) {}
+  ) {
+    if (props.valueHashKey != null && props.valueHashKey.length < minValueHashKeyLength) {
+      throw new Error(`valueHashKey must be at least ${minValueHashKeyLength} characters.`);
+    }
+  }
 
   readonly createNew = async (props: {
     readonly owner: string;
@@ -52,7 +66,7 @@ export class ActionTokens {
     const item: NewToken = {
       owner: props.owner,
       action: props.action,
-      value: props.value,
+      value: this.toStoredValue(props.value),
       expiresAt: Math.round(props.expiresAt.getTime() / 1000),
       remainingUses: props.remainingUses,
       data: props.data,
@@ -95,7 +109,7 @@ export class ActionTokens {
       throw error;
     }
 
-    return model;
+    return { ...model, value: props.value };
   };
 
   /**
@@ -137,7 +151,7 @@ export class ActionTokens {
     const item: NewToken = {
       owner: props.owner,
       action: props.action,
-      value: props.value,
+      value: this.toStoredValue(props.value),
       expiresAt: Math.round(props.expiresAt.getTime() / 1000),
       remainingUses: props.remainingUses,
       data: props.data,
@@ -212,7 +226,7 @@ export class ActionTokens {
       throw error;
     }
 
-    return model;
+    return { ...model, value: props.value };
   };
 
   readonly use = async (props: {
@@ -230,7 +244,7 @@ export class ActionTokens {
     if (token.remainingUses <= 0)
       throw new TokenAlreadyUsedUpError("Token cannot be used anymore.");
 
-    const isValueValid = valuesMatch(token.value, props.value);
+    const isValueValid = valuesMatch(token.value, this.toStoredValue(props.value));
     const shouldDrain = isValueValid && props.drainWhenValid;
 
     // The update runs before the value check intentionally: an incorrect value
@@ -239,7 +253,7 @@ export class ActionTokens {
 
     if (!isValueValid) throw new TokenInvalidError("Token is invalid.");
 
-    return this.parseOne(updated);
+    return { ...this.parseOne(updated), value: props.value };
   };
 
   // oxlint-disable-next-line beesolve/prefer-props-object
@@ -327,7 +341,7 @@ export class ActionTokens {
           "#action": "action",
         },
         ExpressionAttributeValues: {
-          ":value": props.value,
+          ":value": this.toStoredValue(props.value),
           ":action": props.action,
         },
         Limit: 1,
@@ -363,11 +377,22 @@ export class ActionTokens {
     return this.parseOne(item);
   };
 
+  private readonly toStoredValue = (value: string) => {
+    if (this.props.valueHashKey == null) return value;
+    return createHmac("sha256", this.props.valueHashKey).update(value).digest("hex");
+  };
+
   // oxlint-disable-next-line beesolve/prefer-props-object
   private readonly parseOne = (item: unknown, errorMessage: string = `Malformed token.`) => {
     const result = v.safeParse(schema, item);
     if (!result.success) {
-      console.error(v.flatten(result.issues));
+      console.error(
+        result.issues.map((issue) => ({
+          path: v.getDotPath(issue),
+          type: issue.type,
+          kind: issue.kind,
+        })),
+      );
       throw new MalformedTokenError(errorMessage);
     }
 

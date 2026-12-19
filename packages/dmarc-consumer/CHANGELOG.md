@@ -1,5 +1,15 @@
 # @beesolve/dmarc-consumer
 
+## 1.2.2
+
+### Patch Changes
+
+- Updated dependencies [ae54dad]
+  - @beesolve/cdk-constructs@2.0.0
+  - @beesolve/dmarc-reports@1.1.1
+  - @beesolve/realtime-server@0.2.1
+  - @beesolve/sqs-handler@1.1.1
+
 ## 1.2.1
 
 ### Patch Changes

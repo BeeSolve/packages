@@ -1,6 +1,6 @@
 {
   "name": "@beesolve/analytics-dashboard",
-  "version": "1.1.0",
+  "version": "1.2.3",
   "description": "CloudFront analytics dashboard — SvelteKit app for viewing traffic analytics",
   "homepage": "https://github.com/BeeSolve/packages/tree/main/packages/analytics-dashboard#readme",
   "license": "MIT",
@@ -48,7 +48,7 @@
     "@beesolve/lambda-function-url-protection": "workspace:^",
     "@beesolve/lambda-keep-active": "workspace:^",
     "@drop-in/graffiti": "^4.30.0",
-    "kit-on-lambda": "^2.0.1",
+    "kit-on-lambda": "^2.2.0",
     "valibot": "catalog:"
   },
   "devDependencies": {

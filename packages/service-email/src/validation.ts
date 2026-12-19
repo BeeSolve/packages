@@ -19,7 +19,7 @@ export const requestSchema = v.object({
         v.object({
           type: v.literal("public"),
           mimeType: v.string(),
-          publicUrl: v.string(),
+          publicUrl: v.pipe(v.string(), v.url(), v.startsWith("https://")),
           customName: v.string(),
         }),
         v.object({

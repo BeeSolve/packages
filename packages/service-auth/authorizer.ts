@@ -18,6 +18,13 @@ const envSchema = v.object({
     v.pipe(v.string(), v.transform(Number)),
     "15000", // 15 seconds
   ),
+  HASH_SESSION_IDS: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((value) => value === "true"),
+    ),
+    "false",
+  ),
   SESSION_REFRESH_INTERVAL: v.optional(
     v.pipe(v.string(), v.transform(Number)),
     "3600000", // 1 hour
@@ -33,6 +40,7 @@ const sessions = new Sessions({
   defaultMaxAge: env.SESSION_MAX_AGE,
   refreshDrift: env.SESSION_REFRESH_DRIFT,
   refreshInterval: env.SESSION_REFRESH_INTERVAL,
+  hashIds: env.HASH_SESSION_IDS,
 });
 
 interface AuthorizationEvent {

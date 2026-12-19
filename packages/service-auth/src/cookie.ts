@@ -6,6 +6,9 @@
  * - `aSID` — a JavaScript-readable companion cookie (`1` = active, `0` = cleared).
  *   SPAs use this to detect auth state client-side without exposing the session token.
  *   It is a UI hint only — actual session enforcement happens server-side.
+ *
+ * When `deviceId` is given, also sets `__Host-DID`, the long-lived device recognition
+ * cookie used for new device login detection.
  */
 export function addSetCookies(props: {
   headers: Headers;
@@ -13,6 +16,7 @@ export function addSetCookies(props: {
     sid: string;
     maxAge: number;
   }>;
+  deviceId?: { token: string; maxAge: number } | undefined;
 }): Headers {
   for (const { sid, maxAge } of props.cookies) {
     [
@@ -21,21 +25,22 @@ export function addSetCookies(props: {
     ].forEach((value) => props.headers.append("Set-Cookie", value));
   }
 
+  if (props.deviceId != null) {
+    props.headers.append(
+      "Set-Cookie",
+      `__Host-DID=${props.deviceId.token}; HttpOnly; Max-Age=${props.deviceId.maxAge}; SameSite=Lax; Secure; Path=/`,
+    );
+  }
+
   return props.headers;
 }
 
-export function parseSid(cookieHeader: string | null | undefined) {
-  if (cookieHeader == null) return null;
+export function parseDeviceId(cookieHeader: string | null | undefined): string | null {
+  return parseCookie(cookieHeader, "__Host-DID");
+}
 
-  // Splits on "=" and takes index [1] only — safe because SID tokens are
-  // base64url-encoded (no "=" padding). If the token format ever changes
-  // to include "=", replace with an indexOf("=")-based split.
-  return (
-    cookieHeader
-      .split(";")
-      .map((item) => item.split("="))
-      .filter(([key]) => key?.trim() === "__Host-SID")?.[0]?.[1] ?? null
-  );
+export function parseSid(cookieHeader: string | null | undefined): string | null {
+  return parseCookie(cookieHeader, "__Host-SID");
 }
 
 const cookieName = "__Host-DataToken";
@@ -45,13 +50,17 @@ export function toDataTokenCookie(token: string, maxAge: number = 900) {
 }
 
 export function parseDataTokenCookie(cookieHeader: string | null | undefined): string | null {
+  return parseCookie(cookieHeader, cookieName);
+}
+
+function parseCookie(cookieHeader: string | null | undefined, name: string): string | null {
   if (cookieHeader == null) return null;
 
-  // Same index [1] assumption as parseSid — safe while tokens are base64url.
-  return (
-    cookieHeader
-      .split(";")
-      .map((item) => item.trim().split("="))
-      .filter(([key]) => key?.trim() === cookieName)?.[0]?.[1] ?? null
-  );
+  for (const item of cookieHeader.split(";")) {
+    const separator = item.indexOf("=");
+    if (separator === -1) continue;
+    if (item.slice(0, separator).trim() === name) return item.slice(separator + 1).trim();
+  }
+
+  return null;
 }

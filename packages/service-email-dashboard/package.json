@@ -1,6 +1,6 @@
 {
   "name": "@beesolve/email-service-dashboard",
-  "version": "1.2.1",
+  "version": "1.4.1",
   "description": "Email service dashboard — SvelteKit app for viewing email delivery status",
   "homepage": "https://github.com/BeeSolve/packages/tree/main/packages/service-email-dashboard#readme",
   "license": "MIT",
@@ -51,7 +51,7 @@
     "@beesolve/realtime-core": "workspace:^",
     "@beesolve/realtime-server": "workspace:^",
     "@drop-in/graffiti": "^4.30.0",
-    "kit-on-lambda": "^2.0.1",
+    "kit-on-lambda": "^2.2.0",
     "valibot": "catalog:"
   },
   "devDependencies": {

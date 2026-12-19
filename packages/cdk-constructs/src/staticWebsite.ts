@@ -1,5 +1,5 @@
 import { assertUnreachable } from "@beesolve/helpers";
-import { CfnOutput, Duration, RemovalPolicy, Size } from "aws-cdk-lib";
+import { CfnOutput, Duration, RemovalPolicy, Size, Stack } from "aws-cdk-lib";
 import { Certificate } from "aws-cdk-lib/aws-certificatemanager";
 import {
   AllowedMethods,
@@ -14,22 +14,15 @@ import {
   FunctionRuntime,
   HeadersFrameOption,
   HeadersReferrerPolicy,
-  OriginProtocolPolicy,
   PriceClass,
   ResponseHeadersPolicy,
   ViewerProtocolPolicy,
 } from "aws-cdk-lib/aws-cloudfront";
-import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
-import { ArnPrincipal, PolicyStatement } from "aws-cdk-lib/aws-iam";
+import { S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
+import { PolicyStatement, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { ARecord, HostedZone, RecordTarget } from "aws-cdk-lib/aws-route53";
 import { CloudFrontTarget } from "aws-cdk-lib/aws-route53-targets";
-import {
-  BlockPublicAccess,
-  Bucket,
-  BucketAccessControl,
-  BucketEncryption,
-  HttpMethods,
-} from "aws-cdk-lib/aws-s3";
+import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
 import { BucketDeployment, type ISource } from "aws-cdk-lib/aws-s3-deployment";
 import { Construct } from "constructs";
 
@@ -77,7 +70,6 @@ interface StaticWebsiteProps {
          */
         readonly customErrorPage?: false;
       };
-  readonly refererId: string;
   /**
    * @default 10_240
    */
@@ -113,119 +105,47 @@ export class StaticWebsite extends Construct {
   constructor(scope: Construct, id: string, props: StaticWebsiteProps) {
     super(scope, id);
 
-    if (!props.refererId || props.refererId.trim() === "") {
-      throw new Error("StaticWebsite: refererId must be a non-empty string");
-    }
-    if (props.refererId.includes("*") || props.refererId.includes("?")) {
-      throw new Error(
-        "StaticWebsite: refererId must not contain wildcards (* or ?) as they would allow unintended S3 access",
-      );
-    }
-
     const bucket = new Bucket(this, "Bucket", {
       encryption: BucketEncryption.S3_MANAGED,
-      websiteIndexDocument: "index.html",
-      accessControl: BucketAccessControl.PRIVATE,
-      publicReadAccess: false,
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
       autoDeleteObjects: true,
-      blockPublicAccess: BlockPublicAccess.BLOCK_ACLS_ONLY,
       removalPolicy: RemovalPolicy.DESTROY,
-      cors: [
-        {
-          allowedMethods: [HttpMethods.GET, HttpMethods.HEAD],
-          allowedOrigins: ["*"],
-          allowedHeaders: ["*"],
-          maxAge: 300,
-        },
-      ],
     });
 
-    bucket.addToResourcePolicy(
-      new PolicyStatement({
-        principals: [new ArnPrincipal("*")],
-        actions: ["s3:GetObject"],
-        resources: [`${bucket.bucketArn}/*`],
-        conditions: {
-          StringLike: { "aws:Referer": props.refererId },
-        },
-      }),
-    );
-
-    const functionAssociations: Array<FunctionAssociation> = [
-      {
-        eventType: FunctionEventType.VIEWER_RESPONSE,
-        function: new Function(this, "SecurityHeaders", {
-          runtime: FunctionRuntime.JS_2_0,
-          code: FunctionCode.fromInline(`async function handler(event) {
-            event.response.headers['permissions-policy'] = {value: "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"};
-            return event.response;
-        }`),
-        }),
-      },
-    ];
-
-    const redirectCode = toRedirectCode();
-    if (redirectCode != null)
-      functionAssociations.push({
-        eventType: FunctionEventType.VIEWER_REQUEST,
-        function: new Function(this, "Redirect", {
-          runtime: FunctionRuntime.JS_2_0,
-          code: FunctionCode.fromInline(redirectCode),
-        }),
-      });
-
-    if (props.basicHttpAuthentication != null) {
-      // Compute the expected auth value at synth time so no user-controlled
-      // strings are interpolated into the generated JavaScript source.
-      // Base64 output is alphanumeric + '+', '/', '=' — safe in a JS string literal.
-      const expectedAuth = `Basic ${Buffer.from(
-        `${props.basicHttpAuthentication.username}:${props.basicHttpAuthentication.password}`,
-      ).toString("base64")}`;
-      const prefixesJson = JSON.stringify(props.basicHttpAuthentication.prefixes ?? ["/"]);
-
-      functionAssociations.push({
-        eventType: FunctionEventType.VIEWER_REQUEST,
-        function: new Function(this, "BasicAuth", {
-          runtime: FunctionRuntime.JS_2_0,
-          code: FunctionCode.fromInline(`async function handler(event) {
-                  const request = event.request;
-                  var prefixes = ${prefixesJson};
-                  if (prefixes.every(function(prefix) { return !request.uri.startsWith(prefix); })) {
-                      return request;
-                  }
-                  var expected = "${expectedAuth}";
-                  if (request.headers.authorization && request.headers.authorization.value === expected) {
-                      return request;
-                  }
-                  return {
-                      statusCode: 401,
-                      statusDescription: 'Unauthorized',
-                      headers: {
-                          'www-authenticate': { value: 'Basic realm="Restricted"' },
-                          'cache-control': { value: 'no-cache' },
-                      },
-                  };
-              }`),
-        }),
-      });
-    }
+    const viewerRequestCode = toViewerRequestCode();
+    const functionAssociations: Array<FunctionAssociation> =
+      viewerRequestCode == null
+        ? []
+        : [
+            {
+              eventType: FunctionEventType.VIEWER_REQUEST,
+              function: new Function(this, "ViewerRequest", {
+                runtime: FunctionRuntime.JS_2_0,
+                code: FunctionCode.fromInline(viewerRequestCode),
+              }),
+            },
+          ];
 
     const distribution = new Distribution(this, "Distribution", {
       comment: `${props.domain ? props.domain.name : this.node.path} website`,
       defaultRootObject: "index.html",
       defaultBehavior: {
-        origin: new HttpOrigin(bucket.bucketWebsiteDomainName, {
-          originPath: "",
-          protocolPolicy: OriginProtocolPolicy.HTTP_ONLY,
-          customHeaders: {
-            Referer: props.refererId,
-          },
-        }),
+        origin: S3BucketOrigin.withOriginAccessControl(bucket),
         cachePolicy: CachePolicy.CACHING_OPTIMIZED,
         allowedMethods: AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
         compress: true,
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         responseHeadersPolicy: new ResponseHeadersPolicy(this, "ResponseSecurityHeaders", {
+          customHeadersBehavior: {
+            customHeaders: [
+              {
+                header: "permissions-policy",
+                value: permissionsPolicy,
+                override: false,
+              },
+            ],
+          },
           securityHeadersBehavior: {
             contentSecurityPolicy: {
               contentSecurityPolicy: csp(props.contentSecurityPolicy),
@@ -265,6 +185,19 @@ export class StaticWebsite extends Construct {
       ...props.logging,
     });
     this.distribution = distribution;
+
+    bucket.addToResourcePolicy(
+      new PolicyStatement({
+        principals: [new ServicePrincipal("cloudfront.amazonaws.com")],
+        actions: ["s3:ListBucket"],
+        resources: [bucket.bucketArn],
+        conditions: {
+          StringEquals: {
+            "AWS:SourceArn": `arn:${Stack.of(this).partition}:cloudfront::${Stack.of(this).account}:distribution/${distribution.distributionId}`,
+          },
+        },
+      }),
+    );
 
     new BucketDeployment(this, "Deployment", {
       destinationBucket: bucket,
@@ -325,43 +258,82 @@ export class StaticWebsite extends Construct {
       assertUnreachable(props.mode);
     }
 
-    function toRedirectCode() {
+    function toViewerRequestCode(): string | undefined {
+      const fragments = [toRedirectCode(), toBasicAuthCode(), toRewriteCode()].filter(
+        (code) => code != null,
+      );
+      if (fragments.length === 0) return undefined;
+      return `async function handler(event) {
+  var request = event.request;
+${fragments.join("\n")}
+  return request;
+}`;
+    }
+
+    function toRedirectCode(): string | undefined {
       if (props.domain == null) return undefined;
       if (props.domain.redirect === "enforceNonWww") {
-        return `async function handler(event) {
-                  if (event.request.headers.host.value.startsWith('www.')) {
-                      return {
-                          statusCode: 301,
-                          statusDescription: 'Moved Permanently',
-                          headers: {
-                              "location": { "value": "https://" + event.request.headers.host.value.replace("www.", "") + event.request.uri },
-                              "cache-control": { value: 'max-age=3600' }
-                          }
-                      };
-                  }
-
-                  return event.request;
-              }`;
+        return `  if (request.headers.host.value.startsWith('www.')) {
+    return {
+      statusCode: 301,
+      statusDescription: 'Moved Permanently',
+      headers: {
+        location: { value: 'https://' + request.headers.host.value.replace('www.', '') + request.uri },
+        'cache-control': { value: 'max-age=3600' }
+      }
+    };
+  }`;
       }
 
       if (props.domain.redirect === "enforceWww") {
-        return `async function handler(event) {
-                  if (!event.request.headers.host.value.startsWith('www.')) {
-                      return {
-                          statusCode: 301,
-                          statusDescription: 'Moved Permanently',
-                          headers: {
-                              "location": { "value": "https://www." + event.request.headers.host.value + event.request.uri },
-                              "cache-control": { value: 'max-age=3600' }
-                          }
-                      };
-                  }
-
-                  return event.request;
-              }`;
+        return `  if (!request.headers.host.value.startsWith('www.')) {
+    return {
+      statusCode: 301,
+      statusDescription: 'Moved Permanently',
+      headers: {
+        location: { value: 'https://www.' + request.headers.host.value + request.uri },
+        'cache-control': { value: 'max-age=3600' }
+      }
+    };
+  }`;
       }
 
       assertUnreachable(props.domain.redirect);
+    }
+
+    function toBasicAuthCode(): string | undefined {
+      if (props.basicHttpAuthentication == null) return undefined;
+      // Compute the expected auth value at synth time so no user-controlled
+      // strings are interpolated into the generated JavaScript source.
+      // Base64 output is alphanumeric + '+', '/', '=' - safe in a JS string literal.
+      const expectedAuth = `Basic ${Buffer.from(
+        `${props.basicHttpAuthentication.username}:${props.basicHttpAuthentication.password}`,
+      ).toString("base64")}`;
+      const prefixesJson = JSON.stringify(props.basicHttpAuthentication.prefixes ?? ["/"]);
+
+      return `  var prefixes = ${prefixesJson};
+  var isProtected = prefixes.some(function(prefix) { return request.uri.startsWith(prefix); });
+  if (isProtected && !(request.headers.authorization && request.headers.authorization.value === "${expectedAuth}")) {
+    return {
+      statusCode: 401,
+      statusDescription: 'Unauthorized',
+      headers: {
+        'www-authenticate': { value: 'Basic realm="Restricted"' },
+        'cache-control': { value: 'no-cache' }
+      }
+    };
+  }`;
+    }
+
+    function toRewriteCode(): string | undefined {
+      if (props.mode.type === "singlePageApplication") return undefined;
+      return `  var uri = request.uri;
+  var lastSegment = uri.substring(uri.lastIndexOf('/') + 1);
+  if (uri.endsWith('/')) {
+    request.uri = uri + 'index.html';
+  } else if (lastSegment.indexOf('.') === -1) {
+    request.uri = uri + '/index.html';
+  }`;
     }
 
     function toDomainNames() {
@@ -416,6 +388,9 @@ interface CspProps {
   readonly trustedTypes?: Array<string>;
   readonly upgradeInsecureRequests?: boolean;
 }
+
+const permissionsPolicy =
+  "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
 
 function csp(props: CspProps): string {
   const defaultSrc = props.defaultSrc ?? [`'self'`];

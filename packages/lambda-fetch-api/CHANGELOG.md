@@ -1,5 +1,11 @@
 # @beesolve/lambda-fetch-api
 
+## 2.2.1
+
+### Patch Changes
+
+- 77f0424: Do not throw for events without `headers`. Document that `ORIGIN` should be set because `Host` and `X-Forwarded-Proto` are client controlled otherwise.
+
 ## 2.2.0
 
 ### Minor Changes

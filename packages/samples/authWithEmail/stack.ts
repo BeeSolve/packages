@@ -58,6 +58,8 @@ export class AuthWithEmailStack extends Stack {
       },
     });
 
+    site.handler.addEnvironment("ORIGIN", frontendUri);
+
     const authBehaviour = auth.createAuthBehavior(site.distribution);
     site.distribution.addBehavior("/auth/*", authBehaviour.origin, authBehaviour);
 

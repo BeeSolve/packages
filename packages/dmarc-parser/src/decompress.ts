@@ -1,21 +1,26 @@
 import { gunzipSync, inflateRawSync } from "node:zlib";
 
+const maxLength = 10 * 1024 * 1024;
+const maxZipEntries = 100;
+
 export function decompressGzip(buffer: Buffer): string {
-  return gunzipSync(buffer).toString("utf-8");
+  assertInputSize(buffer);
+  return gunzipSync(buffer, { maxOutputLength: maxLength }).toString("utf-8");
 }
 
 export function decompressZip(buffer: Buffer): string {
-  const entries = readZipEntries(buffer);
-  const xmlEntry = entries.find((e) => e.name.endsWith(".xml"));
+  assertInputSize(buffer);
+  const xml = readXmlEntry(buffer);
 
-  if (xmlEntry == null) {
+  if (xml == null) {
     throw new Error("No XML file found in zip archive");
   }
 
-  return xmlEntry.data.toString("utf-8");
+  return xml.toString("utf-8");
 }
 
 export function decompress(buffer: Buffer, filename: string): string {
+  assertInputSize(buffer);
   if (filename.endsWith(".gz")) {
     return decompressGzip(buffer);
   }
@@ -25,15 +30,20 @@ export function decompress(buffer: Buffer, filename: string): string {
   return buffer.toString("utf-8");
 }
 
-interface ZipEntry {
-  name: string;
-  data: Buffer;
+function assertInputSize(buffer: Buffer): void {
+  if (buffer.length > maxLength) {
+    throw new Error(`Attachment exceeds ${maxLength} bytes`);
+  }
 }
 
-function readZipEntries(buffer: Buffer): Array<ZipEntry> {
-  const entries: Array<ZipEntry> = [];
+function slice(buffer: Buffer, start: number, length: number): Buffer {
+  if (start < 0 || length < 0 || start + length > buffer.length) {
+    throw new Error("Invalid zip: data outside of archive");
+  }
+  return buffer.subarray(start, start + length);
+}
 
-  // Find End of Central Directory record (EOCD)
+function readXmlEntry(buffer: Buffer): Buffer | null {
   let eocdOffset = -1;
   for (let i = buffer.length - 22; i >= 0; i--) {
     if (
@@ -54,10 +64,13 @@ function readZipEntries(buffer: Buffer): Array<ZipEntry> {
   const centralDirOffset = buffer.readUInt32LE(eocdOffset + 16);
   const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
 
+  if (totalEntries > maxZipEntries) {
+    throw new Error(`Invalid zip: more than ${maxZipEntries} entries`);
+  }
+
   let offset = centralDirOffset;
 
   for (let i = 0; i < totalEntries; i++) {
-    // Central directory file header signature
     if (buffer.readUInt32LE(offset) !== 0x02014b50) {
       throw new Error("Invalid zip: bad central directory header");
     }
@@ -68,30 +81,31 @@ function readZipEntries(buffer: Buffer): Array<ZipEntry> {
     const extraLength = buffer.readUInt16LE(offset + 30);
     const commentLength = buffer.readUInt16LE(offset + 32);
     const localHeaderOffset = buffer.readUInt32LE(offset + 42);
-    const name = buffer.toString("utf-8", offset + 46, offset + 46 + nameLength);
+    const name = slice(buffer, offset + 46, nameLength).toString("utf-8");
     const compressionMethod = buffer.readUInt16LE(offset + 10);
 
-    // Read from local file header
+    if (uncompressedSize > maxLength) {
+      throw new Error(`Invalid zip: entry exceeds ${maxLength} bytes`);
+    }
+
     const localNameLength = buffer.readUInt16LE(localHeaderOffset + 26);
     const localExtraLength = buffer.readUInt16LE(localHeaderOffset + 28);
     const dataOffset = localHeaderOffset + 30 + localNameLength + localExtraLength;
 
-    let data: Buffer;
-    if (compressionMethod === 0) {
-      // Stored (no compression)
-      data = buffer.subarray(dataOffset, dataOffset + uncompressedSize);
-    } else if (compressionMethod === 8) {
-      // Deflate
-      const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize);
-      data = inflateRawSync(compressed);
-    } else {
+    if (name.endsWith(".xml")) {
+      if (compressionMethod === 0) {
+        return slice(buffer, dataOffset, uncompressedSize);
+      }
+      if (compressionMethod === 8) {
+        return inflateRawSync(slice(buffer, dataOffset, compressedSize), {
+          maxOutputLength: maxLength,
+        });
+      }
       throw new Error(`Unsupported zip compression method: ${compressionMethod}`);
     }
-
-    entries.push({ name, data });
 
     offset += 46 + nameLength + extraLength + commentLength;
   }
 
-  return entries;
+  return null;
 }

@@ -16,7 +16,13 @@ export interface ProtectedFunctionUrlOriginProps {
    * @default InvokeMode.RESPONSE_STREAM
    */
   readonly invokeMode?: InvokeMode;
-  /** CORS allowed origins for the Function URL. @default ["*"] */
+  /**
+   * CORS allowed origins for the Function URL. Pass an empty array to configure no CORS at all,
+   * which is right when browsers only reach the function through the distribution on the same
+   * origin.
+   *
+   * @default ["*"]
+   */
   readonly allowedOrigins?: Array<string>;
 }
 
@@ -43,7 +49,7 @@ export function protectedFunctionUrlOrigin(props: ProtectedFunctionUrlOriginProp
   const url = handler.addFunctionUrl({
     authType: FunctionUrlAuthType.NONE,
     invokeMode,
-    cors: { allowedOrigins },
+    cors: allowedOrigins.length === 0 ? undefined : { allowedOrigins },
   });
 
   return new FunctionUrlOrigin(url, {

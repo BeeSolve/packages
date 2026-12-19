@@ -3,7 +3,7 @@ import * as v from "valibot";
 import { addSetCookies, parseSid } from "../cookie.ts";
 import { BadRequestError } from "../errors.ts";
 import type { Events } from "../events.ts";
-import { parseBody } from "../request.ts";
+import { parseBody, redirectToSchema } from "../request.ts";
 import type { Sessions } from "../session.ts";
 
 interface Dependencies {
@@ -14,14 +14,8 @@ interface Dependencies {
   readonly retrySessionDelete?: (sid: string) => void;
 }
 
-const safeRedirectTo = v.pipe(
-  v.string(),
-  v.transform(decodeURIComponent),
-  v.regex(/^\/(?!\/)/, "redirectTo must be a relative path"),
-);
-
 const schema = v.object({
-  redirectTo: v.optional(safeRedirectTo),
+  redirectTo: v.optional(redirectToSchema),
 });
 
 export async function signOut({

@@ -1,5 +1,45 @@
 # @beesolve/auth-service
 
+## 2.1.1
+
+### Patch Changes
+
+- Updated dependencies [ae54dad]
+  - @beesolve/cdk-constructs@2.0.0
+  - @beesolve/lambda-keep-active@2.3.1
+  - @beesolve/sqs-handler@1.1.1
+
+## 2.1.0
+
+### Minor Changes
+
+- 037fa18: Add opt-in `allowedOrigins` prop. When set, POST auth endpoints reject a request with a present `Origin` header that is not in the list with 403. Unset by default, so existing deployments are unchanged.
+
+## 2.0.0
+
+### Major Changes
+
+- 77f0424: Security hardening.
+
+  - `redirectTo` on `signInComplete`, `passkeyAuthComplete`, `signOut` and `endImpersonation` is validated by one shared schema. It is no longer URL-decoded before the check (so a value that clients percent-encoded is now used as sent), and rejects `/\host`, `//host`, control characters and anything not a same-origin path with `400`. Malformed input no longer causes a `500`.
+  - Passkey registration endpoints now resolve the session with `verify()`, so expired and rotated-out sessions are rejected.
+  - New optional `hashSessionIds` prop on `AuthGateway` and `AuthService` (and `hashIds` on `Sessions`) stores `sha256(sessionId)` in DynamoDB instead of the raw id. Default off; toggling it invalidates existing sessions.
+  - Cookie parsing splits on the first `=` only.
+  - Documented authorizer `Allow` semantics and caching, OTP limits and the passkey user-verification behavior in a new "Security Notes" guide.
+
+### Patch Changes
+
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+  - @beesolve/action-tokens@1.1.0
+  - @beesolve/lambda-fetch-api@2.2.1
+
+## 1.5.0
+
+### Minor Changes
+
+- a9b6c17: Detect logins from a new device. A `__Host-DID` cookie identifies the device and a new `Devices` DynamoDB table (created on deploy) stores its SHA-256 per account with an atomically incremented `count`. A new device emits a `NewDeviceLogin` event with `isFirstDevice` (from a permanent per-account marker row in the same table) and the raw request signals, which are not stored. Add the optional `deviceRetention` prop (default 365 days). The SDK adds a `deviceList` command returning `{ firstSeenAt, deviceIds }` (the SDK handler gets `dynamodb:Query` on the Devices table) and a `parseDeviceHash(cookieHeader)` helper that maps a request's `__Host-DID` cookie to the `deviceHash` of events and `deviceIds`.
+
 ## 1.4.0
 
 ### Minor Changes

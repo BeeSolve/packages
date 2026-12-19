@@ -8,6 +8,7 @@ import * as v from "valibot";
 
 import { toArrayBuffer } from "./byteArray";
 import { Events } from "./events";
+import { fetchPublicAttachment } from "./fetchPublicAttachment";
 import { requestSchema } from "./validation";
 
 const message = `It seems that Emails service has not been set up correctly. Please make sure you've used official CDK construct and that you've granted access to your lambda function.`;
@@ -82,22 +83,11 @@ export const handler = async (
           request.attachments.map(async (item) => {
             const attachment = await call(async () => {
               if (item.type === "public") {
-                const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 10_000);
-                try {
-                  const response = await fetch(item.publicUrl, {
-                    signal: controller.signal,
-                  });
-                  const contentLength = response.headers.get("content-length");
-                  if (contentLength != null && Number(contentLength) > attachmentMaxSizeInBytes) {
-                    throw new Error(
-                      `Attachment exceeds size limit (${attachmentMaxSizeInBytes} bytes)`,
-                    );
-                  }
-                  return await response.arrayBuffer();
-                } finally {
-                  clearTimeout(timeout);
-                }
+                const body = await fetchPublicAttachment({
+                  url: item.publicUrl,
+                  maxBytes: attachmentMaxSizeInBytes,
+                });
+                return toArrayBuffer(new Uint8Array(body));
               }
               if (item.type === "s3") {
                 const object = await s3Client

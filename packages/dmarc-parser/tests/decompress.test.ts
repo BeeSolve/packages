@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { gzipSync } from "node:zlib";
+import { deflateRawSync, gzipSync } from "node:zlib";
 
 import { decompress, decompressGzip, decompressZip } from "../src/decompress.ts";
 
@@ -57,6 +57,52 @@ describe("decompressZip", () => {
   });
 });
 
+describe("limits", () => {
+  const bomb = "a".repeat(11 * 1024 * 1024);
+
+  it("rejects a gzip bomb", () => {
+    const compressed = gzipSync(Buffer.from(bomb));
+    expect(compressed.length).toBeLessThan(100 * 1024);
+    expect(() => decompressGzip(compressed)).toThrow();
+  });
+
+  it("rejects a deflate zip bomb", () => {
+    const zipBuffer = createMinimalZip("report.xml", bomb, true);
+    expect(() => decompressZip(zipBuffer)).toThrow();
+  });
+
+  it("rejects a stored zip entry that declares more than the limit", () => {
+    const zipBuffer = createMinimalZip("report.xml", bomb);
+    expect(() => decompressZip(zipBuffer)).toThrow("exceeds");
+  });
+
+  it("rejects an oversized attachment before decompressing", () => {
+    expect(() => decompress(Buffer.alloc(11 * 1024 * 1024), "report.xml.gz")).toThrow(
+      "Attachment exceeds",
+    );
+  });
+
+  it("rejects a zip with too many entries", () => {
+    const zipBuffer = createMinimalZip("report.xml", sampleXml);
+    const eocdOffset = zipBuffer.length - 22;
+    zipBuffer.writeUInt16LE(5000, eocdOffset + 10);
+    expect(() => decompressZip(zipBuffer)).toThrow("entries");
+  });
+
+  it("rejects a zip whose declared size runs past the buffer", () => {
+    const zipBuffer = createMinimalZip("report.xml", sampleXml);
+    const eocdOffset = zipBuffer.length - 22;
+    const centralDirOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
+    zipBuffer.writeUInt32LE(sampleXml.length + 1000, centralDirOffset + 24);
+    expect(() => decompressZip(zipBuffer)).toThrow("outside of archive");
+  });
+
+  it("inflates a normal deflate zip", () => {
+    const zipBuffer = createMinimalZip("report.xml", sampleXml, true);
+    expect(decompressZip(zipBuffer)).toBe(sampleXml);
+  });
+});
+
 describe("decompress", () => {
   it("decompresses .gz files", () => {
     const compressed = gzipSync(Buffer.from(sampleXml));
@@ -79,8 +125,10 @@ describe("decompress", () => {
 /**
  * Creates a minimal valid zip file with a single stored (uncompressed) entry.
  */
-function createMinimalZip(filename: string, content: string): Buffer {
-  const fileData = Buffer.from(content);
+function createMinimalZip(filename: string, content: string, deflate = false): Buffer {
+  const rawData = Buffer.from(content);
+  const fileData = deflate ? deflateRawSync(rawData) : rawData;
+  const method = deflate ? 8 : 0;
   const nameBuffer = Buffer.from(filename);
 
   // Local file header
@@ -88,12 +136,12 @@ function createMinimalZip(filename: string, content: string): Buffer {
   localHeader.writeUInt32LE(0x04034b50, 0); // Local file header signature
   localHeader.writeUInt16LE(20, 4); // Version needed to extract
   localHeader.writeUInt16LE(0, 6); // General purpose bit flag
-  localHeader.writeUInt16LE(0, 8); // Compression method (stored)
+  localHeader.writeUInt16LE(method, 8); // Compression method
   localHeader.writeUInt16LE(0, 10); // Last mod file time
   localHeader.writeUInt16LE(0, 12); // Last mod file date
   localHeader.writeUInt32LE(0, 14); // CRC-32
   localHeader.writeUInt32LE(fileData.length, 18); // Compressed size
-  localHeader.writeUInt32LE(fileData.length, 22); // Uncompressed size
+  localHeader.writeUInt32LE(rawData.length, 22); // Uncompressed size
   localHeader.writeUInt16LE(nameBuffer.length, 26); // File name length
   localHeader.writeUInt16LE(0, 28); // Extra field length
   nameBuffer.copy(localHeader, 30);
@@ -104,12 +152,12 @@ function createMinimalZip(filename: string, content: string): Buffer {
   centralHeader.writeUInt16LE(20, 4); // Version made by
   centralHeader.writeUInt16LE(20, 6); // Version needed to extract
   centralHeader.writeUInt16LE(0, 8); // General purpose bit flag
-  centralHeader.writeUInt16LE(0, 10); // Compression method (stored)
+  centralHeader.writeUInt16LE(method, 10); // Compression method
   centralHeader.writeUInt16LE(0, 12); // Last mod file time
   centralHeader.writeUInt16LE(0, 14); // Last mod file date
   centralHeader.writeUInt32LE(0, 16); // CRC-32
   centralHeader.writeUInt32LE(fileData.length, 20); // Compressed size
-  centralHeader.writeUInt32LE(fileData.length, 24); // Uncompressed size
+  centralHeader.writeUInt32LE(rawData.length, 24); // Uncompressed size
   centralHeader.writeUInt16LE(nameBuffer.length, 28); // File name length
   centralHeader.writeUInt16LE(0, 30); // Extra field length
   centralHeader.writeUInt16LE(0, 32); // File comment length

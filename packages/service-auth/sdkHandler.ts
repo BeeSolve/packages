@@ -7,6 +7,7 @@ import * as v from "valibot";
 
 import { Accounts } from "./src/account.ts";
 import { parseSid } from "./src/cookie.ts";
+import { Devices } from "./src/devices.ts";
 import { toDynamoClient } from "./src/dynamo.ts";
 import { BadRequestError } from "./src/errors.ts";
 import { Events } from "./src/events.ts";
@@ -15,8 +16,16 @@ import { type UserSession, Sessions } from "./src/session.ts";
 const envSchema = v.object({
   SESSIONS_TABLE_NAME: v.string(),
   SESSIONS_USER_ID_INDEX_NAME: v.string(),
+  HASH_SESSION_IDS: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((value) => value === "true"),
+    ),
+    "false",
+  ),
   ACCOUNTS_TABLE_NAME: v.string(),
   ACCOUNTS_REVERSE_INDEX_NAME: v.string(),
+  DEVICES_TABLE_NAME: v.string(),
   EVENT_BUS_ARN: v.string(),
   EVENT_SOURCE: v.string(),
 });
@@ -27,6 +36,7 @@ const sessions = new Sessions({
   dynamo,
   tableName: env.SESSIONS_TABLE_NAME,
   userIdIndexName: env.SESSIONS_USER_ID_INDEX_NAME,
+  hashIds: env.HASH_SESSION_IDS,
 });
 const accounts = new Accounts({
   dynamo,
@@ -49,6 +59,10 @@ const accountIdByEmailSchema = v.object({
 });
 
 const sessionListSchema = v.object({
+  accountId: v.string(),
+});
+
+const deviceListSchema = v.object({
   accountId: v.string(),
 });
 
@@ -82,6 +96,13 @@ type SessionListRequest = {
   readonly response: Array<UserSession>;
 };
 
+type DeviceListRequest = {
+  readonly type: "deviceList";
+  readonly request: v.InferInput<typeof deviceListSchema>;
+  /** `firstSeenAt` is an ISO date, `null` when the account has no marker row. `deviceIds` are device hashes. */
+  readonly response: { readonly firstSeenAt: string | null; readonly deviceIds: Array<string> };
+};
+
 type DeleteAllSessionsRequest = {
   readonly type: "deleteAllSessions";
   readonly request: v.InferInput<typeof deleteAllSessionsSchema>;
@@ -98,6 +119,7 @@ export type Commands =
   | NewEmailAccountCommand
   | AccountIdByEmailRequest
   | SessionListRequest
+  | DeviceListRequest
   | DeleteAllSessionsRequest
   | ImpersonateCommand;
 
@@ -115,6 +137,7 @@ type HandlerEvent = ToRequest<
   | NewEmailAccountCommand
   | AccountIdByEmailRequest
   | SessionListRequest
+  | DeviceListRequest
   | DeleteAllSessionsRequest
   | ImpersonateCommand
 >;
@@ -168,6 +191,16 @@ export const handler = keptActive(async (event: HandlerEvent) => {
         startedAt,
         updatedAt,
       }));
+  }
+
+  if (type === "deviceList") {
+    const parsed = v.parse(deviceListSchema, request);
+
+    return Devices.list({
+      dynamo,
+      tableName: env.DEVICES_TABLE_NAME,
+      accountId: parsed.accountId,
+    });
   }
 
   if (type === "deleteAllSessions") {

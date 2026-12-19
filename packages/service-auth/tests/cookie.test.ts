@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { addSetCookies, parseDataTokenCookie, parseSid, toDataTokenCookie } from "../index.ts";
+import { parseDeviceId } from "../src/cookie.ts";
 
 describe("parseSid", () => {
   test("returns null for null input", () => {
@@ -159,5 +160,47 @@ describe("addSetCookies", () => {
     const headers = new Headers();
     addSetCookies({ headers, cookies: [] });
     expect(headers.getSetCookie()).toHaveLength(0);
+  });
+});
+
+describe("device cookie", () => {
+  test("addSetCookies appends __Host-DID with the device attributes", () => {
+    const headers = addSetCookies({
+      headers: new Headers(),
+      cookies: [],
+      deviceId: { token: "tok", maxAge: 100 },
+    });
+
+    expect(headers.getSetCookie()).toEqual([
+      "__Host-DID=tok; HttpOnly; Max-Age=100; SameSite=Lax; Secure; Path=/",
+    ]);
+  });
+
+  test("addSetCookies sets no __Host-DID without deviceId", () => {
+    const headers = addSetCookies({ headers: new Headers(), cookies: [{ sid: "s", maxAge: 1 }] });
+
+    expect(headers.getSetCookie().some((value) => value.startsWith("__Host-DID"))).toBe(false);
+  });
+
+  test("parseDeviceId extracts the value among other cookies", () => {
+    expect(parseDeviceId("a=1; __Host-DID=abc_-9; __Host-SID=x")).toBe("abc_-9");
+  });
+
+  test("parseDeviceId returns null when absent", () => {
+    expect(parseDeviceId(null)).toBeNull();
+    expect(parseDeviceId("__Host-SID=x")).toBeNull();
+  });
+});
+
+describe("cookie value parsing", () => {
+  test("keeps everything after the first '='", () => {
+    expect(parseSid("__Host-SID=abc==")).toBe("abc==");
+    expect(parseSid("a=b; __Host-SID=x=y=z")).toBe("x=y=z");
+    expect(parseDeviceId("__Host-DID=t=1")).toBe("t=1");
+    expect(parseDataTokenCookie("__Host-DataToken=a=b")).toBe("a=b");
+  });
+
+  test("ignores items without '='", () => {
+    expect(parseSid("garbage; __Host-SID=ok")).toBe("ok");
   });
 });

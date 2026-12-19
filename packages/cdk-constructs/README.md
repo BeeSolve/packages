@@ -80,15 +80,14 @@ SqsWithDlq.asLambdaInput({ lambda: myFunction, disabled: true });
 
 ## StaticWebsite
 
-CloudFront + S3 static website with security headers (CSP, HSTS, X-Frame-Options), optional custom domain with SSL, optional basic auth, and SPA/MPA mode.
+CloudFront + private S3 bucket (Origin Access Control) with security headers (CSP, HSTS, X-Frame-Options, Permissions-Policy), optional custom domain with SSL, optional basic auth, and SPA/MPA mode.
 
-`refererId` is a shared secret placed in the CloudFront origin request header and the S3 bucket policy — choose a long random string.
+The bucket is fully private and readable only by the distribution. A single viewer-request CloudFront Function handles the www redirect, basic auth and directory-index rewrite.
 
 ```typescript
 new StaticWebsite(this, "Website", {
   mode: "singlePageApplication",
   source: Source.asset("dist"),
-  refererId: "a3f8...long-random-secret...c9d2",
   contentSecurityPolicy: {
     connectSrc: ["https://api.example.com"],
     scriptSrc: ["'self'", "https://cdn.example.com"],

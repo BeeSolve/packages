@@ -1,5 +1,17 @@
 # @beesolve/lambda-function-url-protection
 
+## 2.0.0
+
+### Major Changes
+
+- 77f0424: Breaking: `protectFetch` and `protectHandler` now throw when called while `ORIGIN_TOKEN` is unset or empty, instead of passing requests through. Handlers shared with non-token origins must not be wrapped for those deployments.
+
+## 1.1.0
+
+### Minor Changes
+
+- 6ec55ac: `allowedOrigins: []` now configures no CORS on the Function URL. Before, the Function URL always answered with `Access-Control-Allow-Origin` for every origin (the default `["*"]`), which reached browsers through CloudFront even when the site is only used on its own origin. The default is unchanged.
+
 ## 1.0.2
 
 ### Patch Changes

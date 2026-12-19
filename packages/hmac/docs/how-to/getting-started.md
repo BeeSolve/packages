@@ -62,6 +62,8 @@ try {
 
 ## Common Pitfalls
 
+- `preSharedKey` must be hex and at least 32 bytes (for example `openssl rand -hex 32`). Non-hex, short or empty keys, and algorithms other than `SHA256`, `SHA384` and `SHA512`, make the `HmacSigner` constructor throw.
+- Signed URLs sort query parameters by code unit, so URLs signed by an earlier version with mixed-case or non-ASCII parameter names no longer verify.
 - Keep the `preSharedKey` out of source control; load it from an environment variable or secret store.
 - `ensureValidUrl` throws rather than returning a boolean — always wrap it in try/catch and inspect `error.code`.
 - Verify the URL with the same key used to sign it, or verification fails with `INVALID_SIGNATURE`.

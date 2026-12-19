@@ -1,5 +1,53 @@
 # @beesolve/dmarc-dashboard
 
+## 1.4.1
+
+### Patch Changes
+
+- Updated dependencies [ae54dad]
+  - @beesolve/cdk-constructs@2.0.0
+  - @beesolve/dmarc-consumer@1.2.2
+  - @beesolve/lambda-keep-active@2.3.1
+  - @beesolve/realtime-server@0.2.1
+  - @beesolve/auth-service@2.1.1
+  - @beesolve/email-service@2.0.1
+
+## 1.4.0
+
+### Minor Changes
+
+- 77f0424: Security hardening.
+
+  - `dmarc-dashboard` and `email-service-dashboard`: `/setup` now claims the setup with a conditional put of a `setup-pending` item and binds it to the submitting browser through a `__Host-SETUP` cookie (SHA-256 of the token stored). Other browsers get 403, and concurrent requests can no longer create two admins. A failed admin creation can be retried from the same browser. See the getting-started guide for recovery.
+  - All three dashboards send a `Content-Security-Policy` header through SvelteKit `kit.csp` (nonces for inline scripts). `email-service-dashboard` allows `https:` images and inline styles because its sandboxed email preview inherits the policy.
+  - `dmarc-dashboard`: HTML-escape domain names in the invite email.
+
+### Patch Changes
+
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+- Updated dependencies [77f0424]
+  - @beesolve/dmarc-parser@1.1.0
+  - @beesolve/email-service@2.0.0
+  - @beesolve/lambda-fetch-api@2.2.1
+  - @beesolve/lambda-function-url-protection@2.0.0
+  - @beesolve/ip-info@1.0.2
+  - @beesolve/auth-service@2.0.0
+
+## 1.3.0
+
+### Minor Changes
+
+- aedf2ab: Add the optional `responseHeadersPolicy` prop to `DmarcDashboard`. It attaches a CloudFront response headers policy to the default behavior and every static asset behavior (requires `kit-on-lambda` 2.2.0 or later).
+
+### Patch Changes
+
+- Updated dependencies [a9b6c17]
+  - @beesolve/auth-service@1.5.0
+
 ## 1.2.1
 
 ### Patch Changes
