@@ -39,6 +39,12 @@ export class ImageOptimizerStack extends Stack {
       bucket: source,
       distribution,
       keepActive: new LambdaKeepActive(this, "KeepActive"),
+      // Development only: `cdk deploy -c localImages=true` adds the dev variant of the Lambda
+      // and the `/_local/*` behavior, see packages/image-optimizer/docs/how-to/test-local-images.md
+      ...(this.node.tryGetContext("localImages") === "true" ||
+      this.node.tryGetContext("localImages") === true
+        ? { localImages: {} }
+        : {}),
     });
     const url = `https://${distribution.distributionDomainName}`;
     const deploymentLogs = new LogGroup(this, "DeploymentLogs", {

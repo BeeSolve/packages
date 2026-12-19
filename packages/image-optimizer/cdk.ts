@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { BunFunction } from "@beesolve/lambda-bun-runtime";
 import type { LambdaKeepActive } from "@beesolve/lambda-keep-active";
-import { Duration, RemovalPolicy } from "aws-cdk-lib";
+import { Annotations, ArnFormat, CfnOutput, Duration, RemovalPolicy, Stack } from "aws-cdk-lib";
 import type {
   DistributionProps,
   IKeyGroup,
@@ -22,13 +22,22 @@ import {
   ViewerProtocolPolicy,
 } from "aws-cdk-lib/aws-cloudfront";
 import { FunctionUrlOrigin, S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
+import type { IGrantable } from "aws-cdk-lib/aws-iam";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { FunctionUrlAuthType, InvokeMode } from "aws-cdk-lib/aws-lambda";
+import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
 import type { IBucket } from "aws-cdk-lib/aws-s3";
+import {
+  AwsCustomResource,
+  AwsCustomResourcePolicy,
+  PhysicalResourceId,
+} from "aws-cdk-lib/custom-resources";
 import { Construct } from "constructs";
 
 import { defaultMinSourceToBucketRatio, defaultSizeBuckets } from "./src/buckets";
-import { environmentNames } from "./src/environment";
+import { environmentNames, localEnvironmentNames } from "./src/environment";
+import { scopePattern } from "./src/localProtocol";
 
 const here = `${fileURLToPath(new URL(".", import.meta.url))}`;
 const imageExtensions = ["jpg", "jpeg", "png", "webp", "gif"];
@@ -76,6 +85,28 @@ export interface ImageOptimizerPrefix {
    * @default no pending scan answer
    */
   readonly pendingScanKeyPrefix?: string;
+}
+
+/**
+ * Serves images from a folder on a developer machine through the deployed optimizer. Development
+ * only: it adds a dev variant of the image optimizer Lambda that runs in AWS and asks the local
+ * client (`@beesolve/image-optimizer-local`) for files over AWS IoT Core. Never set it on a
+ * production stack.
+ */
+export interface ImageOptimizerLocalImages {
+  /**
+   * First segment of the IoT topics. Lowercase letters, digits and hyphens, at most 32.
+   *
+   * @default "image-local"
+   */
+  readonly scope?: string;
+  /**
+   * How long the local client has to stage a file, counted from the request. Whole seconds, at
+   * least one, below `timeout`. Raise it together with `timeout` for large originals.
+   *
+   * @default Duration.seconds(10)
+   */
+  readonly requestTimeout?: Duration;
 }
 
 export interface ImageOptimizerProps {
@@ -198,6 +229,13 @@ export interface ImageOptimizerProps {
    * Keeps the image function from becoming inactive after weeks without requests.
    */
   readonly keepActive?: LambdaKeepActive;
+  /**
+   * Adds the `/_local/*` behavior and the dev variant of the image optimizer Lambda that serves
+   * images from a developer machine. Development only, `cdk synth` prints a warning.
+   *
+   * @default no local images
+   */
+  readonly localImages?: ImageOptimizerLocalImages;
 }
 
 /**
@@ -210,6 +248,10 @@ export class ImageOptimizer extends Construct {
   readonly handler: BunFunction;
   readonly intermediateBucket: Bucket;
   readonly edgeFunction: CloudFrontFunction;
+  /** Staging bucket of the local images, set only with `localImages`. */
+  readonly stagingBucket?: Bucket;
+
+  private readonly localScope?: string;
 
   constructor(scope: Construct, id: string, props: ImageOptimizerProps) {
     super(scope, id);
@@ -230,9 +272,15 @@ export class ImageOptimizer extends Construct {
       ],
     });
 
+    const local = settings.localImages;
+    const staging = local == null ? undefined : this.createLocalStaging();
+    this.stagingBucket = staging?.bucket;
+    this.localScope = local?.scope;
+
     this.handler = new BunFunction(this, "Handler", {
-      description: "Image optimizer",
-      entrypoint: `${here}handler/handler.js`,
+      description:
+        local == null ? "Image optimizer" : "Image optimizer (dev variant, local images)",
+      entrypoint: `${here}${local == null ? "handler/handler.js" : "localHandler/localHandler.js"}`,
       memorySize: settings.memorySize,
       timeout: settings.timeout,
       reservedConcurrentExecutions: settings.reservedConcurrentExecutions,
@@ -251,10 +299,39 @@ export class ImageOptimizer extends Construct {
         [environmentNames.minSourceToBucketRatio]: String(settings.minSourceToBucketRatio),
         [environmentNames.maxAnimationFrames]: String(settings.maxAnimationFrames),
         [environmentNames.maxAnimationPixels]: String(settings.maxAnimationPixels),
+        ...(local == null || staging == null
+          ? {}
+          : {
+              [localEnvironmentNames.stagingBucket]: staging.bucket.bucketName,
+              [localEnvironmentNames.scope]: local.scope,
+              [localEnvironmentNames.iotEndpoint]: staging.endpoint,
+              [localEnvironmentNames.requestTimeoutSeconds]: String(
+                local.requestTimeout.toSeconds(),
+              ),
+            }),
       },
     });
     props.bucket.grantRead(this.handler);
     this.intermediateBucket.grantReadWrite(this.handler);
+    if (local != null && staging != null) {
+      this.handler.addToRolePolicy(
+        new PolicyStatement({
+          actions: ["iot:Publish"],
+          resources: [iotArn({ scope: this, resource: `topic/${local.scope}/*` })],
+        }),
+      );
+      this.handler.addToRolePolicy(
+        new PolicyStatement({
+          actions: ["s3:GetObject"],
+          resources: ["blobs/*", "res/*", "ack/*"].map((pattern) =>
+            staging.bucket.arnForObjects(pattern),
+          ),
+        }),
+      );
+      this.handler.addToRolePolicy(
+        new PolicyStatement({ actions: ["s3:ListBucket"], resources: [staging.bucket.bucketArn] }),
+      );
+    }
     props.keepActive?.keepActive(this.handler);
 
     const functionUrl = this.handler.addFunctionUrl({
@@ -286,6 +363,32 @@ export class ImageOptimizer extends Construct {
       enableAcceptEncodingBrotli: false,
     });
 
+    if (local != null && staging != null) {
+      props.distribution.addBehavior("/_local/*", imageOrigin, {
+        viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        allowedMethods: AllowedMethods.ALLOW_GET_HEAD,
+        cachePolicy: imageCachePolicy,
+        compress: false,
+        functionAssociations: [
+          { function: this.edgeFunction, eventType: FunctionEventType.VIEWER_REQUEST },
+        ],
+      });
+      new CfnOutput(this, "LocalImages", {
+        description: "Settings of the image optimizer local client",
+        value: Stack.of(this).toJsonString({
+          scope: local.scope,
+          region: Stack.of(this).region,
+          iotEndpoint: staging.endpoint,
+          bucket: staging.bucket.bucketName,
+          baseUrl: `https://${props.distribution.distributionDomainName}/_local`,
+        }),
+      });
+      Annotations.of(this).addWarningV2(
+        "@beesolve/image-optimizer:local-images",
+        "localImages adds a dev variant of the image optimizer Lambda that serves files from a developer machine. It is for development stacks only, remove it from production.",
+      );
+    }
+
     for (const prefix of settings.prefixes) {
       const restriction = {
         trustedKeyGroups:
@@ -311,6 +414,95 @@ export class ImageOptimizer extends Construct {
         ...restriction,
       });
     }
+  }
+
+  /**
+   * Gives a role or user what the local client needs: connect and subscribe to the IoT topics,
+   * write acks, replies, blobs and the instance marker to the staging bucket, read the stack
+   * outputs. Throws without `localImages`.
+   */
+  grantClient(grantee: IGrantable): void {
+    if (this.stagingBucket == null || this.localScope == null) {
+      throw new Error("ImageOptimizer: grantClient needs localImages");
+    }
+    const bucket = this.stagingBucket;
+    const stack = Stack.of(this);
+    const arn = (resource: string) => iotArn({ scope: this, resource });
+    const statements = [
+      new PolicyStatement({
+        actions: ["iot:Connect"],
+        resources: [arn("client/image-local-*")],
+      }),
+      new PolicyStatement({
+        actions: ["iot:Subscribe"],
+        resources: [arn(`topicfilter/${this.localScope}/*/req`)],
+      }),
+      new PolicyStatement({
+        actions: ["iot:Receive"],
+        resources: [arn(`topic/${this.localScope}/*/req`)],
+      }),
+      new PolicyStatement({
+        actions: ["s3:PutObject"],
+        resources: ["blobs/*", "res/*", "ack/*", "instance/*"].map((pattern) =>
+          bucket.arnForObjects(pattern),
+        ),
+      }),
+      new PolicyStatement({
+        actions: ["s3:GetObject", "s3:DeleteObject"],
+        resources: [bucket.arnForObjects("instance/*")],
+      }),
+      new PolicyStatement({
+        actions: ["s3:GetObject"],
+        resources: [bucket.arnForObjects("blobs/*")],
+      }),
+      new PolicyStatement({ actions: ["s3:ListBucket"], resources: [bucket.bucketArn] }),
+      new PolicyStatement({
+        actions: ["cloudformation:DescribeStacks"],
+        resources: [
+          stack.formatArn({
+            service: "cloudformation",
+            resource: "stack",
+            resourceName: `${stack.stackName}/*`,
+          }),
+        ],
+      }),
+    ];
+    for (const statement of statements) grantee.grantPrincipal.addToPrincipalPolicy(statement);
+  }
+
+  private createLocalStaging(): { bucket: Bucket; endpoint: string } {
+    const bucket = new Bucket(this, "LocalStaging", {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      encryption: BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+      lifecycleRules: [
+        {
+          expiration: Duration.days(1),
+          abortIncompleteMultipartUploadAfter: Duration.days(1),
+        },
+      ],
+    });
+    const endpointCall = {
+      service: "Iot",
+      action: "describeEndpoint",
+      physicalResourceId: PhysicalResourceId.of("beesolve-image-optimizer-local-endpoint"),
+      parameters: { endpointType: "iot:Data-ATS" },
+    };
+    const endpoint = new AwsCustomResource(this, "LocalEndpoint", {
+      onCreate: endpointCall,
+      onUpdate: endpointCall,
+      installLatestAwsSdk: false,
+      policy: AwsCustomResourcePolicy.fromSdkCalls({
+        resources: AwsCustomResourcePolicy.ANY_RESOURCE,
+      }),
+      logGroup: new LogGroup(this, "LocalEndpointLogs", {
+        retention: RetentionDays.ONE_DAY,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+    });
+    return { bucket, endpoint: endpoint.getResponseField("endpointAddress") };
   }
 }
 
@@ -352,6 +544,20 @@ export function createImageOptimizerDistribution(
   });
 }
 
+interface IotArnProps {
+  scope: Construct;
+  /** For example `topic/image-local/*`. */
+  resource: string;
+}
+
+function iotArn(props: IotArnProps): string {
+  return Stack.of(props.scope).formatArn({
+    service: "iot",
+    resource: props.resource,
+    arnFormat: ArnFormat.NO_RESOURCE_NAME,
+  });
+}
+
 function pendingScanEnvironment(
   prefixes: ReadonlyArray<ImageOptimizerPrefix>,
 ): Record<string, string> {
@@ -379,6 +585,7 @@ interface Settings {
   memorySize: number;
   timeout: Duration;
   reservedConcurrentExecutions?: number;
+  localImages?: { scope: string; requestTimeout: Duration };
 }
 
 function resolveSettings(props: ImageOptimizerProps): Settings {
@@ -397,6 +604,14 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
     memorySize: props.memorySize ?? 2048,
     timeout: props.timeout ?? Duration.seconds(30),
     reservedConcurrentExecutions: props.reservedConcurrentExecutions,
+    ...(props.localImages == null
+      ? {}
+      : {
+          localImages: {
+            scope: props.localImages.scope ?? "image-local",
+            requestTimeout: props.localImages.requestTimeout ?? Duration.seconds(10),
+          },
+        }),
   };
 
   assertPrefixes(settings.prefixes);
@@ -430,7 +645,30 @@ function resolveSettings(props: ImageOptimizerProps): Settings {
     throw new Error("ImageOptimizer: minSourceToBucketRatio must be at least 1");
   }
   assertSizeBuckets(settings.sizeBuckets);
+  if (settings.localImages != null)
+    assertLocalImages({ ...settings.localImages, timeout: settings.timeout });
   return settings;
+}
+
+interface AssertLocalImagesProps {
+  scope: string;
+  requestTimeout: Duration;
+  timeout: Duration;
+}
+
+function assertLocalImages(props: AssertLocalImagesProps): void {
+  if (!scopePattern.test(props.scope)) {
+    throw new Error("ImageOptimizer: localImages.scope must match [a-z0-9-]{1,32}");
+  }
+  const seconds = props.requestTimeout.toSeconds({ integral: false });
+  if (!Number.isInteger(seconds) || seconds < 1) {
+    throw new Error(
+      "ImageOptimizer: localImages.requestTimeout must be a whole number of seconds, at least 1",
+    );
+  }
+  if (seconds >= props.timeout.toSeconds()) {
+    throw new Error("ImageOptimizer: localImages.requestTimeout must be below timeout");
+  }
 }
 
 function resolvePrefixes(props: ImageOptimizerProps): ReadonlyArray<ImageOptimizerPrefix> {

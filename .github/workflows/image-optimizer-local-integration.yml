@@ -1,0 +1,147 @@
+name: Image optimizer local images integration
+
+# Manual only. Deploys the imageOptimizer sample with `-c localImages=true`, serves a fixture
+# folder with the image-optimizer-local CLI, requests an image through CloudFront, stops the CLI,
+# checks that the next request answers 503 and destroys the stack.
+#
+# The role in AWS_INTEG_ROLE_ARN must also carry the client policy of ImageOptimizer.grantClient
+# (iot:Connect, iot:Subscribe, iot:Receive, s3 on the staging bucket, cloudformation:DescribeStacks)
+# for stacks named ImageOptimizerIntegLocal*. See
+# packages/image-optimizer/docs/how-to/test-local-images.md.
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: image-optimizer-local-integration-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  IMAGE_OPTIMIZER_STACK_NAME: ImageOptimizerIntegLocal${{ github.run_id }}
+
+jobs:
+  native:
+    uses: ./.github/workflows/image-optimizer-native.yml
+
+  integration:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/samples
+    env:
+      IMAGE_OPTIMIZER_NATIVE_BINARY: ${{ github.workspace }}/native-binary/native.node
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: image-optimizer-native
+          path: native-binary
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_INTEG_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 7200
+
+      - run: bun install --frozen-lockfile
+        working-directory: .
+
+      - run: bun run build
+        working-directory: .
+
+      - name: Deploy with localImages
+        id: deploy
+        run: bun run integ:imageOptimizer:deploy -c localImages=true
+
+      - name: Prepare the fixture folder
+        run: |
+          mkdir -p "$RUNNER_TEMP/local/assets/photos"
+          cp imageOptimizer/photos/01.jpeg "$RUNNER_TEMP/local/assets/photos/01.jpeg"
+
+      - name: Start the CLI
+        run: |
+          nohup node ../image-optimizer-local/dist/cli.js serve \
+            --stack "$IMAGE_OPTIMIZER_STACK_NAME" \
+            --region "$AWS_REGION" \
+            --folder "$RUNNER_TEMP/local" > "$RUNNER_TEMP/cli.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/cli.pid"
+          for _ in $(seq 1 60); do
+            if grep -q "^Connected" "$RUNNER_TEMP/cli.log"; then break; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/cli.log"
+          grep -q "^Connected" "$RUNNER_TEMP/cli.log" || { echo "::error::The CLI did not connect"; exit 1; }
+          base=$(sed -n 's/^ *Base URL: *//p' "$RUNNER_TEMP/cli.log" | head -n 1)
+          echo "LOCAL_BASE_URL=$base" >> "$GITHUB_ENV"
+
+      - name: Request a local image through CloudFront
+        run: |
+          code=$(curl -sS -o "$RUNNER_TEMP/out.bin" -D "$RUNNER_TEMP/out.headers" -w '%{http_code}' \
+            -H 'Accept: image/webp,image/*' "$LOCAL_BASE_URL/assets/photos/01.jpeg?w=400")
+          cat "$RUNNER_TEMP/out.headers"
+          [ "$code" = "200" ] || { echo "::error::Expected 200, got $code"; exit 1; }
+          grep -qi '^content-type: image/' "$RUNNER_TEMP/out.headers" || { echo "::error::Not an image"; exit 1; }
+          grep -qi '^cache-control: no-store' "$RUNNER_TEMP/out.headers" || { echo "::error::Not no-store"; exit 1; }
+          original=$(stat -c %s "$RUNNER_TEMP/local/assets/photos/01.jpeg")
+          resized=$(stat -c %s "$RUNNER_TEMP/out.bin")
+          echo "original $original bytes, resized $resized bytes"
+          [ "$resized" -gt 0 ] && [ "$resized" -lt "$original" ] || { echo "::error::The image was not resized"; exit 1; }
+
+      - name: A missing file answers 404
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$LOCAL_BASE_URL/assets/photos/missing.jpeg?w=400")
+          [ "$code" = "404" ] || { echo "::error::Expected 404, got $code"; exit 1; }
+
+      - name: Stop the CLI, the next request answers 503
+        run: |
+          kill -INT "$(cat "$RUNNER_TEMP/cli.pid")"
+          for _ in $(seq 1 20); do
+            kill -0 "$(cat "$RUNNER_TEMP/cli.pid")" 2>/dev/null || break
+            sleep 1
+          done
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$LOCAL_BASE_URL/assets/photos/01.jpeg?w=401")
+          [ "$code" = "503" ] || { echo "::error::Expected 503, got $code"; exit 1; }
+
+      - name: CLI output
+        if: always()
+        run: cat "$RUNNER_TEMP/cli.log" || true
+
+      - name: Stop the CLI after a failure
+        if: always()
+        run: kill "$(cat "$RUNNER_TEMP/cli.pid")" 2>/dev/null || true
+
+      - name: Destroy
+        if: always() && steps.deploy.outcome != 'skipped'
+        run: bun run integ:imageOptimizer:destroy -c localImages=true
+
+  cleanup:
+    needs: integration
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_INTEG_CLEANUP_ROLE_ARN }}
+          aws-region: eu-central-1
+
+      - run: .github/scripts/integ-cleanup.sh
