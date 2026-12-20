@@ -20,7 +20,7 @@
     },
     "packages/action-tokens": {
       "name": "@beesolve/action-tokens",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/credential-providers": "catalog:",
@@ -43,7 +43,7 @@
     },
     "packages/analytics-dashboard": {
       "name": "@beesolve/analytics-dashboard",
-      "version": "1.2.0",
+      "version": "1.2.2",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/lib-dynamodb": "catalog:",
@@ -56,12 +56,12 @@
         "@beesolve/lambda-fetch-api": "workspace:^",
         "@beesolve/lambda-function-url-protection": "workspace:^",
         "@beesolve/lambda-keep-active": "workspace:^",
-        "@drop-in/graffiti": "^4.30.0",
-        "kit-on-lambda": "^2.2.0",
+        "kit-on-lambda": "^2.4.0",
         "valibot": "catalog:",
       },
       "devDependencies": {
-        "@sveltejs/kit": "^3.4.1",
+        "@beesolve/dashboard-kit": "workspace:^",
+        "@sveltejs/kit": "^3.5.3",
         "@sveltejs/vite-plugin-svelte": "^7.3.2",
         "@types/aws-lambda": "catalog:",
         "@types/bun": "catalog:",
@@ -122,7 +122,7 @@
     },
     "packages/aws-env-loader": {
       "name": "@beesolve/aws-env-loader",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "bin": {
         "aws-env-loader": "./dist/cli.js",
       },
@@ -190,6 +190,85 @@
         "typescript",
       ],
     },
+    "packages/client-errors": {
+      "name": "@beesolve/client-errors",
+      "version": "0.0.0",
+      "dependencies": {
+        "@aws-sdk/client-dynamodb": "catalog:",
+        "@aws-sdk/lib-dynamodb": "catalog:",
+        "@beesolve/auth-service": "workspace:^",
+        "@beesolve/cdk-constructs": "workspace:^",
+        "@beesolve/dynamo-helpers": "workspace:^",
+        "@beesolve/email-service": "workspace:^",
+        "@beesolve/helpers": "workspace:^",
+        "@beesolve/lambda-fetch-api": "workspace:^",
+        "@beesolve/lambda-function-url-protection": "workspace:^",
+        "@beesolve/lambda-keep-active": "workspace:^",
+        "kit-on-lambda": "^2.4.0",
+        "valibot": "catalog:",
+      },
+      "devDependencies": {
+        "@beesolve/dashboard-kit": "workspace:^",
+        "@sveltejs/kit": "^3.5.3",
+        "@sveltejs/vite-plugin-svelte": "^7.3.2",
+        "@types/aws-lambda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:",
+        "aws-cdk-lib": "catalog:",
+        "constructs": "catalog:",
+        "esbuild": "catalog:",
+        "svelte": "^5.59.2",
+        "svelte-check": "^4.7.9",
+        "typescript": "~6.0.3",
+        "vite": "^8.4.0",
+      },
+      "peerDependencies": {
+        "aws-cdk-lib": "catalog:",
+        "constructs": "catalog:",
+      },
+      "optionalPeers": [
+        "aws-cdk-lib",
+        "constructs",
+      ],
+    },
+    "packages/dashboard-kit": {
+      "name": "@beesolve/dashboard-kit",
+      "version": "0.0.0",
+      "dependencies": {
+        "@aws-sdk/lib-dynamodb": "catalog:",
+        "@drop-in/graffiti": "^4.30.0",
+        "valibot": "catalog:",
+      },
+      "devDependencies": {
+        "@aws-sdk/client-dynamodb": "catalog:",
+        "@beesolve/auth-service": "workspace:^",
+        "@beesolve/cdk-constructs": "workspace:^",
+        "@beesolve/email-service": "workspace:^",
+        "@sveltejs/kit": "^3.5.3",
+        "@sveltejs/vite-plugin-svelte": "^7.3.2",
+        "@types/aws-lambda": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/node": "catalog:",
+        "aws-cdk-lib": "catalog:",
+        "constructs": "catalog:",
+        "kit-on-lambda": "^2.4.0",
+        "svelte": "^5.59.2",
+        "svelte-check": "^4.7.9",
+        "typescript": "~6.0.3",
+        "vite": "^8.4.0",
+      },
+      "peerDependencies": {
+        "@beesolve/auth-service": "workspace:^",
+        "@beesolve/cdk-constructs": "workspace:^",
+        "@beesolve/email-service": "workspace:^",
+        "@sveltejs/kit": "^3.5.3",
+        "aws-cdk-lib": "catalog:",
+        "constructs": "catalog:",
+        "kit-on-lambda": "^2.4.0",
+        "svelte": "^5.59.2",
+        "vite": "^8.4.0",
+      },
+    },
     "packages/dmarc-consumer": {
       "name": "@beesolve/dmarc-consumer",
       "version": "1.2.1",
@@ -225,7 +304,7 @@
     },
     "packages/dmarc-dashboard": {
       "name": "@beesolve/dmarc-dashboard",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/lib-dynamodb": "catalog:",
@@ -241,13 +320,13 @@
         "@beesolve/realtime-client": "workspace:^",
         "@beesolve/realtime-core": "workspace:^",
         "@beesolve/realtime-server": "workspace:^",
-        "@drop-in/graffiti": "^4.30.0",
-        "kit-on-lambda": "^2.2.0",
+        "kit-on-lambda": "^2.4.0",
         "valibot": "catalog:",
       },
       "devDependencies": {
+        "@beesolve/dashboard-kit": "workspace:^",
         "@standard-schema/spec": "catalog:",
-        "@sveltejs/kit": "^3.4.1",
+        "@sveltejs/kit": "^3.5.3",
         "@sveltejs/vite-plugin-svelte": "^7.3.2",
         "@types/aws-lambda": "catalog:",
         "@types/bun": "catalog:",
@@ -270,7 +349,7 @@
     },
     "packages/dmarc-parser": {
       "name": "@beesolve/dmarc-parser",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "dependencies": {
         "fast-xml-parser": "^5.12.1",
         "mailparser": "^3.15.1",
@@ -422,7 +501,7 @@
     },
     "packages/hmac": {
       "name": "@beesolve/hmac",
-      "version": "1.0.1",
+      "version": "2.0.0",
       "devDependencies": {
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
@@ -461,7 +540,7 @@
     },
     "packages/ip-info": {
       "name": "@beesolve/ip-info",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "dependencies": {
         "@aws-sdk/lib-dynamodb": "catalog:",
         "@beesolve/helpers": "workspace:^",
@@ -480,7 +559,7 @@
     },
     "packages/lambda-fetch-api": {
       "name": "@beesolve/lambda-fetch-api",
-      "version": "2.2.0",
+      "version": "2.2.1",
       "dependencies": {
         "@beesolve/helpers": "workspace:^",
         "@types/aws-lambda": "catalog:",
@@ -499,7 +578,7 @@
     },
     "packages/lambda-function-url-protection": {
       "name": "@beesolve/lambda-function-url-protection",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "dependencies": {
         "@types/aws-lambda": "catalog:",
       },
@@ -613,6 +692,8 @@
         "@beesolve/auth-service": "workspace:^",
         "@beesolve/cdk-constructs": "workspace:^",
         "@beesolve/cdk-email-alarms": "workspace:^",
+        "@beesolve/client-errors": "workspace:^",
+        "@beesolve/dashboard-kit": "workspace:^",
         "@beesolve/dmarc-consumer": "workspace:^",
         "@beesolve/dmarc-dashboard": "workspace:^",
         "@beesolve/dmarc-reports": "workspace:^",
@@ -627,7 +708,6 @@
         "@beesolve/realtime-core": "workspace:^",
         "@beesolve/realtime-server": "workspace:^",
         "@beesolve/sqs-handler": "workspace:^",
-        "@drop-in/graffiti": "^4.30.0",
         "@tanstack/react-query": "^5.108.4",
         "@trpc/client": "^11.35.1",
         "@trpc/server": "^11.35.1",
@@ -635,13 +715,13 @@
         "aws-cdk": "catalog:",
         "aws-cdk-lib": "catalog:",
         "constructs": "catalog:",
-        "kit-on-lambda": "^2.0.1",
+        "kit-on-lambda": "^2.4.0",
         "react": "catalog:",
         "react-dom": "^19.3.1",
         "valibot": "catalog:",
       },
       "devDependencies": {
-        "@sveltejs/kit": "^3.4.1",
+        "@sveltejs/kit": "^3.5.3",
         "@sveltejs/vite-plugin-svelte": "^7.3.2",
         "@types/aws-lambda": "catalog:",
         "@types/node": "catalog:",
@@ -656,7 +736,7 @@
     },
     "packages/service-auth": {
       "name": "@beesolve/auth-service",
-      "version": "1.5.0",
+      "version": "2.1.0",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/client-eventbridge": "catalog:",
@@ -695,7 +775,7 @@
     },
     "packages/service-email": {
       "name": "@beesolve/email-service",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "dependencies": {
         "@aws-sdk/client-eventbridge": "catalog:",
         "@aws-sdk/client-s3": "catalog:",
@@ -728,7 +808,7 @@
     },
     "packages/service-email-dashboard": {
       "name": "@beesolve/email-service-dashboard",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/client-iot-data-plane": "catalog:",
@@ -744,13 +824,13 @@
         "@beesolve/realtime-client": "workspace:^",
         "@beesolve/realtime-core": "workspace:^",
         "@beesolve/realtime-server": "workspace:^",
-        "@drop-in/graffiti": "^4.30.0",
-        "kit-on-lambda": "^2.2.0",
+        "kit-on-lambda": "^2.4.0",
         "valibot": "catalog:",
       },
       "devDependencies": {
+        "@beesolve/dashboard-kit": "workspace:^",
         "@standard-schema/spec": "catalog:",
-        "@sveltejs/kit": "^3.4.1",
+        "@sveltejs/kit": "^3.5.3",
         "@sveltejs/vite-plugin-svelte": "^7.3.2",
         "@types/aws-lambda": "catalog:",
         "@types/bun": "catalog:",
@@ -974,6 +1054,10 @@
     "@beesolve/cdk-constructs": ["@beesolve/cdk-constructs@workspace:packages/cdk-constructs"],
 
     "@beesolve/cdk-email-alarms": ["@beesolve/cdk-email-alarms@workspace:packages/cdk-email-alarms"],
+
+    "@beesolve/client-errors": ["@beesolve/client-errors@workspace:packages/client-errors"],
+
+    "@beesolve/dashboard-kit": ["@beesolve/dashboard-kit@workspace:packages/dashboard-kit"],
 
     "@beesolve/dmarc-consumer": ["@beesolve/dmarc-consumer@workspace:packages/dmarc-consumer"],
 
@@ -1391,7 +1475,7 @@
 
     "@sveltejs/acorn-typescript": ["@sveltejs/acorn-typescript@1.0.13", "", { "peerDependencies": { "acorn": "^8.9.0" } }, "sha512-wgKggnhZVL9Bfx1OaKKTrYY9BFRk6C8UAkQNUcIv1+llzYrIqy+RZm5HPKzn0NpEBvTVhTqB4kQyllZywsRBRQ=="],
 
-    "@sveltejs/kit": ["@sveltejs/kit@3.4.1", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.31", "@rolldown/pluginutils": "^1.0.1", "@standard-schema/spec": "^1.1.0", "cookie": "^2.0.1", "devalue": "^5.9.4", "esm-env": "^1.2.2", "magic-string": "^1.2.3", "mrmime": "^2.0.1", "sirv": "^3.0.2" }, "peerDependencies": { "@opentelemetry/api": "^1.0.0", "@sveltejs/vite-plugin-svelte": "^7.0.0", "svelte": "^5.57.1", "typescript": "^6.0.0", "vite": "^8.0.12" }, "optionalPeers": ["@opentelemetry/api", "typescript"], "bin": { "svelte-kit": "svelte-kit.js" } }, "sha512-AQwy6NVRJYPuMJdz27jehqD8o2u1wn3nyMV0+RqiZuLNSHqVkihfoHcjzI2295CUiAVJL8I1mK1bJxTWtTX1kg=="],
+    "@sveltejs/kit": ["@sveltejs/kit@3.5.3", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.31", "@rolldown/pluginutils": "^1.0.1", "@standard-schema/spec": "^1.1.0", "cookie": "^2.0.1", "devalue": "^6.0.4", "esm-env": "^1.2.2", "magic-string": "^1.2.3", "mrmime": "^2.0.1", "sirv": "^3.0.2" }, "peerDependencies": { "@opentelemetry/api": "^1.0.0", "@sveltejs/vite-plugin-svelte": "^7.0.0", "svelte": "^5.57.1", "typescript": "^6.0.0 || ^7.1.0", "vite": "^8.0.12" }, "optionalPeers": ["@opentelemetry/api", "typescript"], "bin": { "svelte-kit": "svelte-kit.js" } }, "sha512-87dwvu2YMLSnrlwycC0m1wvWYVzeToRJMQ0w7KUWslGYHIS7MD/B/hRirbh5W2BshyAwT0OO3ul3F9QgDQED3Q=="],
 
     "@sveltejs/load-config": ["@sveltejs/load-config@0.2.3", "", {}, "sha512-VT3qmUb8pRV2QrZjd8iAmtg8lf4W0TIjZbvXtz5MKei/q96teWZgGJyyidJzOjzZzvdq616eSRVeMYIQChUTAQ=="],
 
@@ -1527,7 +1611,7 @@
 
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 
-    "devalue": ["devalue@5.9.4", "", {}, "sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg=="],
+    "devalue": ["devalue@6.0.4", "", {}, "sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA=="],
 
     "dom-serializer": ["dom-serializer@2.0.0", "", { "dependencies": { "domelementtype": "^2.3.0", "domhandler": "^5.0.2", "entities": "^4.2.0" } }, "sha512-wIkAryiqt/nV5EQKqQpo3SToSOV9J0DnbJqwK7Wv/Trc92zIAYZ4FlMu+JPFW1DfGFt81ZTCGgDEabffXeLyJg=="],
 
@@ -1591,7 +1675,7 @@
 
     "jsonc-parser": ["jsonc-parser@3.3.1", "", {}, "sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ=="],
 
-    "kit-on-lambda": ["kit-on-lambda@2.2.0", "", { "dependencies": { "@beesolve/cdk-constructs": "^1.2.0", "@beesolve/lambda-bun-runtime": "^4.10405.1", "@beesolve/lambda-fetch-api": "^2.1.6", "@beesolve/lambda-function-url-protection": "^1.0.2", "@beesolve/lambda-keep-active": "^2.3.0" }, "peerDependencies": { "@sveltejs/kit": "^3.5.2", "aws-cdk-lib": "^2.278.0", "constructs": "^10.8.1" } }, "sha512-9FsqoMuuBRdwVXeUAdMm3TxNgaC7X3/UHwEMY1DKNNKKd4yGm1srydYRmHnpgX+tVde7LSRfYItEobHxMsQtlw=="],
+    "kit-on-lambda": ["kit-on-lambda@2.4.0", "", { "dependencies": { "@beesolve/cdk-constructs": "^1.2.0", "@beesolve/lambda-bun-runtime": "^4.10500.1", "@beesolve/lambda-fetch-api": "^2.1.6", "@beesolve/lambda-function-url-protection": "^1.0.2", "@beesolve/lambda-keep-active": "^2.3.0" }, "peerDependencies": { "@sveltejs/kit": "^3.5.2", "aws-cdk-lib": "^2.278.0", "constructs": "^10.8.1" } }, "sha512-hkPqQPRViiDmiraAZRSh6i8SB6pxM5yj920cI9gjYvMpjuoECsySz56ZiJyBBF6j6MHq/g8pCACukcwROtcnIQ=="],
 
     "launch-editor": ["launch-editor@2.14.2", "", { "dependencies": { "picocolors": "^1.1.1", "shell-quote": "^1.10.0" } }, "sha512-NHJEb30MGBCkmZXLZwz25t37QR4aY03ZzPYUJXOJaOa92uWwExI9SBQUuIznBYc1xkD7cJNGX7oc3Nl3sq2kQQ=="],
 
@@ -1823,6 +1907,14 @@
 
     "@beesolve/analytics-dashboard/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
+    "@beesolve/client-errors/svelte-check": ["svelte-check@4.7.9", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.25", "@sveltejs/load-config": "^0.2.3", "chokidar": "^4.0.1", "fdir": "^6.2.0", "picocolors": "^1.0.0", "sade": "^1.7.4" }, "peerDependencies": { "svelte": "^4.0.0 || ^5.0.0", "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "svelte-check": "bin/svelte-check" } }, "sha512-hr1mKIZOdY9JSBt1KC7GoWMJbZr6x95wzdFxMOObACSf+Z8tBEr6dp+xpPuAQm3/YwTXQULUVMKDyyWqR7aPBw=="],
+
+    "@beesolve/client-errors/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
+    "@beesolve/dashboard-kit/svelte-check": ["svelte-check@4.7.9", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.25", "@sveltejs/load-config": "^0.2.3", "chokidar": "^4.0.1", "fdir": "^6.2.0", "picocolors": "^1.0.0", "sade": "^1.7.4" }, "peerDependencies": { "svelte": "^4.0.0 || ^5.0.0", "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "svelte-check": "bin/svelte-check" } }, "sha512-hr1mKIZOdY9JSBt1KC7GoWMJbZr6x95wzdFxMOObACSf+Z8tBEr6dp+xpPuAQm3/YwTXQULUVMKDyyWqR7aPBw=="],
+
+    "@beesolve/dashboard-kit/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
     "@beesolve/dmarc-dashboard/svelte-check": ["svelte-check@4.7.9", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.25", "@sveltejs/load-config": "^0.2.3", "chokidar": "^4.0.1", "fdir": "^6.2.0", "picocolors": "^1.0.0", "sade": "^1.7.4" }, "peerDependencies": { "svelte": "^4.0.0 || ^5.0.0", "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "svelte-check": "bin/svelte-check" } }, "sha512-hr1mKIZOdY9JSBt1KC7GoWMJbZr6x95wzdFxMOObACSf+Z8tBEr6dp+xpPuAQm3/YwTXQULUVMKDyyWqR7aPBw=="],
 
     "@beesolve/dmarc-dashboard/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
@@ -1889,9 +1981,11 @@
 
     "dom-serializer/entities": ["entities@4.5.0", "", {}, "sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw=="],
 
-    "libmime/iconv-lite": ["iconv-lite@0.7.3", "", { "dependencies": { "safer-buffer": ">= 2.1.2 < 3.0.0" } }, "sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ=="],
+    "kit-on-lambda/@beesolve/lambda-bun-runtime": ["@beesolve/lambda-bun-runtime@4.10500.1", "", { "peerDependencies": { "aws-cdk-lib": "^2.278.0", "constructs": "^10.4.5" }, "bin": { "bun-lambda-runtime": "dist/cli.js" } }, "sha512-SArw6D60kuEkoTmdpCn1her8y/gKhb+z6ae+nMNMNtBNJcy/mgu1aN48F4N9Hgek3dFXSNBPaT3pOTfivIsXtA=="],
 
-    "svelte/devalue": ["devalue@6.0.4", "", {}, "sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA=="],
+    "kit-on-lambda/@beesolve/lambda-function-url-protection": ["@beesolve/lambda-function-url-protection@1.1.0", "", { "dependencies": { "@types/aws-lambda": "^8.10.164" }, "peerDependencies": { "aws-cdk-lib": "^2.278.0", "constructs": "^10.8.1", "typescript": "^7.0.2" }, "optionalPeers": ["typescript"] }, "sha512-+bWcDTv49DRapozc2TOg7bmefRxiSHi8g3oYt5pEU2LQBBq0p6IKQXoXKtdRNzI4wQ89OG5cFVOYU97byKaM2g=="],
+
+    "libmime/iconv-lite": ["iconv-lite@0.7.3", "", { "dependencies": { "safer-buffer": ">= 2.1.2 < 3.0.0" } }, "sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ=="],
 
     "svelte/magic-string": ["magic-string@0.30.21", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.5" } }, "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ=="],
 
@@ -1945,6 +2039,10 @@
 
     "@beesolve/analytics-dashboard/svelte-check/chokidar": ["chokidar@4.0.3", "", { "dependencies": { "readdirp": "^4.0.1" } }, "sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA=="],
 
+    "@beesolve/client-errors/svelte-check/chokidar": ["chokidar@4.0.3", "", { "dependencies": { "readdirp": "^4.0.1" } }, "sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA=="],
+
+    "@beesolve/dashboard-kit/svelte-check/chokidar": ["chokidar@4.0.3", "", { "dependencies": { "readdirp": "^4.0.1" } }, "sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA=="],
+
     "@beesolve/dmarc-dashboard/svelte-check/chokidar": ["chokidar@4.0.3", "", { "dependencies": { "readdirp": "^4.0.1" } }, "sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA=="],
 
     "@beesolve/email-service-dashboard/svelte-check/chokidar": ["chokidar@4.0.3", "", { "dependencies": { "readdirp": "^4.0.1" } }, "sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA=="],
@@ -1990,6 +2088,10 @@
     "@aws-sdk/dsql-signer/@aws-sdk/credential-provider-node/@aws-sdk/credential-provider-web-identity/@aws-sdk/nested-clients": ["@aws-sdk/nested-clients@3.998.3", "", { "dependencies": { "@aws-sdk/core": "^3.981.0", "@aws-sdk/signature-v4-multi-region": "^3.996.52", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.40.0", "@smithy/fetch-http-handler": "^5.8.1", "@smithy/node-http-handler": "^4.14.2", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-acHTTzMB13CU6dU4sxABYExMI3PQM2zStWH2MiUwJp/7QKTrLg2f7mbzSXoegW2kYOk2tdqQYagsZrWB8Xv7eA=="],
 
     "@beesolve/analytics-dashboard/svelte-check/chokidar/readdirp": ["readdirp@4.1.2", "", {}, "sha512-GDhwkLfywWL2s6vEjyhri+eXmfH6j1L7JE27WhqLeYzoh/A3DBaYGEj2H/HFZCn/kMfim73FXxEJTw06WtxQwg=="],
+
+    "@beesolve/client-errors/svelte-check/chokidar/readdirp": ["readdirp@4.1.2", "", {}, "sha512-GDhwkLfywWL2s6vEjyhri+eXmfH6j1L7JE27WhqLeYzoh/A3DBaYGEj2H/HFZCn/kMfim73FXxEJTw06WtxQwg=="],
+
+    "@beesolve/dashboard-kit/svelte-check/chokidar/readdirp": ["readdirp@4.1.2", "", {}, "sha512-GDhwkLfywWL2s6vEjyhri+eXmfH6j1L7JE27WhqLeYzoh/A3DBaYGEj2H/HFZCn/kMfim73FXxEJTw06WtxQwg=="],
 
     "@beesolve/dmarc-dashboard/svelte-check/chokidar/readdirp": ["readdirp@4.1.2", "", {}, "sha512-GDhwkLfywWL2s6vEjyhri+eXmfH6j1L7JE27WhqLeYzoh/A3DBaYGEj2H/HFZCn/kMfim73FXxEJTw06WtxQwg=="],
 

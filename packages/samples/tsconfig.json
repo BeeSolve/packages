@@ -21,6 +21,7 @@
     "authSpaWithApi/stack.ts",
     "authWithEmail/consumer.ts",
     "authWithEmail/stack.ts",
+    "clientErrors/stack.ts",
     "emailVerify/stack.ts",
     "fileStorage/*.ts",
     "fileStorage/api/*.ts",

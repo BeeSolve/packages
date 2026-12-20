@@ -1,10 +1,10 @@
 # Client Errors (browser error reporting) + shared dashboard-kit
 
-## Status: Task 1 (spike) done, Tasks 2-12 not started
+## Status: In Progress (Tasks 1-10 and 12 implemented on branch `feat/client-errors`, uncommitted, awaiting user review; Task 11 deploy awaits user approval)
 
 ## Handoff Notes (read first)
 
-- Planning only. No code was changed. `main` has unrelated uncommitted changes from another agent (workflows, `bun.lock`, `analytics-dashboard` setup files). Do not touch or revert them. Note that `analytics-dashboard/src/lib/server/setup.ts` is already modified in the working tree: Task 3 must read the current content and not overwrite the other agent's change.
+- Implementation is on branch `feat/client-errors`. Originally written during planning: `main` has unrelated uncommitted changes from another agent (workflows, `bun.lock`, `analytics-dashboard` setup files). Do not touch or revert them. Note that `analytics-dashboard/src/lib/server/setup.ts` is already modified in the working tree: Task 3 must read the current content and not overwrite the other agent's change.
 - Decisions made with the user (do not re-ask):
   - The dashboard is a **standalone** SvelteKit dashboard with its own CloudFront distribution, its own `AuthGateway`, users and first-run setup, exactly like `analytics-dashboard`. There is no `allowedViewers` and no configurable dashboard path.
   - Only the **report endpoint** attaches to the host app's existing distribution (it must see the host's `__Host-SID` cookie). Its path is configurable (`reportPath`, default `/report-error`).
@@ -253,7 +253,7 @@ export class ClientErrorsDashboard extends Construct {
 
 1. `TableV2` (pk, sk, on-demand, `timeToLiveAttribute: "ttl"`, PITR when `isProd`, `removalPolicy`). `ttlDays` goes to the Lambda as `CLIENT_ERRORS_TTL_DAYS`.
 2. Report Lambda: `Nodejs26Function` from `dist/report/`, `InvokeMode.BUFFERED`, 256 MB, 5 s. `auth.grantSessionVerifyAccess(handler)` (read-only, never rotates or sets cookies), `table.grantWriteData(handler)`, `warmer`.
-3. Origin from `protectedFunctionUrlOrigin({ handler, invokeMode: BUFFERED })` and one behavior at `reportPath` (exact path only): `ALLOW_ALL`, `CACHING_DISABLED`, `OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER` plus `CloudFront-Viewer-Country` through a small custom origin request policy, `REDIRECT_TO_HTTPS`. No response headers policy is attached (the response is an empty 204).
+3. Origin from `protectedFunctionUrlOrigin({ handler, invokeMode: BUFFERED })` and one behavior at `reportPath` (exact path only): `ALLOW_ALL`, `CACHING_DISABLED`, a custom origin request policy forwarding all cookies, `user-agent` and `CloudFront-Viewer-Country` (no managed policy fits: `ALL_VIEWER_AND_CLOUDFRONT_2022` forwards `Host`, which a Function URL rejects, and `ALL_VIEWER_EXCEPT_HOST_HEADER` carries no `CloudFront-*` headers), `REDIRECT_TO_HTTPS`. No response headers policy is attached (the response is an empty 204).
 
 `ClientErrorsDashboard`: built from the kit CDK helpers (`createUsersTable`, `grantUsersTable` with prefix `CLIENT_ERRORS`, `authorizedDashboardOrigin` inside `toDefaultOrigin`, `addDashboardAuthBehaviors`, `Emails`, `addAuthEventConsumer`) around the `SvelteKit` construct, plus `reporter.table.grantReadWriteData(site.handler)` and env `CLIENT_ERRORS_TABLE_NAME`, `CLIENT_ERRORS_TTL_DAYS`. The read-write grant on the errors table is deliberate: the dashboard writes status items. The cross-stack table reference is plain CDK.
 

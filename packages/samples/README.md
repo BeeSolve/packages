@@ -40,6 +40,10 @@ Demonstrates operator-less session impersonation. A plain static SPA (single `in
 
 Authorization is the caller's responsibility — the sample includes a trivial `canImpersonate` check (allowlist via `SAMPLES_IMPERSONATORS`) as a placeholder; real applications must enforce a proper permission model. Note the sign-out edge case: signing out ends the impersonator's session entirely, so stop impersonating first if you want to return to your own identity.
 
+### clientErrors
+
+Browser error reporting with `@beesolve/client-errors`. A plain TypeScript site (Vite, no framework) calls `reportClientErrors` and posts to the report endpoint on its CloudFront distribution. A second stack deploys the dashboard that groups the stored errors. Sign in to the site first, because reports from visitors without a host session are dropped.
+
 ## Deployment
 
 Each sample deploys independently:
@@ -53,6 +57,7 @@ bun run deploy:emailVerify
 bun run deploy:authCookieFunction
 bun run deploy:authSpaWithApi
 bun run deploy:authImpersonation
+bun run deploy:clientErrors
 ```
 
 ### Environment setup
@@ -109,6 +114,7 @@ samples/
 ├── authSpaWithApi/        # React SPA with tRPC API
 ├── authImpersonation/     # Operator-less session impersonation + audit consumer
 ├── emailVerify/           # Standalone email verification (action-tokens)
+├── clientErrors/          # Browser error reporting + dashboard
 ├── shared/                # Reusable components and utilities
 ├── app.ts                 # CDK app entry — registers all stacks
 ├── mise.toml.example      # Environment variable template
