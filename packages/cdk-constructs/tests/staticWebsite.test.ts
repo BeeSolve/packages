@@ -281,3 +281,61 @@ describe("StaticWebsite MPA error pages", () => {
     }
   });
 });
+
+describe("StaticWebsite releases", () => {
+  function synth(html: string) {
+    const app = new App();
+    const stack = new Stack(app, "TestStack");
+    new StaticWebsite(stack, "Website", { ...baseProps, source: Source.data("index.html", html) });
+    const resources: Record<
+      string,
+      { Type: string; Properties: Record<string, unknown>; DependsOn?: Array<string> }
+    > = Template.fromStack(stack).toJSON().Resources;
+    const byType = (type: string) => {
+      const entry = Object.entries(resources).find(([, resource]) => resource.Type === type);
+      if (entry == null) throw new Error(`${type} not found`);
+      return entry;
+    };
+
+    return {
+      distribution: byType("AWS::CloudFront::Distribution"),
+      upload: byType("Custom::CDKBucketDeployment"),
+      finalize: byType("Custom::BeesolveStaticWebsiteFinalize"),
+    };
+  }
+
+  const originPathOf = (distribution: { readonly Properties: Record<string, unknown> }) =>
+    String(readPath(distribution.Properties, ["DistributionConfig", "Origins", "0", "OriginPath"]));
+  const originPath = (html: string) => originPathOf(synth(html).distribution[1]);
+
+  test("uploads the release under its own prefix without pruning or invalidating", () => {
+    const { distribution, upload } = synth("<html>a</html>");
+    const path = originPathOf(distribution[1]);
+
+    expect(path).toMatch(/^\/releases\/[0-9a-f]{16}$/);
+    expect(upload[1].Properties["DestinationBucketKeyPrefix"]).toBe(`${path.slice(1)}/`);
+    expect(upload[1].Properties["Prune"]).toBe(false);
+    expect(upload[1].Properties["DistributionId"]).toBeUndefined();
+  });
+
+  test("switches the origin only after the upload and finalizes after the switch", () => {
+    const { distribution, upload, finalize } = synth("<html>a</html>");
+
+    expect(distribution[1].DependsOn).toContain(upload[0]);
+    expect(finalize[1].DependsOn).toContain(distribution[0]);
+    expect(finalize[1].Properties["Action"]).toBe("finalizeRelease");
+  });
+
+  test("uses a new release id only when the content changes", () => {
+    expect(originPath("<html>a</html>")).toBe(originPath("<html>a</html>"));
+    expect(originPath("<html>a</html>")).not.toBe(originPath("<html>b</html>"));
+  });
+});
+
+function readPath(value: unknown, path: Array<string>): unknown {
+  return path.reduce<unknown>(
+    (current, key) =>
+      current != null && typeof current === "object" ? Reflect.get(current, key) : undefined,
+    value,
+  );
+}
