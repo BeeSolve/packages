@@ -14,7 +14,10 @@
   ],
   "permissions": {
     "rules": [
-      { "capability": "fs_read", "effect": "allow" },
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
       {
         "capability": "fs_write",
         "match": ["**", "/**"],
@@ -29,12 +32,21 @@
           "git log*",
           "git show*",
           "git ls-files*",
-          "ls *",
+          "git grep*",
+          "ls*",
           "wc *",
-          "bun run check",
-          "bun run type-check",
-          "bun test",
-          "bun test *"
+          "cat *",
+          "head *",
+          "tail *",
+          "cmp *",
+          "grep *",
+          "rg *",
+          "bun run check*",
+          "bun run type-check*",
+          "bun run build*",
+          "bun test*",
+          "bun pm pack --dry-run*",
+          "npm pack --dry-run*"
         ],
         "effect": "allow"
       },
@@ -47,18 +59,47 @@
           "git log*",
           "git show*",
           "git ls-files*",
-          "ls *",
+          "git grep*",
+          "ls*",
           "wc *",
-          "bun run check",
-          "bun run type-check",
-          "bun test",
-          "bun test *"
+          "cat *",
+          "head *",
+          "tail *",
+          "cmp *",
+          "grep *",
+          "rg *",
+          "bun run check*",
+          "bun run type-check*",
+          "bun run build*",
+          "bun test*",
+          "bun pm pack --dry-run*",
+          "npm pack --dry-run*"
         ],
         "effect": "deny"
       },
       {
         "capability": "shell",
-        "match": ["*>*", "*|*sh*", "sudo *", "aws *", "*cdk deploy*", "*cdk destroy*", "*publish*"],
+        "match": [
+          "*>*",
+          "*|*sh*",
+          "*;*",
+          "*&&*",
+          "*||*",
+          "*$(*",
+          "*`*",
+          "sudo *",
+          "aws *",
+          "*cdk deploy*",
+          "*cdk destroy*",
+          "*publish*",
+          "*git commit*",
+          "*git add*",
+          "*git checkout*",
+          "*git reset*",
+          "*git stash*",
+          "rm *",
+          "* rm *"
+        ],
         "effect": "deny"
       }
     ]
