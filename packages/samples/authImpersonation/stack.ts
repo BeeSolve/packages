@@ -45,6 +45,7 @@ export class ImpersonationStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-auth-impersonation",
       frontendUri,
       allowSignUp: true,
       authorizerCache: "disabled",
@@ -103,7 +104,7 @@ export class ImpersonationStack extends Stack {
 
     new Rule(this, "AuthEventsRule", {
       eventPattern: {
-        source: ["beesolve.auth.api"],
+        source: [auth.eventSource],
         detailType: ["ImpersonationStarted", "ImpersonationEnded"],
       },
       targets: [new LambdaFunction(consumer)],

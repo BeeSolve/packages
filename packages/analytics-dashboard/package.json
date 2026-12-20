@@ -47,12 +47,12 @@
     "@beesolve/lambda-fetch-api": "workspace:^",
     "@beesolve/lambda-function-url-protection": "workspace:^",
     "@beesolve/lambda-keep-active": "workspace:^",
-    "@drop-in/graffiti": "^4.30.0",
-    "kit-on-lambda": "^2.2.0",
+    "kit-on-lambda": "^2.4.3",
     "valibot": "catalog:"
   },
   "devDependencies": {
-    "@sveltejs/kit": "^3.4.1",
+    "@beesolve/dashboard-kit": "workspace:^",
+    "@sveltejs/kit": "^3.5.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/aws-lambda": "catalog:",
     "@types/bun": "catalog:",

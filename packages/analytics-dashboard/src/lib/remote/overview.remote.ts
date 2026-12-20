@@ -13,11 +13,11 @@ import {
   tiers,
   tierSegment,
 } from "@beesolve/analytics-processor";
+import { requireUser, toRemoteError } from "@beesolve/dashboard-kit/server/httpErrors.ts";
 import * as v from "valibot";
 
 import type { YearBucket } from "#lib/overviewWindow.js";
 import { groupMonthlyByYear, resolveWindow } from "#lib/overviewWindow.js";
-import { requireUser, toRemoteError } from "#lib/server/httpErrors.js";
 
 export interface OverviewBucket extends TotalsItem {
   readonly state: BucketState;

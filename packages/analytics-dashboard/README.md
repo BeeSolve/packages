@@ -105,14 +105,15 @@ The `AnalyticsDashboard` construct provisions:
 ## Data layer (remote functions)
 
 The dashboard reads its data through SvelteKit remote functions, not `+page.server.ts`
-`load`/`actions`. Definitions live in `src/lib/remote/*.remote.ts`:
+`load`/`actions`. Analytics queries live in `src/lib/remote/*.remote.ts`:
 
 - `getOverview({ grain, anchor?, size? })` — clamps the window per grain, computes boundary
   keys deterministically from the anchor (no DynamoDB cursors), and returns the totals series
   plus `prev`/`next` anchors.
 - `getBreakdown({ dimension, grain, periodKey })` — reads a single bounded breakdown partition.
-- `users`/`setup` remote functions mirror `@beesolve/dmarc-dashboard` (admin guards,
-  `toRemoteError`, `requireUser`/`requireAdmin`).
+- Users and setup data access, and their remote functions (admin guards, `toRemoteError`,
+  `requireUser`/`requireAdmin`), come from the shared private `@beesolve/dashboard-kit`, which is
+  bundled at build time. They are not defined under `src/lib/remote/`.
 
 Environment variables are declared in `src/env.ts` via `defineEnvVars` (Valibot schemas) and
 imported, typed and validated, from `$app/env/private`: `ANALYTICS_TABLE_NAME`,

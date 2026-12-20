@@ -1,8 +1,7 @@
 import { command, getRequestEvent, query } from "$app/server";
+import { toRemoteError } from "@beesolve/dashboard-kit/server/httpErrors.ts";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
-
-import { toRemoteError } from "#lib/server/httpErrors.js";
 
 const listMessagesSchema = v.object({
   year: v.optional(v.number()),

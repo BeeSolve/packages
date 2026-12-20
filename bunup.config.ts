@@ -308,6 +308,27 @@ const workspace: Array<DefineWorkspaceItem> = [
     },
   },
   {
+    name: "@beesolve/client-errors",
+    root: "packages/client-errors",
+    config: [
+      {
+        entry: ["src/index.ts"],
+        dts: {
+          inferTypes: true,
+          tsgo: true,
+        },
+      },
+      {
+        entry: ["cdk.ts"],
+        preferredTsconfig: "./tsconfig.cdk.json",
+        dts: {
+          inferTypes: true,
+          tsgo: true,
+        },
+      },
+    ],
+  },
+  {
     name: "@beesolve/image-optimizer-local",
     root: "packages/image-optimizer-local",
     config: {

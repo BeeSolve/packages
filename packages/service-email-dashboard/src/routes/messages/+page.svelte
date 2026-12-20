@@ -97,10 +97,10 @@
 
   {@const messages = await listMessages({ year: yearParam, month: monthParam, cursor: cursorParam })}
 
-  <div class="cluster toolbar" style="--gap: var(--vs-base);">
+  <div class="cluster toolbar">
     <MonthPicker year={messages.year} month={messages.month} startDate={data.startDate} />
 
-    <form class="cluster search" style="--gap: var(--vs-s);" onsubmit={onSearch}>
+    <form class="cluster search" onsubmit={onSearch}>
       <input
         type="email"
         name="email"
@@ -160,8 +160,13 @@
   }
 
   .toolbar {
+    --gap: var(--vs-base);
     justify-content: space-between;
     margin-bottom: var(--vs-base);
+  }
+
+  .search {
+    --gap: var(--vs-s);
   }
 
   .search input {

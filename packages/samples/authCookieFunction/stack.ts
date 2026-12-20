@@ -42,6 +42,7 @@ export class CookieFunctionStack extends Stack {
     // header before the authorizer even runs.
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-auth-cookie-function",
       frontendUri,
       allowSignUp: true,
       alarms,

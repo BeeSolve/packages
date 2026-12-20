@@ -6,7 +6,7 @@
 
 The analytics system aggregates CloudFront access logs into per-period totals and a top-N `path` breakdown. Any path outside the top-100-by-hits per hour collapses into a single `__other__` bucket at ingestion time, permanently losing its identity. Because bots and attack traffic hammer junk URLs (`/wp-login.php`, `/.env`, random probes), those junk paths frequently win the top-100 slots and genuine blog articles get swept into `__other__`. Filtering at query time cannot recover this — the data is already lost once stored.
 
-This feature adds a **separate, parallel data model** for a known set of "real" URLs defined by the site's sitemap (e.g. `https://barlog.sk/sitemap.xml`). The sitemap is fetched every hour and its URL list stored on the config item. A dedicated processor recomputes, per sitemap URL, per-day hit counts for the current month from Athena and **overwrites** them into one DynamoDB item per `(path, year-month)`. This lets the dashboard answer "which article was read most in May 2026 vs June 2025" without junk and without `__other__` loss.
+This feature adds a **separate, parallel data model** for a known set of "real" URLs defined by the site's sitemap (e.g. `https://example.com/sitemap.xml`). The sitemap is fetched every hour and its URL list stored on the config item. A dedicated processor recomputes, per sitemap URL, per-day hit counts for the current month from Athena and **overwrites** them into one DynamoDB item per `(path, year-month)`. This lets the dashboard answer "which article was read most in May 2026 vs June 2025" without junk and without `__other__` loss.
 
 The design is intentionally decoupled from the existing hourly/rollup pipeline. It is additive: no existing key schema or logic changes. The package is 0.x and this model has no existing consumers, so there is no backward-compatibility constraint.
 
@@ -44,13 +44,13 @@ Overwrite (not `ADD`) makes the job idempotent by construction and makes backfil
 
 ### Path normalization
 
-Sitemap `<loc>` values are absolute (`https://barlog.sk/blog/foo`). CloudFront logs `cs-uri-stem` as the path. Canonicalization (applied identically on both sides so they match):
+Sitemap `<loc>` values are absolute (`https://example.com/blog/foo`). CloudFront logs `cs-uri-stem` as the path. Canonicalization (applied identically on both sides so they match):
 
 - Parse the URL and take `pathname` (strips scheme + host + query + fragment).
 - **Collapse a trailing slash**: `/blog/` → `/blog`, but root `/` stays `/`. The site 301-redirects `/blog/` → `/blog`; the redirect itself is a logged hit, so both the redirect request (`/blog/`) and the canonical request (`/blog`) must count against `/blog`. Canonicalizing both the stored path and the logged path to the slash-stripped form folds them into one bucket.
 - No lowercasing, no percent-decoding beyond what `URL` already does — keep it minimal and deterministic.
-- Root `https://barlog.sk/` → `/`; `https://barlog.sk/blog` → `/blog`; `https://barlog.sk/blog/` → `/blog`.
-- The sitemap for barlog.sk is a flat `<urlset>` (no sitemap-index); the parser handles `<urlset>` only, and throws a clear error if it encounters a `<sitemapindex>` (future work).
+- Root `https://example.com/` → `/`; `https://example.com/blog` → `/blog`; `https://example.com/blog/` → `/blog`.
+- The production site's sitemap is a flat `<urlset>` (no sitemap-index); the parser handles `<urlset>` only, and throws a clear error if it encounters a `<sitemapindex>` (future work).
 
 A single `canonicalPath(path: string): string` helper performs the slash-collapse and is used by both the sitemap normalizer and the Athena query (as a SQL expression that strips a trailing slash before the `IN`/`GROUP BY`), so the two sides are guaranteed to agree.
 
@@ -201,9 +201,9 @@ This plan is executed by a main session that spawns one subagent per task. After
 - [ ] Add `normalizeSitemapLoc(loc: string): string` — parse URL, apply `canonicalPath(pathname)`; root → `/`; throw on unparseable input.
 - [ ] Add `parseSitemap(xml: string): string[]` — extract every `<loc>...</loc>` via a dependency-free matcher, trim, XML-unescape (`&amp;`→`&`, `&lt;`, `&gt;`, `&quot;`, `&#39;`), normalize each; dedupe preserving order (so `/blog` and `/blog/` collapse to one entry). Throw a clear error if the document contains `<sitemapindex` (unsupported; future work).
 - [ ] Add `fetchSitemapPaths(url: string): Promise<string[]>` — `fetch`, assert `res.ok`, read text, `parseSitemap`.
-- [ ] Tests: `packages/analytics-processor/tests/sitemap.test.ts` — use a fixture copied from the real barlog.sk sitemap (flat `<urlset>`, ~55 entries incl. `https://barlog.sk/` → `/` and `https://barlog.sk/blog` → `/blog`). Assert: `canonicalPath("/blog/") === "/blog"`, `canonicalPath("/") === "/"`, `canonicalPath("/blog") === "/blog"`; count, root mapping, trailing-slash collapse, dedupe of a slash/no-slash pair, and that a `<sitemapindex>` input throws.
+- [ ] Tests: `packages/analytics-processor/tests/sitemap.test.ts` — use a fixture modelled on a real production sitemap (flat `<urlset>`, ~55 entries incl. `https://example.com/` → `/` and `https://example.com/blog` → `/blog`). Assert: `canonicalPath("/blog/") === "/blog"`, `canonicalPath("/") === "/"`, `canonicalPath("/blog") === "/blog"`; count, root mapping, trailing-slash collapse, dedupe of a slash/no-slash pair, and that a `<sitemapindex>` input throws.
 
-**Files:** `packages/analytics-processor/src/sitemap.ts`, `packages/analytics-processor/tests/sitemap.test.ts`, `packages/analytics-processor/tests/fixtures/barlog-sitemap.xml`
+**Files:** `packages/analytics-processor/src/sitemap.ts`, `packages/analytics-processor/tests/sitemap.test.ts`, `packages/analytics-processor/tests/fixtures/example-sitemap.xml`
 
 **Acceptance criteria:** `bun test` passes parsing tests; `canonicalPath` collapses trailing slashes (root excepted) and `/blog` vs `/blog/` dedupe to a single stored path.
 
@@ -331,7 +331,7 @@ This plan is executed by a main session that spawns one subagent per task. After
 ### Task 11: Backfill command
 
 - [ ] Create `packages/analytics-processor/command/sitemap-backfill.ts` mirroring `command/backfill.ts`: args `--from <YYYY-MM>` `--to <YYYY-MM>` (month range), `--source v1|v2` (default v2). For each month in range, `refreshSitemapPaths` once (or read `--sitemap-url`), then `processSitemapMonth` and overwrite. Pool with a small concurrency.
-- [ ] Both sources must work: v2 uses the `year`/`month` partitions + `day` partition; v1 uses `"date"` within the month + timestamp-derived day. Both flow through `buildSitemapMonthlyQuery`'s `source` param, so no per-source code paths beyond that. Document the overwrite caveat: for a month whose logs are split across both v1 and v2 tables, running both sources means the later run overwrites rather than sums; backfill each month from the single source that owns it (barlog.sk has a clean v1→v2 date cutover).
+- [ ] Both sources must work: v2 uses the `year`/`month` partitions + `day` partition; v1 uses `"date"` within the month + timestamp-derived day. Both flow through `buildSitemapMonthlyQuery`'s `source` param, so no per-source code paths beyond that. Document the overwrite caveat: for a month whose logs are split across both v1 and v2 tables, running both sources means the later run overwrites rather than sums; backfill each month from the single source that owns it (the production site has a clean v1→v2 date cutover).
 - [ ] Add a `sitemap-backfill` script to `packages/analytics-processor/package.json` (`"sitemap-backfill": "bun run command/sitemap-backfill.ts"`).
 - [ ] Tests: `packages/analytics-processor/tests/sitemap-backfill.test.ts` — arg parsing (month range validation, source default, invalid range throws), mirroring `backfill` arg-parse tests.
 

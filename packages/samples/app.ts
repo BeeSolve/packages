@@ -8,6 +8,7 @@ import { ImpersonationStack } from "./authImpersonation/stack.ts";
 import { SpaWithApiStack } from "./authSpaWithApi/stack.ts";
 import { AuthWithEmailStack } from "./authWithEmail/stack.ts";
 import { AuthWithPasskeysStack } from "./authWithPasskeys/stack.ts";
+import { ClientErrorsDashboardStack, ClientErrorsStack } from "./clientErrors/stack.ts";
 import { DmarcReportsStack } from "./dmarcReports/stack.ts";
 import { EmailVerifyStack } from "./emailVerify/stack.ts";
 import { FileStorageStack } from "./fileStorage/stack.ts";
@@ -73,4 +74,13 @@ new FileStorageStack(app, "SamplesFileStorage", {
 
 new RealtimeStack(app, "SamplesRealtime", {
   env: { account, region },
+});
+
+const clientErrors = new ClientErrorsStack(app, "SamplesClientErrors", {
+  env: { account, region },
+});
+
+new ClientErrorsDashboardStack(app, "SamplesClientErrorsDashboard", {
+  env: { account, region },
+  reporter: clientErrors.reporter,
 });

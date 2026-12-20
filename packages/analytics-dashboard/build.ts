@@ -6,7 +6,7 @@ const outDir = "./dist/authConsumer";
 
 await rm(outDir, { force: true, recursive: true });
 await esmBuild({
-  entryPoints: ["./src/authConsumer.ts"],
+  entryPoints: ["@beesolve/dashboard-kit/authConsumer"],
   outDir,
   target: "node26",
 });

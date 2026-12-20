@@ -23,3 +23,5 @@ cdk.out
 .svelte-kit
 mise.toml
 !/mise.toml
+
+review.md

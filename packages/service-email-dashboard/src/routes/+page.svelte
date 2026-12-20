@@ -2,7 +2,7 @@
   import { page } from "$app/state";
 
   import MessageStatusBadge from "#lib/components/messageStatusBadge.svelte";
-  import SummaryCard from "#lib/components/summaryCard.svelte";
+  import SummaryCard from "@beesolve/dashboard-kit/components/summaryCard.svelte";
   import { messageChanged } from "#lib/messageEvents.js";
   import { getOverview } from "#lib/remote/overview.remote.js";
   import { subscribeRealtime } from "#lib/subscribeRealtime.svelte.js";
@@ -39,7 +39,7 @@
   {@const bounceFlagged = bounceRate >= 5}
   {@const complaintFlagged = complaintRate >= 0.1}
 
-  <div class="layout-card summary-cards" style="--min-card-width: 9rem; --gap: var(--vs-base);">
+  <div class="layout-card summary-cards">
     <SummaryCard label="Received" value={stats.received.toLocaleString()} />
     <SummaryCard label="Sent" value={stats.sent.toLocaleString()} />
     <SummaryCard label="Delivered" value={stats.delivered.toLocaleString()} />
@@ -49,7 +49,7 @@
     <SummaryCard label="Failed" value={stats.failed.toLocaleString()} />
   </div>
 
-  <div class="layout-card rates" style="--min-card-width: 11rem; --gap: var(--vs-base);">
+  <div class="layout-card rates">
     <SummaryCard label="Delivery rate" value="{deliveryRate}%" />
     <SummaryCard
       label="Bounce rate"
@@ -112,10 +112,14 @@
   }
 
   .summary-cards {
+    --min-card-width: 9rem;
+    --gap: var(--vs-base);
     margin-bottom: var(--vs-base);
   }
 
   .rates {
+    --min-card-width: 11rem;
+    --gap: var(--vs-base);
     margin-bottom: var(--vs-l);
   }
 </style>

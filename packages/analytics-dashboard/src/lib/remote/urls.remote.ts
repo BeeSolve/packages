@@ -1,8 +1,7 @@
 import { form, getRequestEvent, query } from "$app/server";
+import { requireUser, toRemoteError } from "@beesolve/dashboard-kit/server/httpErrors.ts";
 import { error } from "@sveltejs/kit";
 import * as v from "valibot";
-
-import { requireUser, toRemoteError } from "#lib/server/httpErrors.js";
 
 function requireAdmin(): NonNullable<App.Locals["user"]> {
   const { locals } = getRequestEvent();

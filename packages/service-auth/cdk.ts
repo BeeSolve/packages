@@ -155,6 +155,13 @@ export class AuthGateway extends Construct {
   readonly api: HttpApi;
 
   /**
+   * The frontend URI this gateway was created with. Set it as `ORIGIN` on SSR handlers that
+   * sit behind `api`, so they build request URLs from the public origin instead of the
+   * API Gateway host.
+   */
+  readonly frontendUri: string;
+
+  /**
    * WAF rule group for rate limiting auth endpoints. Only set when `waf` prop
    * is provided.
    */
@@ -249,6 +256,8 @@ export class AuthGateway extends Construct {
     },
   ) {
     super(scope, id);
+
+    this.frontendUri = props.frontendUri;
 
     const isProd = props.stage === "prod";
     const deletionProtection = isProd;

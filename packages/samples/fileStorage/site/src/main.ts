@@ -1,4 +1,4 @@
-import "@drop-in/graffiti";
+import "@beesolve/dashboard-kit/graffiti";
 import { UnauthorizedError } from "./api.ts";
 import { isAuthenticated, signInComplete, signInRequest, signOut } from "./auth.ts";
 import { element } from "./dom.ts";

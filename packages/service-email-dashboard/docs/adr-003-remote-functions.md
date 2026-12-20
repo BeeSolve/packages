@@ -33,7 +33,7 @@ Three problems motivated a change:
 SvelteKit 3's remote functions (`query`/`form`/`command` in `*.remote.ts`) are now
 stable. They give end-to-end type-safe server calls, Valibot-validated arguments,
 single-flight mutation refresh, and co-located client/server access, while reading
-request context from `getRequestEvent()`. The sibling project `expense-ease` runs
+request context from `getRequestEvent()`. A production app runs
 exactly this stack (SvelteKit 3, Svelte 5.57, Vite 8, `kit-on-lambda`,
 `@beesolve/auth-service` with `createSessionHandle`, `@beesolve/lambda-fetch-api`)
 with remote functions in production, giving us a proven reference.
@@ -47,7 +47,7 @@ Adopt SvelteKit remote functions as the dashboard's data layer and remove the
   on the `sveltekit({ ... })` plugin options in `vite.config.ts`.
 - Centralize definitions in `src/lib/remote/<area>.remote.ts` by domain area
   (`overview`, `messages`, `recipients`, `users`, `setup`) rather than colocating
-  per route, matching the `expense-ease` organization.
+  per route, matching how that production app organizes them.
 - Use `query` for reads, `form` for user-submitted mutations, and `command` for
   programmatic mutations. The on-demand message body stays a `command`
   (`loadMessageBody`) so S3 is read only when the user triggers it, never inside
@@ -100,21 +100,21 @@ is a plain `query`.
 ### 4. Single-flight mutations and proven precedent
 
 `query(...).refresh()` updates affected data in the same round trip, and
-`expense-ease` already runs this exact stack in production, so the migration
+a production app already runs this exact stack, so the migration
 ported known-good conventions rather than inventing them.
 
 ## Consequences
 
 - The data layer depends on experimental SvelteKit flags
   (`remoteFunctions`, `compilerOptions.experimental.async`). Accepted: the
-  features are stable enough for `expense-ease` production use, and the flags are a
+  features are stable enough for production use in that app, and the flags are a
   single localized change in `vite.config.ts`.
 - `ssr.external: ["@beesolve/lambda-fetch-api"]` must remain in `vite.config.ts`.
   The dashboard consumes `@beesolve/auth-service` via `workspace:^`, so Vite
   bundles the workspace source and would otherwise create a duplicate
   `AsyncLocalStorage` instance. Both `createSessionHandle` and `getRequestEvent()`
   are AsyncLocalStorage-based, so a duplicate store breaks request context at
-  runtime (`getAws* called outside of a handler invocation`). `expense-ease` can
+  runtime (`getAws* called outside of a handler invocation`). That app can
   omit this only because it consumes `@beesolve/auth-service` as a published npm
   package.
 - Guards now live in remote functions, so a page cannot render data without its
@@ -133,7 +133,7 @@ removes.
 
 ### Colocate remote functions per route
 
-Rejected. Centralizing by domain area in `src/lib/remote/` matches `expense-ease`
+Rejected. Centralizing by domain area in `src/lib/remote/` matches that production app
 and keeps related queries/forms/commands together.
 
 ### Switch to `createInProcessSessionHandle`

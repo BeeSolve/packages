@@ -34,6 +34,7 @@ export class DmarcReportsStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-dmarc-reports",
       frontendUri,
       allowSignUp: false,
       authorizerCache: "disabled",

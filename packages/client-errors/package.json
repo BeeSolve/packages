@@ -1,0 +1,83 @@
+{
+  "name": "@beesolve/client-errors",
+  "version": "0.0.0",
+  "description": "Browser error reporting for apps behind CloudFront: silent report endpoint, DynamoDB storage and a dashboard",
+  "homepage": "https://github.com/BeeSolve/packages/tree/main/packages/client-errors#readme",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BeeSolve/packages.git"
+  },
+  "files": [
+    "dist",
+    "docs/how-to",
+    "DOCS.md",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./cdk": {
+      "import": {
+        "types": "./dist/cdk.d.ts",
+        "default": "./dist/cdk.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "prepare": "svelte-kit sync || true",
+    "dev": "bun --env-file=.env.local vite dev",
+    "build": "CLIENT_ERRORS_TABLE_NAME=build-placeholder CLIENT_ERRORS_TTL_DAYS=90 CLIENT_ERRORS_USERS_TABLE=build-placeholder CLIENT_ERRORS_USERS_REVERSE_INDEX=build-placeholder vite build",
+    "test": "bun test",
+    "type-check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "prepublishOnly": "bun build.ts && bun run build"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "catalog:",
+    "@aws-sdk/lib-dynamodb": "catalog:",
+    "@beesolve/auth-service": "workspace:^",
+    "@beesolve/cdk-constructs": "workspace:^",
+    "@beesolve/dynamo-helpers": "workspace:^",
+    "@beesolve/email-service": "workspace:^",
+    "@beesolve/helpers": "workspace:^",
+    "@beesolve/lambda-fetch-api": "workspace:^",
+    "@beesolve/lambda-function-url-protection": "workspace:^",
+    "@beesolve/lambda-keep-active": "workspace:^",
+    "kit-on-lambda": "^2.4.3",
+    "valibot": "catalog:"
+  },
+  "devDependencies": {
+    "@beesolve/dashboard-kit": "workspace:^",
+    "@sveltejs/kit": "^3.5.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@types/aws-lambda": "catalog:",
+    "@types/bun": "catalog:",
+    "@types/node": "catalog:",
+    "aws-cdk-lib": "catalog:",
+    "constructs": "catalog:",
+    "esbuild": "catalog:",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0"
+  },
+  "peerDependencies": {
+    "aws-cdk-lib": "catalog:",
+    "constructs": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "aws-cdk-lib": {
+      "optional": true
+    },
+    "constructs": {
+      "optional": true
+    }
+  }
+}

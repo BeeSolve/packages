@@ -3,7 +3,7 @@
 
   import MessageStatusBadge from "#lib/components/messageStatusBadge.svelte";
   import MonthPicker from "#lib/components/monthPicker.svelte";
-  import SummaryCard from "#lib/components/summaryCard.svelte";
+  import SummaryCard from "@beesolve/dashboard-kit/components/summaryCard.svelte";
   import { getRecipient } from "#lib/remote/recipients.remote.js";
 
   let { data } = $props();
@@ -53,7 +53,7 @@
 
   <h1>{recipient.email}</h1>
 
-  <div class="layout-card summary-cards" style="--min-card-width: 9rem; --gap: var(--vs-base);">
+  <div class="layout-card summary-cards">
     <SummaryCard label="Received" value={recipient.stats.received.toLocaleString()} />
     <SummaryCard label="Sent" value={recipient.stats.sent.toLocaleString()} />
     <SummaryCard label="Delivered" value={recipient.stats.delivered.toLocaleString()} />
@@ -63,7 +63,7 @@
     <SummaryCard label="Failed" value={recipient.stats.failed.toLocaleString()} />
   </div>
 
-  <div class="cluster" style="--gap: var(--vs-base);">
+  <div class="cluster month-bar">
     <MonthPicker year={recipient.year} month={recipient.month} startDate={data.startDate} />
   </div>
 
@@ -120,7 +120,13 @@
   }
 
   .summary-cards {
+    --min-card-width: 9rem;
+    --gap: var(--vs-base);
     margin-bottom: var(--vs-base);
+  }
+
+  .month-bar {
+    --gap: var(--vs-base);
   }
 
   .load-more {

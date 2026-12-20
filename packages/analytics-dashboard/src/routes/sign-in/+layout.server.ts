@@ -1,7 +1,5 @@
-import { redirect } from "@sveltejs/kit";
+import { signInLayoutLoad } from "@beesolve/dashboard-kit/server/loads.ts";
 
 import type { LayoutServerLoad } from "./$types.js";
 
-export const load: LayoutServerLoad = ({ locals }) => {
-  if (locals.session.type === "valid") redirect(303, "/");
-};
+export const load: LayoutServerLoad = signInLayoutLoad;

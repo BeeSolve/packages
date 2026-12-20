@@ -1,16 +1,13 @@
 <script lang="ts">
   import type { EmailRequest } from "#lib/server/requests.js";
 
-  let { open = $bindable(false), request }: { open: boolean; request: EmailRequest } = $props();
+  let {
+    open = $bindable(false),
+    messageId,
+    request,
+  }: { open: boolean; messageId: string; request: EmailRequest } = $props();
 
   let dialog = $state<HTMLDialogElement | null>(null);
-
-  // Wrap the email HTML in a minimal document with a light CSP that blocks
-  // script/plugin execution (defense in depth on top of the sandboxed iframe)
-  // while still allowing images and styles so the email renders as sent.
-  const srcdoc = $derived(
-    `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'; frame-src 'none'; object-src 'none'"><base target="_blank"></head><body>${request.html}</body></html>`,
-  );
 
   $effect(() => {
     const element = dialog;
@@ -34,7 +31,7 @@
       title="Email HTML preview"
       sandbox=""
       referrerpolicy="no-referrer"
-      {srcdoc}
+      src="/messages/{encodeURIComponent(messageId)}/preview"
     ></iframe>
   </div>
 </dialog>

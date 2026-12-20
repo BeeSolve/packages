@@ -193,11 +193,11 @@ describe("planAccess", () => {
   test("only warns about undeclared mapped roles without prune", () => {
     const plan = planAccess({
       manifest: makeManifest({ roles: [] }),
-      state: makeState({ mappings: [{ role: "expense_ease_app", arn: site }] }),
+      state: makeState({ mappings: [{ role: "legacy_app", arn: site }] }),
     });
     expect(plan.statements).toEqual([]);
     expect(plan.warnings).toEqual([
-      "Role expense_ease_app is mapped to IAM principals but not declared. Run with prune to revoke and drop it.",
+      "Role legacy_app is mapped to IAM principals but not declared. Run with prune to revoke and drop it.",
     ]);
   });
 
@@ -206,14 +206,14 @@ describe("planAccess", () => {
       prune: true,
       manifest: makeManifest({ roles: [] }),
       state: makeState({
-        existingRoles: new Set(["expense_ease_app"]),
+        existingRoles: new Set(["legacy_app"]),
         mappings: [
-          { role: "expense_ease_app", arn: site },
+          { role: "legacy_app", arn: site },
           { role: "admin", arn: site },
         ],
         tablePrivileges: new Map([
           [
-            "expense_ease_app",
+            "legacy_app",
             new Map([
               ["users", new Set(all)],
               ["pending", new Set<DsqlPrivilege>()],
@@ -223,9 +223,9 @@ describe("planAccess", () => {
       }),
     });
     expect(plan.statements).toEqual([
-      `AWS IAM REVOKE expense_ease_app FROM '${site}'`,
-      'REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."users" FROM expense_ease_app',
-      "DROP ROLE expense_ease_app",
+      `AWS IAM REVOKE legacy_app FROM '${site}'`,
+      'REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLE "public"."users" FROM legacy_app',
+      "DROP ROLE legacy_app",
     ]);
   });
 });
@@ -466,8 +466,8 @@ describe("reconcileAccess", () => {
 
   test("moves a principal to another role and prunes the old one", async () => {
     const cluster = makeFakeCluster();
-    cluster.roles.add("expense_ease_app");
-    cluster.mappings.push({ role: "expense_ease_app", arn: site });
+    cluster.roles.add("legacy_app");
+    cluster.mappings.push({ role: "legacy_app", arn: site });
 
     await reconcileAccess({
       client: cluster.client,
@@ -475,7 +475,7 @@ describe("reconcileAccess", () => {
       prune: true,
       log: () => {},
     });
-    expect(cluster.executed.at(-1)).toBe("DROP ROLE expense_ease_app");
+    expect(cluster.executed.at(-1)).toBe("DROP ROLE legacy_app");
     expect(cluster.mappings).toEqual([
       { role: "app_readwrite", arn: site },
       { role: "digest", arn: digest },

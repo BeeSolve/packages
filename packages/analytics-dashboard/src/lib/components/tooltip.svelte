@@ -15,6 +15,12 @@
   const anchorName = `--tooltip-${uid}`;
   const tipId = `tooltip-${uid}`;
 
+  function anchor(property: "anchor-name" | "position-anchor") {
+    return (element: HTMLElement): void => {
+      element.style.setProperty(property, anchorName);
+    };
+  }
+
   let popover = $state<HTMLElement | null>(null);
 
   const supportsPopover =
@@ -36,7 +42,7 @@
   class="tooltip-trigger"
   aria-describedby={supportsPopover ? tipId : undefined}
   title={supportsPopover ? undefined : text}
-  style="anchor-name: {anchorName}"
+  {@attach anchor("anchor-name")}
   onmouseenter={open}
   onmouseleave={close}
   onfocusin={open}
@@ -52,7 +58,7 @@
     popover="manual"
     role="tooltip"
     class="tooltip-tip {placement}"
-    style="position-anchor: {anchorName}"
+    {@attach anchor("position-anchor")}
   >
     {text}
   </div>

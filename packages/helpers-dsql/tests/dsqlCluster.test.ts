@@ -181,9 +181,9 @@ describe("DsqlCluster", () => {
 
   test("uses the role name prefix for built-in roles", () => {
     const stack = makeStack();
-    const dsql = new DsqlCluster(stack, "Dsql", { roleNamePrefix: "expense_ease" });
+    const dsql = new DsqlCluster(stack, "Dsql", { roleNamePrefix: "my_app" });
     dsql.grantRead(makeLambda(stack, "Fn"));
-    expect(resolvedManifest(stack, dsql).roles[0].name).toBe("expense_ease_read");
+    expect(resolvedManifest(stack, dsql).roles[0].name).toBe("my_app_read");
   });
 
   test("rejects a custom role that collides with a built-in role", () => {

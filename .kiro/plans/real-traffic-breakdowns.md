@@ -43,7 +43,7 @@ See `packages/analytics-processor/docs/adr-010-real-traffic-breakdowns.md`.
 Historical data is treated as wrong and is **not** backfilled or re-compacted.
 The `watch` tier likewise accumulates forward from the redeploy. The
 `compactColumnMap` is corrected for code correctness but not re-run for
-`barlog.sk`.
+the existing production site.
 
 The `real` predicate is `2xx` only (not `2xx/3xx`): a `301`/`302` is a redirect,
 not a page view, and the old 404 rewrite logged large volumes of `text/html`
@@ -114,7 +114,7 @@ tier selector.
 
 - Add `{ v1: '"sc-content-type"', v2: "sc_content_type" }` to `compactColumnMap`
   in `command/compact.ts` so future compactions carry content type.
-- Do **not** re-compact `barlog.sk` history; this task is correctness only.
+- Do **not** re-compact the existing production site's history; this task is correctness only.
 - Test: `compactColumnMap` includes the content-type projection and the select
   emits it.
 
@@ -164,7 +164,7 @@ tier selector.
   `command/backfill.ts` and `parseBackfillArgs`.
 - `--force` passes through to `processHour` to bypass the marker check and
   overwrite.
-- These ship as general operator levers; **not run for `barlog.sk`** (history
+- These ship as general operator levers; **not run for the existing production site** (history
   out of scope). Document in the operational-commands how-to.
 - Tests for arg parsing and that `--force` reprocesses a marked hour.
 
@@ -205,7 +205,7 @@ the `real` tier for page-view metrics.
 
 ## Cost (measured)
 
-Against live `barlog.sk` logs: column-pruned scan ~0.015 MB/hour; Athena bills a
+Against the live logs of a production site: column-pruned scan ~0.015 MB/hour; Athena bills a
 10 MB-per-query floor. Two added tiers ongoing: ~$0.07/month. No history backfill
 is run, so no one-time cost. Athena cost is not a constraint.
 

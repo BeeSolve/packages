@@ -3,6 +3,8 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import { AuthClient } from "@beesolve/auth-service/sdk";
 import { createSessionHandle, type SessionContext } from "@beesolve/auth-service/sveltekit";
+import { Setup } from "@beesolve/dashboard-kit/server/setup.ts";
+import { Users } from "@beesolve/dashboard-kit/server/users.ts";
 import { Domains } from "@beesolve/dmarc-consumer/domain";
 import { ProcessingStats } from "@beesolve/dmarc-consumer/processing-stats";
 import { Reports } from "@beesolve/dmarc-consumer/report";
@@ -11,9 +13,6 @@ import { Email } from "@beesolve/email-service/sdk";
 import { IpInfoCache } from "@beesolve/ip-info";
 import { redirect } from "@sveltejs/kit";
 import { sequence, type Handle } from "@sveltejs/kit/hooks";
-
-import { Setup } from "#lib/server/setup.js";
-import { Users } from "#lib/server/users.js";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient(), {
   marshallOptions: {
@@ -47,6 +46,7 @@ const email = new Email();
 const publicPaths = new Set(["/sign-in", "/sign-in/verify", "/setup"]);
 
 const authGuard: Handle = async ({ event, resolve }) => {
+  event.locals.brand = "DMARC Dashboard";
   event.locals.services = {
     users,
     setup,

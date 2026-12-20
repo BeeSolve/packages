@@ -1,7 +1,8 @@
 import { getRequestEvent, query } from "$app/server";
+import { requireUser } from "@beesolve/dashboard-kit/server/httpErrors.ts";
 import { error } from "@sveltejs/kit";
 
-import { requireUser, toRemoteError } from "#lib/server/httpErrors.js";
+import { toRemoteError } from "#lib/server/httpErrors.js";
 
 export const listStats = query(async () => {
   const { locals } = getRequestEvent();

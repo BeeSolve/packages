@@ -25,7 +25,9 @@
   "packages/sqs-handler",
   "packages/dmarc-consumer",
   "packages/service-auth",
+  "packages/dashboard-kit",
   "packages/analytics-dashboard",
+  "packages/client-errors",
   "packages/dmarc-dashboard",
   "packages/samples",
   "packages/service-email-dashboard"

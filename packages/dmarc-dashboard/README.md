@@ -108,8 +108,10 @@ shows as of the last load. Cost and limits: see
 ## Data layer (remote functions)
 
 The dashboard reads and writes its data through SvelteKit remote functions, not
-`+page.server.ts` `load`/`actions`. Definitions live in `src/lib/remote/*.remote.ts`,
-organized by domain area (`domains`, `reports`, `stats`, `users`, `setup`):
+`+page.server.ts` `load`/`actions`. DMARC definitions live in `src/lib/remote/*.remote.ts`,
+organized by domain area (`domains`, `reports`, `stats`). Users and setup data access, pages and
+remote functions come from the shared private `@beesolve/dashboard-kit`, which is bundled at
+build time; users are scoped to domains through `services.domains`:
 
 - `query(...)` for reads (domain list, stats, report detail, domain overview). URL
   filters such as `cursor`/`date`/`month` are passed as Valibot-validated arguments.
@@ -122,8 +124,8 @@ per-domain guards live inside the remote functions. After a mutation, the releva
 `query(...).refresh()` is called for a single-flight UI update.
 
 Error mapping is centralized in [`src/lib/server/httpErrors.ts`](./src/lib/server/httpErrors.ts):
-`toRemoteError(error, { redirectOnUnauthorized })` turns domain errors into SvelteKit
-`error()`/`redirect()`, and `requireUser(user)` guards a present session. Call
+`toRemoteError(error, { redirectOnUnauthorized })` wraps the kit's mapping and adds
+`ReportNotFoundError` -> `error(404)`. `requireUser(user)` comes from the kit. Call
 `toRemoteError(...)` directly inside a `catch` - never `throw` its result.
 
 Remote functions are enabled by `experimental.remoteFunctions` and

@@ -62,6 +62,7 @@ export class AnalyticsStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-analytics",
       frontendUri,
       allowSignUp: false,
       authorizerCache: "disabled",
