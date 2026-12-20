@@ -49,7 +49,7 @@ const oxlintConfig = {
 };
 
 const nanoStagedConfig = {
-  "*": "bun fmt --no-script",
+  "*": "bun fmt --no-script --no-error-on-unmatched-pattern",
   "**/*.{js,ts,jsx,tsx}": "oxlint",
 };
 
