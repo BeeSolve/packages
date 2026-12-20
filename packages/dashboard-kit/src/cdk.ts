@@ -85,6 +85,10 @@ export function grantUsersTable(props: {
  * A generated origin token is set as `ORIGIN_TOKEN` on the handler and sent by CloudFront as the
  * `x-origin-token` header, so the handler answers `403` to calls that reach the `execute-api`
  * URL directly.
+ *
+ * `ORIGIN` is set to the gateway's `frontendUri`. `@beesolve/lambda-fetch-api` builds the request
+ * URL from it, so SvelteKit's same-origin check sees the public origin instead of the
+ * `execute-api` host.
  */
 export function authorizedDashboardOrigin(props: {
   readonly auth: AuthGateway;
@@ -92,6 +96,7 @@ export function authorizedDashboardOrigin(props: {
 }): HttpOrigin {
   props.auth.addAuthorizedEndpoint({ lambda: props.handler, path: "/{proxy+}" });
   props.auth.grantSdkAccess(props.handler);
+  props.handler.addEnvironment("ORIGIN", props.auth.frontendUri);
 
   if (props.auth.api.url == null) throw new Error("Unexpected error - missing api url");
 

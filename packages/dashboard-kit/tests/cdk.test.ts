@@ -121,6 +121,15 @@ describe("authorizedDashboardOrigin", () => {
       { HeaderName: "x-origin-token", HeaderValue: envToken },
     ]);
   });
+
+  it("sets ORIGIN to the gateway's frontend URI", () => {
+    const { stack, auth, handler } = makeStack();
+    authorizedDashboardOrigin({ auth, handler });
+
+    Template.fromStack(stack).hasResourceProperties("AWS::Lambda::Function", {
+      Environment: { Variables: { ORIGIN: "https://placeholder.cloudfront.net" } },
+    });
+  });
 });
 
 describe("addDashboardAuthBehaviors", () => {
