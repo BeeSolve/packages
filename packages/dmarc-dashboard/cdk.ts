@@ -1,19 +1,15 @@
 import { fileURLToPath } from "node:url";
 
 import type { AuthGateway } from "@beesolve/auth-service/cdk";
-import { Nodejs26Function } from "@beesolve/cdk-constructs";
+import {
+  addAuthEventConsumer,
+  addDashboardAuthBehaviors,
+  authorizedDashboardOrigin,
+} from "@beesolve/dashboard-kit/cdk";
 import type { DmarcConsumer } from "@beesolve/dmarc-consumer/cdk";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Realtime } from "@beesolve/realtime-server/cdk";
-import { Duration, Fn } from "aws-cdk-lib";
-import type {
-  CfnDistribution,
-  Distribution,
-  IResponseHeadersPolicy,
-} from "aws-cdk-lib/aws-cloudfront";
-import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
-import { Rule } from "aws-cdk-lib/aws-events";
-import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
+import type { Distribution, IResponseHeadersPolicy } from "aws-cdk-lib/aws-cloudfront";
 import { InvokeMode } from "aws-cdk-lib/aws-lambda";
 import { Construct } from "constructs";
 import { SvelteKit } from "kit-on-lambda/cdk";
@@ -58,27 +54,15 @@ export class DmarcDashboard extends Construct {
       buildDirectory,
       responseHeadersPolicy: props.responseHeadersPolicy,
       toDefaultOrigin: ({ handler }) => {
-        props.auth.addAuthorizedEndpoint({ lambda: handler, path: "/{proxy+}" });
-        props.auth.grantSdkAccess(handler);
+        const origin = authorizedDashboardOrigin({ auth: props.auth, handler });
         props.consumer.grantReadWrite(handler);
         props.consumer.grantTasks(handler);
 
-        if (props.auth.api.url == null) throw new Error("Unexpected error - missing api url");
-        return new HttpOrigin(Fn.parseDomainName(props.auth.api.url));
+        return origin;
       },
     });
 
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const cfnDist = site.distribution.node.defaultChild as CfnDistribution;
-    cfnDist.addPropertyOverride("DistributionConfig.DefaultCacheBehavior.FunctionAssociations", [
-      {
-        EventType: "viewer-request",
-        FunctionARN: props.auth.ensureCookieFunction.functionArn,
-      },
-    ]);
-
-    const authBehaviour = props.auth.createAuthBehavior(site.distribution);
-    site.distribution.addBehavior("/auth/*", authBehaviour.origin, authBehaviour);
+    addDashboardAuthBehaviors({ auth: props.auth, distribution: site.distribution });
 
     if (props.realtime != null) {
       const realtime = new Realtime(this, "Realtime", {
@@ -96,23 +80,12 @@ export class DmarcDashboard extends Construct {
 
     emails.grantAccess(site.handler);
 
-    const authConsumer = new Nodejs26Function(this, "AuthConsumer", {
-      description: "DMARC dashboard auth events consumer — sends OTP emails",
+    addAuthEventConsumer({
+      scope: this,
+      auth: props.auth,
+      emails,
       entry: `${dir}authConsumer/`,
-      handler: "authConsumer.handler",
-      memorySize: 256,
-      timeout: Duration.seconds(10),
-    });
-
-    emails.grantAccess(authConsumer);
-
-    new Rule(this, "AuthEventsRule", {
-      eventBus: props.auth.eventBus,
-      eventPattern: {
-        source: [props.auth.eventSource],
-        detailType: ["EmailCodeAuth", "UnsuccessfulAuth"],
-      },
-      targets: [new LambdaFunction(authConsumer)],
+      description: "DMARC dashboard auth events consumer — sends OTP emails",
     });
 
     this.distribution = site.distribution;

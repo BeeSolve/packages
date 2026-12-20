@@ -1,11 +1,12 @@
 import { getRequestEvent, form, query } from "$app/server";
+import { requireUser } from "@beesolve/dashboard-kit/server/httpErrors.ts";
 import { invalid } from "@sveltejs/kit";
 import * as v from "valibot";
 
 import { requireDomainAccess } from "#lib/server/access.js";
 import { buildAdvisory } from "#lib/server/advisory.js";
 import { aggregateReports } from "#lib/server/aggregate.js";
-import { requireUser, toRemoteError } from "#lib/server/httpErrors.js";
+import { toRemoteError } from "#lib/server/httpErrors.js";
 
 export const listDomains = query(async () => {
   const { locals } = getRequestEvent();

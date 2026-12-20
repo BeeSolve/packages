@@ -56,4 +56,15 @@ describe("DmarcDashboard", () => {
       expect(behavior.ResponseHeadersPolicyId).toBeDefined();
     }
   });
+
+  test("keeps the logical ids of the kit-provisioned resources stable", () => {
+    const template = makeTemplate();
+
+    expect(Object.keys(template.findResources("AWS::Lambda::Function"))).toContain(
+      "DashboardAuthConsumer934D2353",
+    );
+    expect(Object.keys(template.findResources("AWS::Events::Rule"))).toContain(
+      "DashboardAuthEventsRuleDB5F798F",
+    );
+  });
 });

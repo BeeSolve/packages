@@ -1,5 +1,5 @@
 <script lang="ts">
-  import SummaryCard from "#lib/components/summaryCard.svelte";
+  import SummaryCard from "@beesolve/dashboard-kit/components/summaryCard.svelte";
   import { listDomains } from "#lib/remote/domains.remote.js";
 </script>
 

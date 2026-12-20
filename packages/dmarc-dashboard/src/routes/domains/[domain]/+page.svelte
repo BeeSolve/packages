@@ -1,11 +1,11 @@
 <script lang="ts">
   import { page } from "$app/state";
 
+  import SummaryCard from "@beesolve/dashboard-kit/components/summaryCard.svelte";
   import { jobRunChanged } from "@beesolve/dmarc-consumer/realtime";
 
   import Calendar from "#lib/components/calendar.svelte";
   import LastRunStatus from "#lib/components/lastRunStatus.svelte";
-  import SummaryCard from "#lib/components/summaryCard.svelte";
   import { ipOrigin } from "#lib/ipOrigin.js";
   import { getDomainOverview, refreshDomain } from "#lib/remote/domains.remote.js";
   import { subscribeRealtime } from "#lib/subscribeRealtime.svelte.js";
