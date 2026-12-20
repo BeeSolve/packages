@@ -90,6 +90,35 @@ describe("authorizedDashboardOrigin", () => {
 
     expect(origin).toBeInstanceOf(HttpOrigin);
   });
+
+  it("sends the handler's generated origin token as x-origin-token", () => {
+    const { stack, auth, handler } = makeStack();
+    new Distribution(stack, "Distribution", {
+      defaultBehavior: { origin: authorizedDashboardOrigin({ auth, handler }) },
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs("AWS::SecretsManager::Secret", 1);
+    const secretId = Object.keys(template.findResources("AWS::SecretsManager::Secret")).join();
+    const [lambda] = Object.values(
+      template.findResources("AWS::Lambda::Function", {
+        Properties: { Environment: { Variables: { ORIGIN_TOKEN: Match.anyValue() } } },
+      }),
+    );
+    const [distributionResource] = Object.values(
+      template.findResources("AWS::CloudFront::Distribution"),
+    );
+    const [origin] =
+      distributionResource == null
+        ? []
+        : distributionResource.Properties.DistributionConfig.Origins;
+
+    const envToken = lambda?.Properties.Environment.Variables.ORIGIN_TOKEN;
+    expect(JSON.stringify(envToken)).toContain(secretId);
+    expect(origin?.OriginCustomHeaders).toEqual([
+      { HeaderName: "x-origin-token", HeaderValue: envToken },
+    ]);
+  });
 });
 
 describe("addDashboardAuthBehaviors", () => {

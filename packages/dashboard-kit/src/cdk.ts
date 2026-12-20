@@ -9,6 +9,7 @@ import { AttributeType, Billing, ProjectionType, TableV2 } from "aws-cdk-lib/aws
 import { Rule } from "aws-cdk-lib/aws-events";
 import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
 import type { Function } from "aws-cdk-lib/aws-lambda";
+import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import type { Construct } from "constructs";
 import { strictCsp } from "kit-on-lambda/csp";
 
@@ -80,6 +81,10 @@ export function grantUsersTable(props: {
  * The `toDefaultOrigin` body shared by the dashboards: routes `/{proxy+}` through the auth
  * gateway, grants SDK access and returns the origin of the auth API. Callers add their own grants
  * inside their own `toDefaultOrigin`.
+ *
+ * A generated origin token is set as `ORIGIN_TOKEN` on the handler and sent by CloudFront as the
+ * `x-origin-token` header, so the handler answers `403` to calls that reach the `execute-api`
+ * URL directly.
  */
 export function authorizedDashboardOrigin(props: {
   readonly auth: AuthGateway;
@@ -89,7 +94,20 @@ export function authorizedDashboardOrigin(props: {
   props.auth.grantSdkAccess(props.handler);
 
   if (props.auth.api.url == null) throw new Error("Unexpected error - missing api url");
-  return new HttpOrigin(Fn.parseDomainName(props.auth.api.url));
+
+  const originToken = new Secret(props.handler, "OriginToken", {
+    description: "Origin token verifying CloudFront is the caller",
+    removalPolicy: RemovalPolicy.DESTROY,
+    generateSecretString: {
+      passwordLength: 128,
+      excludePunctuation: true,
+    },
+  }).secretValue.unsafeUnwrap();
+  props.handler.addEnvironment("ORIGIN_TOKEN", originToken);
+
+  return new HttpOrigin(Fn.parseDomainName(props.auth.api.url), {
+    customHeaders: { "x-origin-token": originToken },
+  });
 }
 
 /**

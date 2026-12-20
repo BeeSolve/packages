@@ -119,7 +119,7 @@ The `BEESOLVE_AUTH_*` variables come from `auth.grantSessionVerifyAccess(handler
 - A user with a valid session can only add rows. Each user may add 100 reports per hour, a body is capped at 16 KB and every field is truncated to the limits in `clientErrorLimits`. The endpoint has no read path, so a signed-in user of the host app cannot read any stored report.
 - The report Lambda has write-only access to the errors table and read-only access to the host sessions table.
 - Reading and status changes happen only in the dashboard, which has its own `AuthGateway`, its own users and first-run `/setup`. Host users get no dashboard access from their host session.
-- The Function URL sits behind `@beesolve/lambda-function-url-protection`, so a direct call without the origin token gets `403`.
+- The Function URL sits behind `@beesolve/lambda-function-url-protection`, so a direct call without the origin token gets `403`. The `ClientErrorsDashboard` handler sits behind the same token, which CloudFront sends to the auth API Gateway origin, so a direct `execute-api` call gets `403`.
 
 ## Status model
 

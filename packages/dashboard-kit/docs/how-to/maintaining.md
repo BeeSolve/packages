@@ -35,7 +35,7 @@
    - the root layout renders `components/appShell.svelte` with `brand`, `links` and `user`
 5. `build.ts` bundles `@beesolve/dashboard-kit/authConsumer` with `esmBuild` into
    `dist/authConsumer`.
-6. `cdk.ts` uses the helpers from `@beesolve/dashboard-kit/cdk` inside the existing construct ids.
+6. `cdk.ts` uses the helpers from `@beesolve/dashboard-kit/cdk` inside the existing construct ids. `authorizedDashboardOrigin` also adds an `OriginToken` secret to the handler, sets `ORIGIN_TOKEN` and sends `x-origin-token` from CloudFront, so the handler answers `403` to direct `execute-api` calls.
    Compare synthesized templates before and after: a changed logical id means a resource
    replacement.
 
