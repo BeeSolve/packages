@@ -1,5 +1,21 @@
 # @beesolve/dmarc-dashboard
 
+## 1.4.2
+
+### Patch Changes
+
+- Updated dependencies [0f66aba]
+- Updated dependencies [3d512a5]
+- Updated dependencies [3d512a5]
+- Updated dependencies [e381d58]
+  - @beesolve/auth-service@2.3.0
+  - @beesolve/ip-info@1.2.0
+  - @beesolve/cdk-constructs@3.0.0
+  - @beesolve/dmarc-consumer@1.2.3
+  - @beesolve/lambda-keep-active@2.3.2
+  - @beesolve/realtime-server@0.2.2
+  - @beesolve/email-service@2.0.2
+
 ## 1.4.1
 
 ### Patch Changes

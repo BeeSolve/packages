@@ -1,5 +1,12 @@
 # @beesolve/email-service
 
+## 2.0.2
+
+### Patch Changes
+
+- Updated dependencies [e381d58]
+  - @beesolve/cdk-constructs@3.0.0
+
 ## 2.0.1
 
 ### Patch Changes

@@ -1,5 +1,19 @@
 # @beesolve/analytics-dashboard
 
+## 1.2.4
+
+### Patch Changes
+
+- 3d512a5: Security hardening: `/setup` now claims the setup with a conditional put of a `setup-pending` item and binds it to the submitting browser through a `__Host-SETUP` cookie (SHA-256 of the token stored). Other browsers get 403, and concurrent requests can no longer create two admins. A failed admin creation can be retried from the same browser. See the getting-started guide for recovery.
+- Updated dependencies [0f66aba]
+- Updated dependencies [3d512a5]
+- Updated dependencies [e381d58]
+  - @beesolve/auth-service@2.3.0
+  - @beesolve/cdk-constructs@3.0.0
+  - @beesolve/analytics-processor@1.3.2
+  - @beesolve/lambda-keep-active@2.3.2
+  - @beesolve/email-service@2.0.2
+
 ## 1.2.3
 
 ### Patch Changes
