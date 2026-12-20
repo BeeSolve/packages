@@ -19,7 +19,7 @@
   {@const overallDeliveredRate =
     totals.messages > 0 ? Math.round((totals.pass / totals.messages) * 100) : 0}
 
-  <div class="layout-card summary-cards" style="--min-card-width: 11rem; --gap: var(--vs-base);">
+  <div class="layout-card summary-cards">
     <SummaryCard label="Domains" value={domains.length} />
     <SummaryCard label="Total Messages" value={totals.messages.toLocaleString()} />
     <SummaryCard label="Delivered / not actioned" value="{overallDeliveredRate}%" />
@@ -64,6 +64,8 @@
   }
 
   .summary-cards {
+    --min-card-width: 11rem;
+    --gap: var(--vs-base);
     margin-bottom: var(--vs-l);
   }
 

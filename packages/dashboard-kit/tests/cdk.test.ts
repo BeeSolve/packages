@@ -8,12 +8,14 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import { Distribution } from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import { Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
+import { strictCsp } from "kit-on-lambda/csp";
 
 import {
   addAuthEventConsumer,
   addDashboardAuthBehaviors,
   authorizedDashboardOrigin,
   createUsersTable,
+  dashboardResponseHeadersPolicy,
   grantUsersTable,
 } from "../src/cdk.ts";
 
@@ -166,6 +168,29 @@ describe("addAuthEventConsumer", () => {
     template.hasResourceProperties("AWS::Events::Rule", {
       EventPattern: {
         "detail-type": ["EmailCodeAuth", "UnsuccessfulAuth"],
+      },
+    });
+  });
+});
+
+describe("dashboardResponseHeadersPolicy", () => {
+  it("carries the strict CSP header-only directives without overriding the origin", () => {
+    const { stack } = makeStack();
+
+    dashboardResponseHeadersPolicy({ scope: stack, id: "Headers" });
+
+    const { contentSecurityPolicy } = strictCsp().headers.securityHeadersBehavior;
+    expect(contentSecurityPolicy.contentSecurityPolicy).toContain("frame-ancestors");
+    const template = Template.fromStack(stack);
+    template.resourceCountIs("AWS::CloudFront::ResponseHeadersPolicy", 1);
+    template.hasResourceProperties("AWS::CloudFront::ResponseHeadersPolicy", {
+      ResponseHeadersPolicyConfig: {
+        SecurityHeadersConfig: {
+          ContentSecurityPolicy: {
+            ContentSecurityPolicy: contentSecurityPolicy.contentSecurityPolicy,
+            Override: contentSecurityPolicy.override,
+          },
+        },
       },
     });
   });

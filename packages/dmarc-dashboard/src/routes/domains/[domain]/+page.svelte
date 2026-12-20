@@ -136,7 +136,7 @@
     <h1>{data.domain}</h1>
   </div>
 
-  <div class="dropdown end" style="--anchor: --domain-actions">
+  <div class="dropdown end domain-actions">
     <button
       type="button"
       class="button ghost icon actions-trigger"
@@ -260,7 +260,7 @@
 </section>
 
 <div class="top-bar">
-  <div class="layout-card summary-cards" style="--min-card-width: 9rem; --gap: var(--vs-s);">
+  <div class="layout-card summary-cards">
     <SummaryCard label="Total Messages" value={data.aggregate.totalMessages.toLocaleString()} />
     <SummaryCard label="Delivered / not actioned" value="{passRate}%" />
     <SummaryCard label="Unique IPs" value={data.aggregate.uniqueIps} />
@@ -286,8 +286,8 @@
 </div>
 
 <div class="content">
-  <div class="tabs" style="--tab-count: 3">
-    <details name="domain-tab" style="--n: 1" open>
+  <div class="tabs">
+    <details name="domain-tab" open>
       <summary>
         Source IPs
         <span class="tag mini tab-count">{data.aggregate.sourceIpBreakdown.length}</span>
@@ -368,7 +368,7 @@
       </section>
     </details>
 
-    <details name="domain-tab" style="--n: 2">
+    <details name="domain-tab">
       <summary>
         Authorized senders
         <span class="tag mini tab-count">{data.aggregate.senderAlignment.length}</span>
@@ -423,7 +423,7 @@
       </section>
     </details>
 
-    <details name="domain-tab" style="--n: 3">
+    <details name="domain-tab">
       <summary>
         Reports
         <span class="tag mini tab-count">{data.reports.length}{data.cursor ? "+" : ""}</span>
@@ -690,7 +690,29 @@
     max-width: 60ch;
   }
 
+  .domain-actions {
+    --anchor: --domain-actions;
+  }
+
+  .tabs {
+    --tab-count: 3;
+  }
+
+  .tabs details:nth-of-type(1) {
+    --n: 1;
+  }
+
+  .tabs details:nth-of-type(2) {
+    --n: 2;
+  }
+
+  .tabs details:nth-of-type(3) {
+    --n: 3;
+  }
+
   .summary-cards {
+    --min-card-width: 9rem;
+    --gap: var(--vs-s);
     flex: 1;
     min-width: 0;
     align-content: start;

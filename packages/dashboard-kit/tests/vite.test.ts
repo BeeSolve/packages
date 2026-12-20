@@ -43,4 +43,14 @@ describe("dashboardViteConfig", () => {
       }),
     ).toThrow();
   });
+
+  it("rejects a wildcard CSP source", () => {
+    expect(() =>
+      dashboardViteConfig({
+        adapterOut: "dist/build",
+        appVersion: "1.2.3",
+        csp: { "img-src": ["*"] },
+      }),
+    ).toThrow();
+  });
 });

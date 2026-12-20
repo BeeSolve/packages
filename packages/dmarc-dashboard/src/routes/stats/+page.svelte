@@ -20,7 +20,7 @@
     Last 30 days ({data.dateRange.startDate} — {data.dateRange.endDate})
   </p>
 
-  <div class="layout-card summary-cards" style="--min-card-width: 11rem; --gap: var(--vs-base);">
+  <div class="layout-card summary-cards">
     <SummaryCard label="Processed" value={data.totals.processed.toLocaleString()} />
     <SummaryCard label="Manual Uploads" value={data.totals.manualUpload.toLocaleString()} />
     <SummaryCard label="Total Rejected" value={data.totals.totalRejected.toLocaleString()} />
@@ -71,8 +71,10 @@
                 <td class="num reject">{day.virusRejected > 0 ? day.virusRejected.toLocaleString() : "—"}</td>
                 <td class="bar-cell">
                   <div class="bar-container">
-                    <div class="bar bar-pass" style="width: {processedPct}%"></div>
-                    <div class="bar bar-fail" style="width: {rejectedPct}%"></div>
+                    <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+                      <rect class="bar-pass" x="0" y="0" width={processedPct} height="1" />
+                      <rect class="bar-fail" x={processedPct} y="0" width={rejectedPct} height="1" />
+                    </svg>
                   </div>
                 </td>
               </tr>
@@ -107,6 +109,8 @@
   }
 
   .summary-cards {
+    --min-card-width: 11rem;
+    --gap: var(--vs-base);
     margin-bottom: var(--vs-l);
   }
 
@@ -141,25 +145,25 @@
   }
 
   .bar-container {
-    display: flex;
     height: 1rem;
     border-radius: var(--br-s);
     overflow: hidden;
     background: var(--fg-05);
   }
 
-  .bar {
+  .bar-container svg {
+    display: block;
+    width: 100%;
     height: 100%;
-    transition: width 0.2s;
   }
 
   .bar-pass {
-    background: var(--success);
+    fill: var(--success);
     opacity: 0.7;
   }
 
   .bar-fail {
-    background: var(--error);
+    fill: var(--error);
     opacity: 0.7;
   }
 
