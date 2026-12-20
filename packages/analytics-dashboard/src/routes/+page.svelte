@@ -213,7 +213,7 @@
     </p>
   {/if}
 
-  <div class="layout-card summary-cards" style="--min-card-width: 11rem; --gap: var(--vs-base);">
+  <div class="layout-card summary-cards">
     <SummaryCard label="Hits" value={totals.hits.toLocaleString()} />
     <SummaryCard label="Success (2xx/3xx)" value={totals.success.toLocaleString()} />
     <SummaryCard label="Errors" value={totals.errors.toLocaleString()} />
@@ -222,7 +222,7 @@
 
   <section class="cache-section">
     <h2>Cache</h2>
-    <div class="layout-card summary-cards" style="--min-card-width: 10rem; --gap: var(--vs-base);">
+    <div class="layout-card summary-cards">
       <SummaryCard label="Hit ratio" value={cacheHitRatio} />
       <SummaryCard label="Hits" value={totals.cacheHits.toLocaleString()} />
       <SummaryCard label="Misses" value={totals.cacheMisses.toLocaleString()} />
@@ -235,17 +235,33 @@
   {:else}
     <section class="chart-section">
       <h2>Hits per {result.years ? "year" : view}</h2>
+      <svg class="pattern-defs" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id="analytics-partial" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect class="stripe-solid" width="8" height="4" />
+            <rect class="stripe-faded" y="4" width="8" height="4" />
+          </pattern>
+          <pattern id="analytics-pending" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect class="stripe-ghost" width="8" height="4" />
+          </pattern>
+        </defs>
+      </svg>
       <div class="analytics-bars" role="img" aria-label="Hits per bucket">
         {#each chartBuckets as bucket (bucket.key)}
-          {@const heightPct = (bucket.hits / maxHits) * 100}
+          {@const barPct = bucket.state === "pending" ? 100 : (bucket.hits / maxHits) * 100}
           <div class="analytics-bars-col tooltip">
             <span class="tip">{bucket.label}: {bucket.hits.toLocaleString()} hits{showUniques && bucket.uniqueVisitors != null ? ` · ~${bucket.uniqueVisitors.toLocaleString()} unique visitors` : ""}{bucket.state === "partial" ? " (in progress — not final)" : bucket.state === "pending" ? " (awaiting processing)" : ""}</span>
-            <div
-              class="analytics-bars-fill"
-              class:is-partial={bucket.state === "partial"}
-              class:is-pending={bucket.state === "pending"}
-              style="height: {bucket.state === 'pending' ? 100 : heightPct}%"
-            ></div>
+            <svg class="analytics-bars-plot" aria-hidden="true">
+              <rect
+                class="analytics-bars-fill"
+                class:is-partial={bucket.state === "partial"}
+                class:is-pending={bucket.state === "pending"}
+                x="0"
+                y="{100 - barPct}%"
+                width="100%"
+                height="{barPct}%"
+              />
+            </svg>
             <span class="analytics-bars-label">{bucket.tick}</span>
           </div>
         {/each}
@@ -298,11 +314,35 @@
   }
 
   .summary-cards {
+    --min-card-width: 11rem;
+    --gap: var(--vs-base);
     margin-bottom: var(--vs-l);
   }
 
   .cache-section {
     margin-bottom: var(--vs-l);
+  }
+
+  .cache-section .summary-cards {
+    --min-card-width: 10rem;
+  }
+
+  .pattern-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+
+  .stripe-solid {
+    fill: var(--primary);
+  }
+
+  .stripe-faded {
+    fill: color-mix(in oklab, var(--primary) 55%, var(--bg));
+  }
+
+  .stripe-ghost {
+    fill: var(--fg-1);
   }
 
   .uniques-caption {
@@ -339,38 +379,26 @@
     min-width: 1.5rem;
   }
 
-  .analytics-bars-fill {
+  .analytics-bars-plot {
+    flex: 1;
     width: 100%;
-    background: var(--primary);
-    border-radius: var(--br-s) var(--br-s) 0 0;
-    min-height: 2px;
-    transition: height 0.2s;
+    min-height: 0;
+    border-bottom: 2px solid var(--primary);
   }
 
-  /* Partial: real data that may still grow — solid but visibly provisional via
-     a striped overlay on the primary fill. */
+  .analytics-bars-fill {
+    fill: var(--primary);
+    rx: var(--br-s);
+  }
+
   .analytics-bars-fill.is-partial {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      color-mix(in oklab, var(--primary) 100%, transparent) 0,
-      color-mix(in oklab, var(--primary) 100%, transparent) 4px,
-      color-mix(in oklab, var(--primary) 55%, var(--bg)) 4px,
-      color-mix(in oklab, var(--primary) 55%, var(--bg)) 8px
-    );
+    fill: url(#analytics-partial);
   }
 
-  /* Pending: nothing computed yet — a faint full-height ghost so an unprocessed
-     bucket is clearly distinct from a sealed zero (flat baseline). */
   .analytics-bars-fill.is-pending {
-    background: repeating-linear-gradient(
-      -45deg,
-      var(--fg-1) 0,
-      var(--fg-1) 4px,
-      transparent 4px,
-      transparent 8px
-    );
-    border: 1px dashed var(--fg-2);
-    border-bottom: none;
+    fill: url(#analytics-pending);
+    stroke: var(--fg-2);
+    stroke-dasharray: 4 3;
     opacity: 0.7;
   }
 

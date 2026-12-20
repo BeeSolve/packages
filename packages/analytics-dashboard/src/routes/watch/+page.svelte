@@ -200,7 +200,9 @@
                     {formatPeriodLabel({ view: grain, periodKey: bucket.key })}:
                     {bucket.hits.toLocaleString()} hits
                   </span>
-                  <div class="analytics-bars-fill" style="height: {heightPct}%"></div>
+                  <svg class="analytics-bars-plot" aria-hidden="true">
+                    <rect class="analytics-bars-fill" x="0" y="{100 - heightPct}%" width="100%" height="{heightPct}%" />
+                  </svg>
                   <span class="analytics-bars-label">
                     {formatPeriodTick({ view: grain, periodKey: bucket.key })}
                   </span>
@@ -355,12 +357,16 @@
     min-width: 1.5rem;
   }
 
-  .analytics-bars-fill {
+  .analytics-bars-plot {
+    flex: 1;
     width: 100%;
-    background: var(--primary);
-    border-radius: var(--br-s) var(--br-s) 0 0;
-    min-height: 2px;
-    transition: height 0.2s;
+    min-height: 0;
+    border-bottom: 2px solid var(--primary);
+  }
+
+  .analytics-bars-fill {
+    fill: var(--primary);
+    rx: var(--br-s);
   }
 
   .analytics-bars-label {
