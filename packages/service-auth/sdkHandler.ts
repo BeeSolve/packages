@@ -75,6 +75,11 @@ const passkeyDeleteSchema = v.object({
   credentialId: v.string(),
 });
 
+const sessionDeleteSchema = v.object({
+  accountId: v.string(),
+  sessionId: v.string(),
+});
+
 const deleteAllSessionsSchema = v.object({
   accountId: v.string(),
   exceptSessionId: v.optional(v.string()),
@@ -125,6 +130,13 @@ type PasskeyDeleteRequest = {
   readonly response: undefined;
 };
 
+type SessionDeleteRequest = {
+  readonly type: "sessionDelete";
+  readonly request: v.InferInput<typeof sessionDeleteSchema>;
+  /** `sessionId` is the `id` returned by `sessionList`. Throws `NotFoundError` when the account has no such session. */
+  readonly response: undefined;
+};
+
 type DeleteAllSessionsRequest = {
   readonly type: "deleteAllSessions";
   readonly request: v.InferInput<typeof deleteAllSessionsSchema>;
@@ -141,6 +153,7 @@ export type Commands =
   | NewEmailAccountCommand
   | AccountIdByEmailRequest
   | SessionListRequest
+  | SessionDeleteRequest
   | DeviceListRequest
   | PasskeyListRequest
   | PasskeyDeleteRequest
@@ -161,6 +174,7 @@ type HandlerEvent = ToRequest<
   | NewEmailAccountCommand
   | AccountIdByEmailRequest
   | SessionListRequest
+  | SessionDeleteRequest
   | DeviceListRequest
   | PasskeyListRequest
   | PasskeyDeleteRequest
@@ -217,6 +231,12 @@ export const handler = keptActive(async (event: HandlerEvent) => {
         startedAt,
         updatedAt,
       }));
+  }
+
+  if (type === "sessionDelete") {
+    const parsed = v.parse(sessionDeleteSchema, request);
+    await sessions.deleteOneForUser({ userId: parsed.accountId, sessionId: parsed.sessionId });
+    return;
   }
 
   if (type === "deviceList") {
