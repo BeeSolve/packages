@@ -139,6 +139,20 @@ cat > policy.json <<'EOF'
       "Effect": "Allow",
       "Action": "cloudformation:ListStacks",
       "Resource": "*"
+    },
+    {
+      "Sid": "FailureLogsReadStack",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:ListStackResources",
+        "lambda:GetFunctionConfiguration",
+        "logs:FilterLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:eu-central-1:782560728684:stack/FileStorageInteg*/*",
+        "arn:aws:lambda:eu-central-1:782560728684:function:FileStorageInteg*",
+        "arn:aws:logs:eu-central-1:782560728684:log-group:*FileStorageInteg*"
+      ]
     }
   ]
 }
@@ -237,7 +251,7 @@ aws iam put-role-policy --role-name integ-cleanup --policy-name CleanupPolicy --
 gh secret set AWS_INTEG_CLEANUP_ROLE_ARN --body arn:aws:iam::782560728684:role/integ-cleanup
 ```
 
-- `file-storage-integ` can assume the CDK deploy, file publishing and lookup roles in both regions, read the bootstrap version in both regions, read sign-in codes with `dynamodb:GetItem` on tables of `FileStorageInteg*` stacks (`verify.ts` and `browserCheck.ts`) and list stacks for the destroy check. The verify scripts use no S3 or CloudFormation permissions of their own, uploads use presigned URLs.
+- `file-storage-integ` can assume the CDK deploy, file publishing and lookup roles in both regions, read the bootstrap version in both regions, read sign-in codes with `dynamodb:GetItem` on tables of `FileStorageInteg*` stacks (`verify.ts` and `browserCheck.ts`), list stacks for the destroy check, and read the stack's Lambda functions and log groups for the "Lambda logs after a failure" step (added on 2026-12-20). The verify scripts use no S3 or CloudFormation permissions of their own, uploads use presigned URLs.
 - `integ-cleanup` can list and delete only `FileStorageInteg*`, `ImageOptimizerInteg*` and `edge-lambda-stack-*` stacks, delete log groups with those names, and delete CloudFront key groups and public keys (IAM cannot scope those by name, the script filters by name and age). Its trust allows only `refs/heads/main`.
 - Lambda concurrency: a new account has a limit of 10 concurrent executions, but `SqsHandler` of the auth gateway reserves 2, and Lambda requires 10 to stay unreserved. The first deploy fails with "decreases account's UnreservedConcurrentExecution below its minimum value of [10]". A quota increase to 1000 was requested on 2026-12-04 (Service Quotas `L-B99A9384`, support case opened, AWS confirmed by email that the request is under review). The workflow cannot pass before it is granted.
 - CloudFront quotas of the account: 10 public keys and 10 key groups, each run uses one of each.
