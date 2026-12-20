@@ -133,7 +133,7 @@ type PasskeyDeleteRequest = {
 type SessionDeleteRequest = {
   readonly type: "sessionDelete";
   readonly request: v.InferInput<typeof sessionDeleteSchema>;
-  /** Throws `NotFoundError` when the account has no such session. */
+  /** `sessionId` is the `id` returned by `sessionList`. Throws `NotFoundError` when the account has no such session. */
   readonly response: undefined;
 };
 

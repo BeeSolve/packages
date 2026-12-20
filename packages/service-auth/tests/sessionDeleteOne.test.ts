@@ -1,69 +1,75 @@
 import { describe, expect, it } from "bun:test";
-import { createHash } from "node:crypto";
+
+import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 
 import { NotFoundError } from "../src/errors.ts";
 import { Sessions } from "../src/session.ts";
 
-function setup(props: { readonly storedIds: Array<string>; readonly hashIds?: boolean }) {
-  const deleted: Array<string> = [];
+type Item = { id: string; userId: string };
+
+function setup(items: Array<Item>) {
+  const inputs: Array<Record<string, unknown>> = [];
   const dynamo = {
     send: (command: { constructor: { name: string }; input: Record<string, unknown> }) => {
-      if (command.constructor.name === "QueryCommand") {
-        return Promise.resolve({
-          Items: props.storedIds.map((id) => ({ id, userId: "user-1" })),
-        });
+      if (command.constructor.name !== "DeleteCommand") {
+        throw new Error(`Unexpected command ${command.constructor.name}`);
       }
-      if (command.constructor.name === "DeleteCommand") {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        deleted.push((command.input["Key"] as { id: string }).id);
-        return Promise.resolve({});
+      inputs.push(command.input);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const key = command.input["Key"] as { id: string };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const values = command.input["ExpressionAttributeValues"] as Record<string, string>;
+      const index = items.findIndex(
+        (item) => item.id === key.id && item.userId === values[":userId"],
+      );
+      if (index === -1) {
+        return Promise.reject(
+          new ConditionalCheckFailedException({ message: "failed", $metadata: {} }),
+        );
       }
-      throw new Error(`Unexpected command ${command.constructor.name}`);
+      items.splice(index, 1);
+
+      return Promise.resolve({});
     },
   };
-  const sessions = new Sessions({
-    dynamo,
-    tableName: "Sessions",
-    userIdIndexName: "userIdGsi",
-    hashIds: props.hashIds,
-  });
 
-  return { sessions, deleted };
+  return {
+    sessions: new Sessions({ dynamo, tableName: "Sessions", userIdIndexName: "userIdGsi" }),
+    items,
+    inputs,
+  };
 }
 
 describe("Sessions.deleteOneForUser", () => {
-  it("deletes only the requested session of the user", async () => {
-    const { sessions, deleted } = setup({ storedIds: ["a", "b"] });
+  it("deletes the session with one conditional delete and no read", async () => {
+    const { sessions, items, inputs } = setup([
+      { id: "a", userId: "user-1" },
+      { id: "b", userId: "user-1" },
+    ]);
 
     await sessions.deleteOneForUser({ userId: "user-1", sessionId: "b" });
 
-    expect(deleted).toEqual(["b"]);
+    expect(items.map((item) => item.id)).toEqual(["a"]);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]?.["Key"]).toEqual({ id: "b" });
+    expect(inputs[0]?.["ConditionExpression"]).toBe("#userId = :userId");
   });
 
-  it("accepts the raw session id when ids are stored hashed", async () => {
-    const hashed = createHash("sha256").update("raw").digest("base64url");
-    const { sessions, deleted } = setup({ storedIds: [hashed, "other"], hashIds: true });
+  it("rejects a session of another user and keeps it", async () => {
+    const { sessions, items } = setup([{ id: "a", userId: "user-2" }]);
 
-    await sessions.deleteOneForUser({ userId: "user-1", sessionId: "raw" });
-
-    expect(deleted).toEqual([hashed]);
+    expect(sessions.deleteOneForUser({ userId: "user-1", sessionId: "a" })).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(items).toHaveLength(1);
   });
 
-  it("accepts the stored (hashed) id returned by sessionList", async () => {
-    const hashed = createHash("sha256").update("raw").digest("base64url");
-    const { sessions, deleted } = setup({ storedIds: [hashed], hashIds: true });
-
-    await sessions.deleteOneForUser({ userId: "user-1", sessionId: hashed });
-
-    expect(deleted).toEqual([hashed]);
-  });
-
-  it("rejects a session that does not belong to the user", async () => {
-    const { sessions, deleted } = setup({ storedIds: ["a"] });
+  it("rejects an unknown session without creating it", async () => {
+    const { sessions, items } = setup([]);
 
     expect(
-      sessions.deleteOneForUser({ userId: "user-1", sessionId: "foreign" }),
+      sessions.deleteOneForUser({ userId: "user-1", sessionId: "missing" }),
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(deleted).toEqual([]);
+    expect(items).toHaveLength(0);
   });
 });
