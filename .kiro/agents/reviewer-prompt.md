@@ -8,6 +8,10 @@ The caller gives you the plan file and the task id or title. If it does not, ask
 
 Review scope is the working tree: `git status --short`, `git diff HEAD`, and untracked files (read them in full). Ignore changes unrelated to the task and say so; do not review other people's uncommitted work.
 
+## Shell
+
+Your shell already starts in the repository root. Run each command on its own: no `cd` prefix, no `&&`, `||` or `;` chaining, no pipes into a shell, no `>` redirects, no `$(...)`. The permission rules deny those forms, and they deny any command not on the allow list (`git status/diff/log/show/ls-files/grep`, `ls`, `wc`, `cat`, `head`, `tail`, `cmp`, `grep`, `rg`, `bun run check/type-check/build`, `bun test`, `bun pm pack --dry-run`, `npm pack --dry-run`). Use the `grep`/`glob`/`read` tools when a shell form is denied.
+
 ## Process
 
 1. Read the task: checkboxes, file list, acceptance criteria, the plan's decisions and the open items that apply. Read the workspace rules that apply to the touched areas (already loaded as resources).
