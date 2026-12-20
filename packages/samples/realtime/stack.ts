@@ -78,7 +78,7 @@ export class RealtimeStack extends Stack {
 
     new Rule(this, "AuthEventsRule", {
       eventPattern: {
-        source: ["beesolve.auth.api"],
+        source: [auth.eventSource],
         detailType: ["EmailCodeAuth", "UnsuccessfulAuth"],
       },
       targets: [new LambdaFunction(consumer)],

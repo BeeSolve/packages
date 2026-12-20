@@ -67,7 +67,7 @@ export class AuthWithPasskeysStack extends Stack {
 
     new Rule(this, "AuthEventsRule", {
       eventPattern: {
-        source: ["beesolve.auth.api"],
+        source: [auth.eventSource],
         detailType: ["EmailCodeAuth", "UnsuccessfulAuth", "PasskeyRegistered", "PasskeyAuthUsed"],
       },
       targets: [new LambdaFunction(consumer)],

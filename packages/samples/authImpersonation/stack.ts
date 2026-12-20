@@ -104,7 +104,7 @@ export class ImpersonationStack extends Stack {
 
     new Rule(this, "AuthEventsRule", {
       eventPattern: {
-        source: ["beesolve.auth.api"],
+        source: [auth.eventSource],
         detailType: ["ImpersonationStarted", "ImpersonationEnded"],
       },
       targets: [new LambdaFunction(consumer)],
