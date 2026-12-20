@@ -38,6 +38,7 @@ export class AuthWithEmailStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-auth-with-email",
       frontendUri,
       allowSignUp: true,
       alarms,

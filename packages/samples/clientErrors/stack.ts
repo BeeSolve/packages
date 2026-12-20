@@ -35,6 +35,7 @@ export class ClientErrorsStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-client-errors",
       frontendUri,
       allowSignUp: true,
       authorizerCache: "disabled",
@@ -101,6 +102,7 @@ export class ClientErrorsDashboardStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-client-errors-dashboard",
       frontendUri,
       allowSignUp: false,
       authorizerCache: "disabled",

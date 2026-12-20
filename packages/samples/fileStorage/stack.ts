@@ -40,6 +40,7 @@ export class FileStorageStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-file-storage",
       frontendUri,
       allowSignUp: true,
       authorizerCache: "disabled",

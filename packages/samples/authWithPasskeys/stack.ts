@@ -30,6 +30,7 @@ export class AuthWithPasskeysStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-auth-with-passkeys",
       frontendUri,
       allowSignUp: true,
       rpId: new URL(frontendUri).hostname,

@@ -30,6 +30,7 @@ export class EmailSimpleStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-auth-email-simple",
       frontendUri,
       allowSignUp: true,
       alarms,

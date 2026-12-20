@@ -38,6 +38,7 @@ export class SpaWithApiStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-auth-spa-with-api",
       frontendUri,
       allowSignUp: true,
       authorizerCache: "disabled",

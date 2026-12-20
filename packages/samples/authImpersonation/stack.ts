@@ -45,6 +45,7 @@ export class ImpersonationStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-auth-impersonation",
       frontendUri,
       allowSignUp: true,
       authorizerCache: "disabled",

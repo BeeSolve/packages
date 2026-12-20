@@ -33,6 +33,7 @@ export class RealtimeStack extends Stack {
 
     const auth = new AuthGateway(this, "Auth", {
       stage: "dev",
+      appId: "samples-realtime",
       frontendUri,
       allowSignUp: true,
       alarms,
