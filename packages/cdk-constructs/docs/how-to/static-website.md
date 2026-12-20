@@ -94,6 +94,8 @@ new StaticWebsite(this, "Site", {
 ## Common Pitfalls
 
 - The bucket is private and served through CloudFront Origin Access Control, so objects are not reachable by their S3 URL.
+- Objects live under `releases/<releaseId>/`, not at the bucket root. The construct owns the whole bucket: anything outside the current and the previous release is deleted on the next deploy with changed content.
+- Every deploy with changed content updates the distribution (new origin path), which adds the CloudFront propagation time to the deploy.
 - The redirect, basic auth and rewrite run in one viewer-request function. Do not add another viewer-request function to `site.distribution`'s default behavior.
 - The ACM certificate for a CloudFront custom domain must be in `us-east-1`, regardless of your stack region.
 - `connectSrc` defaults to `'none'`, so XHR/fetch calls are blocked until you list your API origins in `contentSecurityPolicy`.

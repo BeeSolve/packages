@@ -28,17 +28,21 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "prepublishOnly": "bun build.ts"
   },
   "dependencies": {
     "@beesolve/helpers": "workspace:^",
     "esbuild": "catalog:"
   },
   "devDependencies": {
+    "@aws-sdk/client-cloudfront": "catalog:",
+    "@aws-sdk/client-s3": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "aws-cdk-lib": "catalog:",
-    "constructs": "catalog:"
+    "constructs": "catalog:",
+    "valibot": "catalog:"
   },
   "peerDependencies": {
     "aws-cdk-lib": "catalog:",

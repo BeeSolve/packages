@@ -84,6 +84,8 @@ CloudFront + private S3 bucket (Origin Access Control) with security headers (CS
 
 The bucket is fully private and readable only by the distribution. A single viewer-request CloudFront Function handles the www redirect, basic auth and directory-index rewrite.
 
+Each deploy with changed content uploads a new release to `releases/<releaseId>/` and only then switches the distribution's origin path to it, so every edge serves one complete release. After the switch the distribution is invalidated and releases older than the previous one are deleted ([ADR-004](./docs/adr-004-staged-bucket-deployments.md)). A content change therefore always updates the distribution.
+
 ```typescript
 new StaticWebsite(this, "Website", {
   mode: "singlePageApplication",
@@ -102,6 +104,27 @@ new StaticWebsite(this, "Website", {
     password: "secret",
   },
 });
+```
+
+---
+
+## StagedBucketDeployment
+
+Uploads local directories to a bucket in two phases, for assets that are referenced by something else that is updated in the same deploy (for example HTML rendered by a Lambda).
+
+1. `upload` adds and overwrites files and never deletes. Make the resource that serves the new version depend on it.
+2. `finalize` runs after the resources passed to `finalizeAfter`. It checks every file of the synth-time manifest (size, and the MD5 when the ETag is one), deletes files that are in neither this nor the previous deployment's manifest, then invalidates the distribution.
+
+The deployment owns everything under its prefixes (the whole bucket by default). The bucket holds at most two versions of a file set, and a page loaded before a deploy keeps loading its files until the next deploy.
+
+```typescript
+const assets = new StagedBucketDeployment(this, "Assets", {
+  destinationBucket: bucket,
+  sources: [{ directory: "build/client" }],
+  distribution,
+});
+server.node.addDependency(assets.upload);
+assets.finalizeAfter(server, distribution);
 ```
 
 ---
