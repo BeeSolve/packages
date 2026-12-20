@@ -470,6 +470,9 @@ await auth.invoke({
   request: { accountId: id, credentialId: passkeys[0].credentialId },
 });
 
+// Revoke one session (throws NotFoundError when the account has no such session)
+await auth.invoke({ type: "sessionDelete", request: { accountId: id, sessionId: sessions[0].id } });
+
 // Delete all sessions (force sign-out everywhere)
 await auth.invoke({
   type: "deleteAllSessions",
@@ -1107,15 +1110,15 @@ Add a DynamoDB VPC Gateway Endpoint (free) to keep traffic off the public intern
 
 ## Package Exports
 
-| Export                                     | Purpose                                                                              |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `@beesolve/auth-service`                   | Cookie utilities, session context, error types                                       |
-| `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                                       |
-| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList`, `passkeyList`, `passkeyDelete`), `parseDeviceHash` |
-| `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                                           |
-| `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution                                |
-| `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, dev presets                   |
-| `@beesolve/auth-service/dev`               | `withDevSession` for local dev without Lambda                                        |
+| Export                                     | Purpose                                                                                               |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `@beesolve/auth-service`                   | Cookie utilities, session context, error types                                                        |
+| `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                                                        |
+| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList`, `passkeyList`, `passkeyDelete`, `sessionDelete`), `parseDeviceHash` |
+| `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                                                            |
+| `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution                                                 |
+| `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, dev presets                                    |
+| `@beesolve/auth-service/dev`               | `withDevSession` for local dev without Lambda                                                         |
 
 ## Further Reading
 
