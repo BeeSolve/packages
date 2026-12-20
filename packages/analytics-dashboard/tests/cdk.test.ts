@@ -107,4 +107,30 @@ describe("AnalyticsDashboard", () => {
     });
     expect(Object.keys(consumers).length).toBeGreaterThanOrEqual(1);
   });
+
+  test("keeps the logical ids of the kit-provisioned resources stable", () => {
+    const template = makeTemplate();
+
+    const tables = template.findResources("AWS::DynamoDB::GlobalTable");
+    expect(Object.keys(tables)).toContain("DashboardUsersTable6BE9CA05");
+    const usersTable = tables["DashboardUsersTable6BE9CA05"];
+    expect(usersTable?.DeletionPolicy).toBe("Retain");
+    expect(usersTable?.Properties.GlobalSecondaryIndexes).toEqual([
+      {
+        IndexName: "reverse",
+        KeySchema: [
+          { AttributeName: "sk", KeyType: "HASH" },
+          { AttributeName: "pk", KeyType: "RANGE" },
+        ],
+        Projection: { ProjectionType: "ALL" },
+      },
+    ]);
+
+    expect(Object.keys(template.findResources("AWS::Lambda::Function"))).toContain(
+      "DashboardAuthConsumer934D2353",
+    );
+    expect(Object.keys(template.findResources("AWS::Events::Rule"))).toContain(
+      "DashboardAuthEventsRuleDB5F798F",
+    );
+  });
 });

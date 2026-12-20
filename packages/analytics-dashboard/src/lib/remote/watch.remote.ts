@@ -1,8 +1,8 @@
 import { getRequestEvent, query } from "$app/server";
 import type { WatchEntryRecord, WatchMode, WatchStatsRecord } from "@beesolve/analytics-processor";
+import { requireUser, toRemoteError } from "@beesolve/dashboard-kit/server/httpErrors.ts";
 import * as v from "valibot";
 
-import { requireUser, toRemoteError } from "#lib/server/httpErrors.js";
 import {
   defaultWindowSize,
   hitsForPeriod,

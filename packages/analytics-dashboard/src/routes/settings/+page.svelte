@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formatPattern } from "#lib/labels.js";
-  import { deleteUser, inviteUser, listUsers } from "#lib/remote/users.remote.js";
+  import { deleteUser, inviteUser, listUsers } from "@beesolve/dashboard-kit/remote/users.remote.ts";
   import {
     addWatch,
     deleteWatch,

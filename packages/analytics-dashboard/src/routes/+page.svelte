@@ -7,7 +7,7 @@
 
   import PeriodPicker from "#lib/components/periodPicker.svelte";
   import AboutData from "#lib/components/aboutData.svelte";
-  import SummaryCard from "#lib/components/summaryCard.svelte";
+  import SummaryCard from "@beesolve/dashboard-kit/components/summaryCard.svelte";
   import Tooltip from "#lib/components/tooltip.svelte";
   import type { View } from "#lib/labels.js";
   import { formatPeriodLabel, formatPeriodTick, tierDescription, tierLabel } from "#lib/labels.js";

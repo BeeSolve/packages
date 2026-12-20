@@ -17,12 +17,11 @@ import {
 import { AnalyticsClient } from "@beesolve/analytics-processor/sdk";
 import { AuthClient } from "@beesolve/auth-service/sdk";
 import { createSessionHandle, type SessionContext } from "@beesolve/auth-service/sveltekit";
+import { Setup } from "@beesolve/dashboard-kit/server/setup.ts";
+import { Users } from "@beesolve/dashboard-kit/server/users.ts";
 import { Email } from "@beesolve/email-service/sdk";
 import { redirect } from "@sveltejs/kit";
 import { sequence, type Handle } from "@sveltejs/kit/hooks";
-
-import { Setup } from "#lib/server/setup.js";
-import { Users } from "#lib/server/users.js";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient(), {
   marshallOptions: {
@@ -70,6 +69,7 @@ const email = new Email();
 const publicPaths = new Set(["/sign-in", "/sign-in/verify", "/setup"]);
 
 const authGuard: Handle = async ({ event, resolve }) => {
+  event.locals.brand = "Analytics Dashboard";
   event.locals.services = {
     totals,
     breakdowns,
