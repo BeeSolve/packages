@@ -50,7 +50,7 @@
     "@beesolve/realtime-client": "workspace:^",
     "@beesolve/realtime-core": "workspace:^",
     "@beesolve/realtime-server": "workspace:^",
-    "kit-on-lambda": "^2.4.0",
+    "kit-on-lambda": "^2.4.3",
     "valibot": "catalog:"
   },
   "devDependencies": {

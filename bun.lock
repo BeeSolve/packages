@@ -56,7 +56,7 @@
         "@beesolve/lambda-fetch-api": "workspace:^",
         "@beesolve/lambda-function-url-protection": "workspace:^",
         "@beesolve/lambda-keep-active": "workspace:^",
-        "kit-on-lambda": "^2.4.0",
+        "kit-on-lambda": "^2.4.3",
         "valibot": "catalog:",
       },
       "devDependencies": {
@@ -204,7 +204,7 @@
         "@beesolve/lambda-fetch-api": "workspace:^",
         "@beesolve/lambda-function-url-protection": "workspace:^",
         "@beesolve/lambda-keep-active": "workspace:^",
-        "kit-on-lambda": "^2.4.0",
+        "kit-on-lambda": "^2.4.3",
         "valibot": "catalog:",
       },
       "devDependencies": {
@@ -251,7 +251,7 @@
         "@types/node": "catalog:",
         "aws-cdk-lib": "catalog:",
         "constructs": "catalog:",
-        "kit-on-lambda": "^2.4.0",
+        "kit-on-lambda": "^2.4.3",
         "svelte": "^5.59.2",
         "svelte-check": "^4.7.9",
         "typescript": "~6.0.3",
@@ -264,7 +264,7 @@
         "@sveltejs/kit": "^3.5.3",
         "aws-cdk-lib": "catalog:",
         "constructs": "catalog:",
-        "kit-on-lambda": "^2.4.0",
+        "kit-on-lambda": "^2.4.3",
         "svelte": "^5.59.2",
         "vite": "^8.4.0",
       },
@@ -320,7 +320,7 @@
         "@beesolve/realtime-client": "workspace:^",
         "@beesolve/realtime-core": "workspace:^",
         "@beesolve/realtime-server": "workspace:^",
-        "kit-on-lambda": "^2.4.0",
+        "kit-on-lambda": "^2.4.3",
         "valibot": "catalog:",
       },
       "devDependencies": {
@@ -715,7 +715,7 @@
         "aws-cdk": "catalog:",
         "aws-cdk-lib": "catalog:",
         "constructs": "catalog:",
-        "kit-on-lambda": "^2.4.0",
+        "kit-on-lambda": "^2.4.3",
         "react": "catalog:",
         "react-dom": "^19.3.1",
         "valibot": "catalog:",
@@ -824,7 +824,7 @@
         "@beesolve/realtime-client": "workspace:^",
         "@beesolve/realtime-core": "workspace:^",
         "@beesolve/realtime-server": "workspace:^",
-        "kit-on-lambda": "^2.4.0",
+        "kit-on-lambda": "^2.4.3",
         "valibot": "catalog:",
       },
       "devDependencies": {
@@ -1675,7 +1675,7 @@
 
     "jsonc-parser": ["jsonc-parser@3.3.1", "", {}, "sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ=="],
 
-    "kit-on-lambda": ["kit-on-lambda@2.4.0", "", { "dependencies": { "@beesolve/cdk-constructs": "^1.2.0", "@beesolve/lambda-bun-runtime": "^4.10500.1", "@beesolve/lambda-fetch-api": "^2.1.6", "@beesolve/lambda-function-url-protection": "^1.0.2", "@beesolve/lambda-keep-active": "^2.3.0" }, "peerDependencies": { "@sveltejs/kit": "^3.5.2", "aws-cdk-lib": "^2.278.0", "constructs": "^10.8.1" } }, "sha512-hkPqQPRViiDmiraAZRSh6i8SB6pxM5yj920cI9gjYvMpjuoECsySz56ZiJyBBF6j6MHq/g8pCACukcwROtcnIQ=="],
+    "kit-on-lambda": ["kit-on-lambda@2.4.3", "", { "dependencies": { "@beesolve/cdk-constructs": "^3.1.0", "@beesolve/lambda-bun-runtime": "^4.10500.1", "@beesolve/lambda-fetch-api": "^2.1.6", "@beesolve/lambda-function-url-protection": "^2.0.0", "@beesolve/lambda-keep-active": "^2.3.0" }, "peerDependencies": { "@sveltejs/kit": "^3.5.2", "aws-cdk-lib": "^2.278.0", "constructs": "^10.8.1" } }, "sha512-jRSxOtDzEUdH3Qc4NtmxfR7MkdSijml5WjMytez6rt9nSMz2a1+3cUNI3ByiagURUvKYu3f7VW1DYrTbu9Go7g=="],
 
     "launch-editor": ["launch-editor@2.14.2", "", { "dependencies": { "picocolors": "^1.1.1", "shell-quote": "^1.10.0" } }, "sha512-NHJEb30MGBCkmZXLZwz25t37QR4aY03ZzPYUJXOJaOa92uWwExI9SBQUuIznBYc1xkD7cJNGX7oc3Nl3sq2kQQ=="],
 
@@ -1981,9 +1981,9 @@
 
     "dom-serializer/entities": ["entities@4.5.0", "", {}, "sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw=="],
 
-    "kit-on-lambda/@beesolve/lambda-bun-runtime": ["@beesolve/lambda-bun-runtime@4.10500.1", "", { "peerDependencies": { "aws-cdk-lib": "^2.278.0", "constructs": "^10.4.5" }, "bin": { "bun-lambda-runtime": "dist/cli.js" } }, "sha512-SArw6D60kuEkoTmdpCn1her8y/gKhb+z6ae+nMNMNtBNJcy/mgu1aN48F4N9Hgek3dFXSNBPaT3pOTfivIsXtA=="],
+    "kit-on-lambda/@beesolve/cdk-constructs": ["@beesolve/cdk-constructs@3.1.0", "", { "dependencies": { "@beesolve/helpers": "^1.0.1", "esbuild": "^0.28.2" }, "peerDependencies": { "aws-cdk-lib": "^2.278.0", "constructs": "^10.8.1", "typescript": "^7.0.2" }, "optionalPeers": ["typescript"] }, "sha512-yUVxaE7lwk4V+2uxXScrxa3usDcwliggASCAM6QfygCKDvWcLr3Zd9KxSzDdXNeamp6Jt9KK80mybtYPyNH8aQ=="],
 
-    "kit-on-lambda/@beesolve/lambda-function-url-protection": ["@beesolve/lambda-function-url-protection@1.1.0", "", { "dependencies": { "@types/aws-lambda": "^8.10.164" }, "peerDependencies": { "aws-cdk-lib": "^2.278.0", "constructs": "^10.8.1", "typescript": "^7.0.2" }, "optionalPeers": ["typescript"] }, "sha512-+bWcDTv49DRapozc2TOg7bmefRxiSHi8g3oYt5pEU2LQBBq0p6IKQXoXKtdRNzI4wQ89OG5cFVOYU97byKaM2g=="],
+    "kit-on-lambda/@beesolve/lambda-bun-runtime": ["@beesolve/lambda-bun-runtime@4.10500.1", "", { "peerDependencies": { "aws-cdk-lib": "^2.278.0", "constructs": "^10.4.5" }, "bin": { "bun-lambda-runtime": "dist/cli.js" } }, "sha512-SArw6D60kuEkoTmdpCn1her8y/gKhb+z6ae+nMNMNtBNJcy/mgu1aN48F4N9Hgek3dFXSNBPaT3pOTfivIsXtA=="],
 
     "libmime/iconv-lite": ["iconv-lite@0.7.3", "", { "dependencies": { "safer-buffer": ">= 2.1.2 < 3.0.0" } }, "sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ=="],
 

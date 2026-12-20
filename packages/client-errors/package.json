@@ -50,7 +50,7 @@
     "@beesolve/lambda-fetch-api": "workspace:^",
     "@beesolve/lambda-function-url-protection": "workspace:^",
     "@beesolve/lambda-keep-active": "workspace:^",
-    "kit-on-lambda": "^2.4.0",
+    "kit-on-lambda": "^2.4.3",
     "valibot": "catalog:"
   },
   "devDependencies": {
