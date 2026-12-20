@@ -2,16 +2,28 @@
   import { type ErrorStatus, statusLabels } from "#lib/errorGroups.ts";
 
   let { status, regressed = false }: { status: ErrorStatus; regressed?: boolean } = $props();
-
-  const colors: Record<ErrorStatus, string> = {
-    new: "var(--error)",
-    inProgress: "var(--warning)",
-    resolved: "var(--success)",
-    ignored: "var(--fg-5)",
-  };
 </script>
 
-<span class="tag" style="--tag-color: {colors[status]}">{statusLabels[status]}</span>
+<span class="tag status-{status}">{statusLabels[status]}</span>
 {#if regressed}
-  <span class="tag" style="--tag-color: var(--warning)">Regressed</span>
+  <span class="tag status-regressed">Regressed</span>
 {/if}
+
+<style>
+  .tag.status-new {
+    --tag-color: var(--error);
+  }
+
+  .tag.status-inProgress,
+  .tag.status-regressed {
+    --tag-color: var(--warning);
+  }
+
+  .tag.status-resolved {
+    --tag-color: var(--success);
+  }
+
+  .tag.status-ignored {
+    --tag-color: var(--fg-5);
+  }
+</style>

@@ -54,17 +54,17 @@
     {/each}
   </div>
 
-  <div class="layout-card" style="--min-card-width: 11rem; --gap: var(--vs-base);">
+  <div class="layout-card">
     <SummaryCard label="Open" value={result.summary.open.toLocaleString()} flagged={result.summary.open > 0} />
     <SummaryCard label="In progress" value={result.summary.inProgress.toLocaleString()} />
     <SummaryCard label="Occurrences" value={result.summary.occurrences.toLocaleString()} />
     <SummaryCard label="Distinct users" value={result.summary.users.toLocaleString()} />
   </div>
 
-  <div class="tabs boxed" style="--tab-count: {statusTabs.length}">
-    {#each statusTabs as tab, index (tab)}
+  <div class="tabs boxed">
+    {#each statusTabs as tab (tab)}
       {@const groups = result.groups.filter((group) => inTab({ status: group.status, tab }))}
-      <details name="status" open={tab === "active"} style="--n: {index + 1}">
+      <details name="status" open={tab === "active"}>
         <summary>{tabLabels[tab]} ({result.counts[tab]})</summary>
         {#if groups.length === 0}
           <p>No errors.</p>
@@ -109,7 +109,33 @@
   }
 
   .layout-card {
+    --min-card-width: 11rem;
+    --gap: var(--vs-base);
     margin-block-end: var(--vs-l);
+  }
+
+  .tabs {
+    --tab-count: 5;
+  }
+
+  .tabs details:nth-of-type(1) {
+    --n: 1;
+  }
+
+  .tabs details:nth-of-type(2) {
+    --n: 2;
+  }
+
+  .tabs details:nth-of-type(3) {
+    --n: 3;
+  }
+
+  .tabs details:nth-of-type(4) {
+    --n: 4;
+  }
+
+  .tabs details:nth-of-type(5) {
+    --n: 5;
   }
 
   small {

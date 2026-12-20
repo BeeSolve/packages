@@ -27,7 +27,7 @@ The package builds a SvelteKit dashboard into `dist/build`. It reads `CLIENT_ERR
 `import { ClientErrorsReporter, ClientErrorsDashboard } from "@beesolve/client-errors/cdk"`.
 
 - `new ClientErrorsReporter(scope, id, { auth, distribution, reportPath?, ttlDays?, isProd?, removalPolicy?, warmer? })` adds the errors table, the report Lambda and one exact-path behavior (`reportPath`, default `/report-error`) to the host distribution. `auth` is the host app's `AuthGateway`. Exposes `table` and `ttlDays`.
-- `new ClientErrorsDashboard(scope, id, { auth, reporter, emailSender, responseHeadersPolicy? })` adds the dashboard on its own distribution with its own `AuthGateway`. Exposes `distribution`.
+- `new ClientErrorsDashboard(scope, id, { auth, reporter, emailSender, responseHeadersPolicy? })` adds the dashboard on its own distribution with its own `AuthGateway`. Exposes `distribution`. Without `responseHeadersPolicy` it creates a policy with the strict CSP header-only directives (`frame-ancestors`, `base-uri`, `form-action`, `object-src`) and attaches it to every non-`/auth/*` behavior.
 - `reportPath` must match the `endpoint` option of `reportClientErrors`. See the README for the props tables.
 
 ## Working Examples

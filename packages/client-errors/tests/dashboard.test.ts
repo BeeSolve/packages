@@ -10,6 +10,7 @@ import {
   groupEvents,
   inTab,
   setStatusSchema,
+  statusTabs,
   summarize,
   tabCounts,
   windowOptions,
@@ -227,5 +228,9 @@ describe("setStatusSchema", () => {
     expect(
       v.safeParse(setStatusSchema, { fingerprint: "0123456789abcdef", status: "done" }).success,
     ).toBe(false);
+  });
+
+  it("keeps five status tabs because the home page tab CSS hardcodes five tabs", () => {
+    expect(statusTabs).toHaveLength(5);
   });
 });

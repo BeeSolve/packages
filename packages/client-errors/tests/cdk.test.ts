@@ -5,6 +5,7 @@ import { App, RemovalPolicy, Stack } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { Distribution, ResponseHeadersPolicy } from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
+import { strictCsp } from "kit-on-lambda/csp";
 
 import { ClientErrorsDashboard, ClientErrorsReporter } from "../dist/cdk.js";
 
@@ -343,6 +344,40 @@ describe("ClientErrorsDashboard", () => {
     ).toBeDefined();
   });
 
+  test("creates a strict CSP response headers policy by default and uses it on every dashboard behavior", () => {
+    const { dashboardTemplate } = makeStack();
+
+    dashboardTemplate.resourceCountIs("AWS::CloudFront::ResponseHeadersPolicy", 1);
+    dashboardTemplate.hasResourceProperties("AWS::CloudFront::ResponseHeadersPolicy", {
+      ResponseHeadersPolicyConfig: {
+        SecurityHeadersConfig: {
+          ContentSecurityPolicy: {
+            ContentSecurityPolicy:
+              strictCsp().headers.securityHeadersBehavior.contentSecurityPolicy
+                .contentSecurityPolicy,
+            Override: false,
+          },
+        },
+      },
+    });
+    const [policyId] = Object.keys(
+      resourcesOfType(dashboardTemplate, "AWS::CloudFront::ResponseHeadersPolicy"),
+    );
+    expect(policyId).toMatch(/^DashboardResponseHeadersPolicy/);
+    expectPolicyOnBehaviors({ template: dashboardTemplate, policyId: policyId ?? "" });
+  });
+
+  test("honors a passed response headers policy instead of creating the default", () => {
+    const { dashboardTemplate } = makeStack({ withHeadersPolicy: true });
+
+    dashboardTemplate.resourceCountIs("AWS::CloudFront::ResponseHeadersPolicy", 1);
+    const [policyId] = Object.keys(
+      resourcesOfType(dashboardTemplate, "AWS::CloudFront::ResponseHeadersPolicy"),
+    );
+    expect(policyId).toMatch(/^Headers/);
+    expectPolicyOnBehaviors({ template: dashboardTemplate, policyId: policyId ?? "" });
+  });
+
   test("gives the dashboard handler read and write actions on the errors table and its env", () => {
     const { template, dashboardTemplate } = makeStack();
     const handlerId = Object.entries(
@@ -412,3 +447,21 @@ describe("ClientErrorsDashboard", () => {
     );
   });
 });
+
+function expectPolicyOnBehaviors(props: { template: Template; policyId: string }): void {
+  const [distribution] = Object.values(
+    props.template.findResources("AWS::CloudFront::Distribution"),
+  );
+  const config = distribution?.Properties.DistributionConfig;
+  const behaviors = [
+    config.DefaultCacheBehavior,
+    ...config.CacheBehaviors.filter(
+      (behavior: { PathPattern: string }) => behavior.PathPattern !== "/auth/*",
+    ),
+  ];
+
+  expect(behaviors.length).toBeGreaterThan(1);
+  for (const behavior of behaviors) {
+    expect(behavior.ResponseHeadersPolicyId).toEqual({ Ref: props.policyId });
+  }
+}

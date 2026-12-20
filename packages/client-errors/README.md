@@ -70,12 +70,12 @@ The instance exposes `table` and `ttlDays`. Invalid `reportPath` or `ttlDays` th
 
 `ClientErrorsDashboard` creates the SvelteKit site on its own distribution, a users table, sign-in e-mails and the auth events consumer. It gets read and write access to the errors table because it stores status items. When the reporter is in another stack, CDK adds the cross-stack reference.
 
-| Prop                    | Type                     | Default  | Description                                           |
-| ----------------------- | ------------------------ | -------- | ----------------------------------------------------- |
-| `auth`                  | `AuthGateway`            | required | The dashboard's own gateway, separate from the host's |
-| `reporter`              | `ClientErrorsReporter`   | required | Supplies the errors table and `ttlDays`               |
-| `emailSender`           | `{ name, emailAddress }` | required | Sender of the sign-in e-mails                         |
-| `responseHeadersPolicy` | `IResponseHeadersPolicy` | none     | Attached to the default and static asset behaviors    |
+| Prop                    | Type                     | Default           | Description                                                                                                                                                                                             |
+| ----------------------- | ------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                  | `AuthGateway`            | required          | The dashboard's own gateway, separate from the host's                                                                                                                                                   |
+| `reporter`              | `ClientErrorsReporter`   | required          | Supplies the errors table and `ttlDays`                                                                                                                                                                 |
+| `emailSender`           | `{ name, emailAddress }` | required          | Sender of the sign-in e-mails                                                                                                                                                                           |
+| `responseHeadersPolicy` | `IResponseHeadersPolicy` | strict CSP policy | Attached to the default and static asset behaviors. The default sends `frame-ancestors`, `base-uri`, `form-action` and `object-src` as a real header (CloudFront allows 20 custom policies per account) |
 
 The instance exposes `distribution`. Because the dashboard distribution is created by the construct, set the `frontendUri` of `dashboardAuth` to its URL after the first deploy.
 

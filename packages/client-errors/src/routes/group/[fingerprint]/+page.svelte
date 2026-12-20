@@ -74,7 +74,7 @@
       {/if}
     </section>
 
-    <section class="layout-card" style="--min-card-width: 11rem; --gap: var(--vs-base);">
+    <section class="layout-card">
       <SummaryCard label="Occurrences" value={result.group.count.toLocaleString()} />
       <SummaryCard label="Users" value={result.group.userCount.toLocaleString()} />
       <SummaryCard label="First seen" value={formatTime(result.group.firstSeen)} />
@@ -115,6 +115,11 @@
 </svelte:boundary>
 
 <style>
+  .layout-card {
+    --min-card-width: 11rem;
+    --gap: var(--vs-base);
+  }
+
   .head,
   .controls {
     align-items: center;
