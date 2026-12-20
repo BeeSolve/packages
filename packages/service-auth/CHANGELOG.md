@@ -1,5 +1,11 @@
 # @beesolve/auth-service
 
+## 2.4.0
+
+### Minor Changes
+
+- 7d6b2b8: `AuthGateway` exposes the `frontendUri` it was created with. SSR handlers behind its HTTP API can set it as `ORIGIN`, so `@beesolve/lambda-fetch-api` builds request URLs from the public origin instead of the API Gateway host.
+
 ## 2.3.0
 
 ### Minor Changes

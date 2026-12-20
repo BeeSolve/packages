@@ -1,6 +1,6 @@
 {
   "name": "@beesolve/client-errors",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Browser error reporting for apps behind CloudFront: silent report endpoint, DynamoDB storage and a dashboard",
   "homepage": "https://github.com/BeeSolve/packages/tree/main/packages/client-errors#readme",
   "license": "MIT",
