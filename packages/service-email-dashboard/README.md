@@ -113,8 +113,10 @@ message, so the message is broadcast. Use one scope per app and stage. Cost and 
 ## Data layer (remote functions)
 
 The dashboard reads and writes its data through SvelteKit remote functions, not
-`+page.server.ts` `load`/`actions`. Definitions live in `src/lib/remote/*.remote.ts`,
-organized by domain area (`overview`, `messages`, `recipients`, `users`, `setup`):
+`+page.server.ts` `load`/`actions`. Email definitions live in `src/lib/remote/*.remote.ts`,
+organized by domain area (`overview`, `messages`, `recipients`). Users and setup pages, data
+access and remote functions come from the shared private `@beesolve/dashboard-kit`, which is
+bundled at build time; this dashboard does not scope users to domains:
 
 - `query(...)` for reads (overview, message list, message detail, recipients list,
   recipient detail). URL filters such as `year`/`month`/`cursor` are passed as
@@ -129,7 +131,7 @@ Each function reads request context via `getRequestEvent().locals` (`locals.user
 live inside the remote functions. After a mutation, the relevant `query(...).refresh()`
 is called for a single-flight UI update.
 
-Error mapping is centralized in [`src/lib/server/httpErrors.ts`](./src/lib/server/httpErrors.ts):
+Error mapping comes from the kit's `httpErrors`:
 `toRemoteError(error, { redirectOnUnauthorized })` turns domain errors into SvelteKit
 `error()`/`redirect()`, and `requireUser(user)` guards a present session. Call
 `toRemoteError(...)` directly inside a `catch` - never `throw` its result.

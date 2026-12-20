@@ -50,13 +50,13 @@
     "@beesolve/realtime-client": "workspace:^",
     "@beesolve/realtime-core": "workspace:^",
     "@beesolve/realtime-server": "workspace:^",
-    "@drop-in/graffiti": "^4.30.0",
-    "kit-on-lambda": "^2.2.0",
+    "kit-on-lambda": "^2.4.0",
     "valibot": "catalog:"
   },
   "devDependencies": {
+    "@beesolve/dashboard-kit": "workspace:^",
     "@standard-schema/spec": "catalog:",
-    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/kit": "^3.5.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/aws-lambda": "catalog:",
     "@types/bun": "catalog:",

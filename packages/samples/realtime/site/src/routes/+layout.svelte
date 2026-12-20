@@ -1,5 +1,5 @@
 <script lang="ts">
-  import "@drop-in/graffiti";
+  import "@beesolve/dashboard-kit/graffiti";
 
   let { children } = $props();
 </script>

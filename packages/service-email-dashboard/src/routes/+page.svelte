@@ -2,7 +2,7 @@
   import { page } from "$app/state";
 
   import MessageStatusBadge from "#lib/components/messageStatusBadge.svelte";
-  import SummaryCard from "#lib/components/summaryCard.svelte";
+  import SummaryCard from "@beesolve/dashboard-kit/components/summaryCard.svelte";
   import { messageChanged } from "#lib/messageEvents.js";
   import { getOverview } from "#lib/remote/overview.remote.js";
   import { subscribeRealtime } from "#lib/subscribeRealtime.svelte.js";

@@ -2,18 +2,18 @@ import { fileURLToPath } from "node:url";
 
 import type { AuthGateway } from "@beesolve/auth-service/cdk";
 import { Nodejs26Function, SqsWithDlq } from "@beesolve/cdk-constructs";
+import {
+  addAuthEventConsumer,
+  addDashboardAuthBehaviors,
+  authorizedDashboardOrigin,
+} from "@beesolve/dashboard-kit/cdk";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Realtime } from "@beesolve/realtime-server/cdk";
-import { Duration, Fn, type RemovalPolicy } from "aws-cdk-lib";
-import type {
-  CfnDistribution,
-  Distribution,
-  IResponseHeadersPolicy,
-} from "aws-cdk-lib/aws-cloudfront";
-import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
+import { Duration, type RemovalPolicy } from "aws-cdk-lib";
+import type { Distribution, IResponseHeadersPolicy } from "aws-cdk-lib/aws-cloudfront";
 import { AttributeType, Billing, ProjectionType, TableV2 } from "aws-cdk-lib/aws-dynamodb";
 import { Rule } from "aws-cdk-lib/aws-events";
-import { LambdaFunction, SqsQueue } from "aws-cdk-lib/aws-events-targets";
+import { SqsQueue } from "aws-cdk-lib/aws-events-targets";
 import { InvokeMode } from "aws-cdk-lib/aws-lambda";
 import {
   BlockPublicAccess,
@@ -103,30 +103,18 @@ export class EmailServiceDashboard extends Construct {
       buildDirectory,
       responseHeadersPolicy: props.responseHeadersPolicy,
       toDefaultOrigin: ({ handler }) => {
-        props.auth.addAuthorizedEndpoint({ lambda: handler, path: "/{proxy+}" });
-        props.auth.grantSdkAccess(handler);
+        const origin = authorizedDashboardOrigin({ auth: props.auth, handler });
         table.grantReadWriteData(handler);
         requests.grantRead(handler);
         handler.addEnvironment("DASHBOARD_TABLE_NAME", table.tableName);
         handler.addEnvironment("DASHBOARD_REVERSE_INDEX", reverseIndexName);
         handler.addEnvironment("DASHBOARD_REQUESTS_BUCKET", requests.bucketName);
 
-        if (props.auth.api.url == null) throw new Error("Unexpected error - missing api url");
-        return new HttpOrigin(Fn.parseDomainName(props.auth.api.url));
+        return origin;
       },
     });
 
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const cfnDist = site.distribution.node.defaultChild as CfnDistribution;
-    cfnDist.addPropertyOverride("DistributionConfig.DefaultCacheBehavior.FunctionAssociations", [
-      {
-        EventType: "viewer-request",
-        FunctionARN: props.auth.ensureCookieFunction.functionArn,
-      },
-    ]);
-
-    const authBehaviour = props.auth.createAuthBehavior(site.distribution);
-    site.distribution.addBehavior("/auth/*", authBehaviour.origin, authBehaviour);
+    addDashboardAuthBehaviors({ auth: props.auth, distribution: site.distribution });
 
     const emails = new Emails(this, "Emails", {
       defaultSender: props.emailSender,
@@ -134,23 +122,12 @@ export class EmailServiceDashboard extends Construct {
 
     emails.grantAccess(site.handler);
 
-    const authConsumer = new Nodejs26Function(this, "AuthConsumer", {
-      description: "Email service dashboard auth events consumer — sends OTP emails",
+    addAuthEventConsumer({
+      scope: this,
+      auth: props.auth,
+      emails,
       entry: `${dir}authConsumer/`,
-      handler: "authConsumer.handler",
-      memorySize: 256,
-      timeout: Duration.seconds(10),
-    });
-
-    emails.grantAccess(authConsumer);
-
-    new Rule(this, "AuthEventsRule", {
-      eventBus: props.auth.eventBus,
-      eventPattern: {
-        source: [props.auth.eventSource],
-        detailType: ["EmailCodeAuth", "UnsuccessfulAuth"],
-      },
-      targets: [new LambdaFunction(authConsumer)],
+      description: "Email service dashboard auth events consumer — sends OTP emails",
     });
 
     const eventConsumer = new Nodejs26Function(this, "EventConsumer", {

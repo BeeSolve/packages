@@ -1,6 +1,5 @@
 import { getRequestEvent, query } from "$app/server";
-
-import { toRemoteError } from "#lib/server/httpErrors.js";
+import { toRemoteError } from "@beesolve/dashboard-kit/server/httpErrors.ts";
 
 export const getOverview = query(async () => {
   const { locals } = getRequestEvent();

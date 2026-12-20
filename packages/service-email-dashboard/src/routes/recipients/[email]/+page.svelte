@@ -3,7 +3,7 @@
 
   import MessageStatusBadge from "#lib/components/messageStatusBadge.svelte";
   import MonthPicker from "#lib/components/monthPicker.svelte";
-  import SummaryCard from "#lib/components/summaryCard.svelte";
+  import SummaryCard from "@beesolve/dashboard-kit/components/summaryCard.svelte";
   import { getRecipient } from "#lib/remote/recipients.remote.js";
 
   let { data } = $props();

@@ -52,4 +52,21 @@ describe("EmailServiceDashboard", () => {
       expect(behavior.ResponseHeadersPolicyId).toBeDefined();
     }
   });
+
+  test("keeps the logical ids of the auth and data resources stable", () => {
+    const template = makeTemplate();
+
+    expect(Object.keys(template.findResources("AWS::DynamoDB::GlobalTable"))).toContain(
+      "DashboardTable85F7C0B3",
+    );
+    expect(Object.keys(template.findResources("AWS::Lambda::Function"))).toEqual(
+      expect.arrayContaining(["DashboardAuthConsumer934D2353", "DashboardEventConsumer2282371A"]),
+    );
+    expect(Object.keys(template.findResources("AWS::Events::Rule"))).toEqual(
+      expect.arrayContaining([
+        "DashboardAuthEventsRuleDB5F798F",
+        "DashboardEmailEventsRule13A4EE79",
+      ]),
+    );
+  });
 });
