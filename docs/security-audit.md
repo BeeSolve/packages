@@ -51,7 +51,7 @@ Updated after the first fix round (PR #164) and the follow-up round. "Fixed" mea
 | 8   | Documented   | Design choice: the authorizer allows invalid sessions so apps can redirect to sign-in. Documented in `service-auth` `docs/how-to/security.md`.                                                                                                                                                                  |
 | 9   | Partly fixed | Null check added, `ORIGIN` documented, `ORIGIN` set in seven samples. The three dashboards do not know their own URL and do not set it yet (see open questions).                                                                                                                                                |
 | 10  | Not started  | See open questions.                                                                                                                                                                                                                                                                                             |
-| 11  | Fixed        | `StaticWebsite` uses a private bucket with CloudFront OAC (cdk-constructs ADR-003, major release). See "Spike: OAC versus Referer".                                                                                                                                                                             |
+| 11  | Fixed        | `StaticWebsite` uses a private bucket with CloudFront OAC; `refererId` removed (#168, `@beesolve/cdk-constructs` 2.0.0, cdk-constructs ADR-003). See "Spike: OAC versus Referer".                                                                                                                               |
 | 12  | Fixed        |                                                                                                                                                                                                                                                                                                                 |
 | 13  | Fixed        | Optional HMAC hashing of values (default off). Lookup by value only is documented as not for security or sensitive flows: with an unknown value there is no record to consume, so only a per-caller limit (IP or WAF) can throttle it.                                                                          |
 | 14  | Documented   |                                                                                                                                                                                                                                                                                                                 |
@@ -115,9 +115,31 @@ Hits are equal within noise. Misses cost B 5 to 20 ms at the median, paid once p
 | `/nested/route` (SPA) | 200 `index.html`  | 200 `index.html`                                                   |
 | `/missing.js`         | 200 HTML fallback | 404 (needs `s3:ListBucket` for the OAC principal)                  |
 
-Not available on the REST origin: website routing rules, `x-amz-website-redirect-location` and the website error document. The construct uses none of them. Not tested: the MPA custom 404 page on B.
+Not available on the REST origin: website routing rules, `x-amz-website-redirect-location` and the website error document. The construct uses none of them. The MPA custom 404 page was tested in a second spike (below).
 
-**Recommendation.** Move `StaticWebsite` to a private bucket with `S3BucketOrigin.withOriginAccessControl` and remove `refererId`. Add a viewer-request function for directory index, plus the SPA rewrite in SPA mode. The change is breaking and needs a major bump (`@beesolve/cdk-constructs` is at 1.2.0). Test the MPA 404 page and the `/dir` redirect on the real construct first. Keep the website endpoint only as an opt-in if someone needs routing rules or per-object redirects. Commit 8bcf6d8 already moved dmarc-dashboard to a REST origin with OAC through kit-on-lambda, so there is precedent.
+**Recommendation.** Move `StaticWebsite` to a private bucket with `S3BucketOrigin.withOriginAccessControl` and remove `refererId`. Add a viewer-request function for directory index, plus the SPA rewrite in SPA mode. `refererId` was a public prop, so removing it is a breaking change and needs a major bump. This was implemented in #168 and released as `@beesolve/cdk-constructs` 2.0.0 (the spike ran against 1.2.0). Keep the website endpoint only as an opt-in if someone needs routing rules or per-object redirects. Commit 8bcf6d8 already moved dmarc-dashboard to a REST origin with OAC through kit-on-lambda, so there is precedent.
+
+**MPA custom 404 spike.** Reproduced `multiPageApplication` mode (404 mapped to `/404.html` with status 404, 5 minute TTL) on A and on four OAC variants. The construct has no directory-index function today because the website endpoint does that work, so B uses a minimal viewer-request rewrite (`/x/` and `/x` to `/x/index.html`, no redirect).
+
+| URL                                                                                    | A (website + Referer)         | B2 (OAC + `s3:ListBucket`)    | B1 (OAC, no ListBucket) |
+| -------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------- | ----------------------- |
+| `/`, `/about/`, `/blog/post-1/`, `/assets/app.js`                                      | 200                           | 200                           | 200                     |
+| `/about`                                                                               | 302 to `/about/`              | 200 (rewrite, no redirect)    | 200                     |
+| missing page, nested, `.js`, `/about/missing`, missing dir with trailing slash, `?x=1` | 404 with the `/404.html` body | 404 with the `/404.html` body | 403 with raw S3 XML     |
+| HEAD on a missing page                                                                 | 404 `text/html`               | 404 `text/html`               | 403 `application/xml`   |
+
+- B3 (no ListBucket, both 403 and 404 mapped to `/404.html` with status 404) also serves the 404 page, but a mapped 403 is not negatively cached, so every missing-path request reaches S3, and real 403s such as a broken bucket policy are shown as 404 pages.
+- A redirect function (`/x` to `/x/`) turns every missing extensionless path into a 301 before the 404 and drops the query string. Not recommended.
+- With `s3:ListBucket` granted only through `AWS:SourceArn`, no bucket listing leaked (`/?list-type=2` serves the home page).
+- Error caching: a missing key stays 404 for about 5 minutes after the file is uploaded, on A and B2 alike.
+- CSP and nosniff are applied to the 404 page in all variants. `permissions-policy` is missing on every 404 and on function-generated redirects, including A, because the viewer-response function does not run on custom error bodies. This gap exists today and is independent of OAC. Moving the header into the response headers policy fixes it.
+
+**Conclusion.** OAC has no functional gap in MPA mode. The construct change needed:
+
+1. A directory-index rewrite function. `/about` then serves 200 directly instead of a 302, so relative links on such a page resolve against `/`. Mention this in the changeset.
+2. `s3:ListBucket` on the bucket ARN for the distribution only (`AWS:SourceArn`). This is the minimal-privilege option and behaves like A, including the 5 minute negative cache. Keep it in all modes, including `customErrorPage: false`.
+3. `S3BucketOrigin.withOriginAccessControl` instead of `HttpOrigin`. Drop `refererId`, `websiteIndexDocument` and the Referer policy statement.
+4. SPA mode needs its own rewrite. It was only tested in the first spike with a hand-written function.
 
 ## High
 

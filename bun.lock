@@ -316,7 +316,7 @@
     },
     "packages/file-storage": {
       "name": "@beesolve/file-storage",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "dependencies": {
         "@beesolve/cdk-constructs": "workspace:^",
         "@beesolve/cdk-email-alarms": "workspace:^",
@@ -436,7 +436,7 @@
     },
     "packages/image-optimizer": {
       "name": "@beesolve/image-optimizer",
-      "version": "0.5.1",
+      "version": "0.6.0",
       "dependencies": {
         "@beesolve/lambda-bun-runtime": "catalog:",
         "@beesolve/lambda-keep-active": "workspace:^",
@@ -462,7 +462,7 @@
     },
     "packages/image-optimizer-local": {
       "name": "@beesolve/image-optimizer-local",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "bin": {
         "image-optimizer-local": "./dist/cli.js",
       },
@@ -679,7 +679,7 @@
     },
     "packages/service-auth": {
       "name": "@beesolve/auth-service",
-      "version": "2.1.1",
+      "version": "2.2.0",
       "dependencies": {
         "@aws-sdk/client-dynamodb": "catalog:",
         "@aws-sdk/client-eventbridge": "catalog:",
