@@ -94,7 +94,7 @@
   </section>
 
   {#if loadedRequest != null}
-    <RequestModal bind:open={modalOpen} request={loadedRequest} />
+    <RequestModal {messageId} bind:open={modalOpen} request={loadedRequest} />
   {/if}
 
   <h2>Per-recipient timeline</h2>

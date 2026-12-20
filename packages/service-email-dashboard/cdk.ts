@@ -6,6 +6,7 @@ import {
   addAuthEventConsumer,
   addDashboardAuthBehaviors,
   authorizedDashboardOrigin,
+  dashboardResponseHeadersPolicy,
 } from "@beesolve/dashboard-kit/cdk";
 import { Emails } from "@beesolve/email-service/cdk";
 import { Realtime } from "@beesolve/realtime-server/cdk";
@@ -44,7 +45,9 @@ export interface EmailServiceDashboardProps {
   /**
    * Response headers policy attached to the default behavior and every static asset behavior.
    *
-   * @default No response headers policy.
+   * @default A policy with the strict CSP header-only directives (`frame-ancestors`, `base-uri`,
+   * `form-action`, `object-src`). CloudFront allows 20 custom policies per account, so pass a shared
+   * one when many stacks share an account.
    */
   readonly responseHeadersPolicy?: IResponseHeadersPolicy;
 }
@@ -101,7 +104,9 @@ export class EmailServiceDashboard extends Construct {
       runtime: "node",
       invokeMode: InvokeMode.BUFFERED,
       buildDirectory,
-      responseHeadersPolicy: props.responseHeadersPolicy,
+      responseHeadersPolicy:
+        props.responseHeadersPolicy ??
+        dashboardResponseHeadersPolicy({ scope: this, id: "ResponseHeadersPolicy" }),
       toDefaultOrigin: ({ handler }) => {
         const origin = authorizedDashboardOrigin({ auth: props.auth, handler });
         table.grantReadWriteData(handler);
