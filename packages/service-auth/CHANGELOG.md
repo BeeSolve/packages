@@ -1,5 +1,19 @@
 # @beesolve/auth-service
 
+## 2.3.0
+
+### Minor Changes
+
+- 0f66aba: Add SDK command `sessionDelete`. It revokes one session of an account by the `id` returned by `sessionList`. It is a single conditional delete on the account's `userId`, so one account cannot revoke another account's session. An unknown session throws `NotFoundError`.
+- 3d512a5: Add opt-in `allowedOrigins` prop. When set, POST auth endpoints reject a request with a present `Origin` header that is not in the list with 403. Unset by default, so existing deployments are unchanged.
+
+### Patch Changes
+
+- Updated dependencies [e381d58]
+  - @beesolve/cdk-constructs@3.0.0
+  - @beesolve/lambda-keep-active@2.3.2
+  - @beesolve/sqs-handler@1.1.2
+
 ## 2.2.0
 
 ### Minor Changes

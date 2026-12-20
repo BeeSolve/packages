@@ -1,5 +1,11 @@
 # @beesolve/ip-info
 
+## 1.2.0
+
+### Minor Changes
+
+- 3d512a5: `enrichMany` now throws before any lookup when more than `maxEnrichLookups` (100) unique IPs are uncached. The constant is exported.
+
 ## 1.1.0
 
 ### Minor Changes

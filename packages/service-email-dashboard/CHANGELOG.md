@@ -1,5 +1,18 @@
 # @beesolve/email-service-dashboard
 
+## 1.4.2
+
+### Patch Changes
+
+- Updated dependencies [0f66aba]
+- Updated dependencies [3d512a5]
+- Updated dependencies [e381d58]
+  - @beesolve/auth-service@2.3.0
+  - @beesolve/cdk-constructs@3.0.0
+  - @beesolve/lambda-keep-active@2.3.2
+  - @beesolve/realtime-server@0.2.2
+  - @beesolve/email-service@2.0.2
+
 ## 1.4.1
 
 ### Patch Changes
