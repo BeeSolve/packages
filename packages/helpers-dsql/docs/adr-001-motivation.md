@@ -8,7 +8,7 @@ Accepted
 
 Aurora DSQL splits access control in two. IAM decides who may connect: `dsql:DbConnect` for custom database roles, `dsql:DbConnectAdmin` for `admin`. The database decides what a connection may touch: a role created with `CREATE ROLE ... WITH LOGIN`, mapped to an IAM principal with `AWS IAM GRANT`, and given table privileges with `GRANT`. IAM cannot restrict which database role a principal uses; the mapping lives in the cluster.
 
-The first DSQL consumer (expense-ease) wired this by hand: a CDK helper that granted `dsql:DbConnect` and set the connection env vars on every Lambda, a stack output with the comma-joined Lambda role ARNs, and an admin script that created one shared application role with `SELECT, INSERT, UPDATE, DELETE` on every table and mapped every Lambda to it. Every Lambda got the same full access, the role ARNs had to be copied from a stack output, mappings were only ever added, and the runtime side (Drizzle database factory, SQLSTATE helpers, retry handling) was app code that the next DSQL project would copy.
+The first DSQL consumer wired this by hand: a CDK helper that granted `dsql:DbConnect` and set the connection env vars on every Lambda, a stack output with the comma-joined Lambda role ARNs, and an admin script that created one shared application role with `SELECT, INSERT, UPDATE, DELETE` on every table and mapped every Lambda to it. Every Lambda got the same full access, the role ARNs had to be copied from a stack output, mappings were only ever added, and the runtime side (Drizzle database factory, SQLSTATE helpers, retry handling) was app code that the next DSQL project would copy.
 
 ## Decision
 

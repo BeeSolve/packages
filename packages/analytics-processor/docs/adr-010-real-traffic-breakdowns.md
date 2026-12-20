@@ -38,7 +38,7 @@ should both ship.
 
 ### `sc-content-type` availability: forward-only
 
-Measured against the live `barlog.sk` tables:
+Measured against the live tables of a production site:
 
 - **v2 live delivery does not carry `sc-content-type` yet.** The live
   `cf_logs_table` has exactly ten columns because the CDK logging record-fields
@@ -48,7 +48,7 @@ Measured against the live `barlog.sk` tables:
   table does contain `sc-content-type` (and current compaction drops it), so
   re-compaction _could_ recover history - but by decision that is out of scope.
   No re-compaction or history backfill is run. The compaction column map is
-  still corrected so the code is right, but it is not executed for `barlog.sk`.
+  still corrected so the code is right, but it is not executed for the existing production site.
 
 So the `real` and `watch` tiers have no historical data; both start accumulating
 from the redeploy. This is intentional: historical totals are known to be
@@ -165,8 +165,8 @@ Forward-only, no history:
 
 Historical data is treated as wrong and is **not** backfilled or re-compacted.
 The `compactColumnMap` is corrected (so the code is right for future use) but is
-not executed for `barlog.sk`. The `watch` tier likewise accumulates forward from
-the redeploy; it is not backfilled over history for `barlog.sk`.
+not executed for the existing production site. The `watch` tier likewise accumulates forward from
+the redeploy; it is not backfilled over history for the existing production site.
 
 The `--tier` + `--force` backfill levers still ship as general operator tooling
 (another project may want to backfill), but running them is out of scope here.
@@ -233,7 +233,7 @@ marker-ignoring source hacks and any change to the scheduled pipeline.
 
 ## Cost
 
-Measured against the live `barlog.sk` v2 logs (eu-central-1, $5.00/TB scanned):
+Measured against the live v2 logs of a production site (eu-central-1, $5.00/TB scanned):
 
 - Entire log history on S3: **1,262 objects, 5.22 MB total.**
 - Column-pruned Athena scan of the real query columns: **~0.015 MB for one
@@ -243,7 +243,7 @@ Measured against the live `barlog.sk` v2 logs (eu-central-1, $5.00/TB scanned):
 
 Ongoing, the two added tiers are two extra hourly queries:
 `2 x 24 x 30 = 1,440` queries/month at the 10 MB floor = ~14.4 GB billed =
-**~$0.07/month incremental.** No history backfill is run for `barlog.sk`, so
+**~$0.07/month incremental.** No history backfill is run for the existing production site, so
 there is no one-time backfill cost. DynamoDB cost (small on-demand items under
 the 90-day hourly TTL) is a fraction of a cent. Athena cost is not a constraint
 at this scale.
@@ -290,6 +290,6 @@ one-off full reprocess.
   predicate
 - `command/backfill.ts` - the CLI gaining `--tier` and `--force`
 - `command/compact.ts` `compactColumnMap` - corrected to include
-  `sc-content-type` for future compactions; not re-run for `barlog.sk` (history
+  `sc-content-type` for future compactions; not re-run for the existing production site (history
   is out of scope)
 - `.kiro/plans/real-traffic-breakdowns.md` - the implementation plan
