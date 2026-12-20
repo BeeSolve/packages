@@ -1,5 +1,12 @@
 # @beesolve/file-storage
 
+## 0.5.3
+
+### Patch Changes
+
+- Updated dependencies [e381d58]
+  - @beesolve/cdk-constructs@3.0.0
+
 ## 0.5.2
 
 ### Patch Changes

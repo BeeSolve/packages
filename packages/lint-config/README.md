@@ -156,7 +156,7 @@ If you don't use the setup script, reference configs directly:
 
 ```json
 {
-  "*": "bun fmt --no-script",
+  "*": "bun fmt --no-script --no-error-on-unmatched-pattern",
   "**/*.{js,ts,jsx,tsx}": "oxlint"
 }
 ```

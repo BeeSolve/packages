@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
+
 import { assertUnreachable } from "@beesolve/helpers";
-import { CfnOutput, Duration, RemovalPolicy, Size, Stack } from "aws-cdk-lib";
+import { CfnOutput, CustomResource, Duration, Lazy, RemovalPolicy, Size, Stack } from "aws-cdk-lib";
 import { Certificate } from "aws-cdk-lib/aws-certificatemanager";
 import {
   AllowedMethods,
@@ -23,8 +25,10 @@ import { PolicyStatement, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { ARecord, HostedZone, RecordTarget } from "aws-cdk-lib/aws-route53";
 import { CloudFrontTarget } from "aws-cdk-lib/aws-route53-targets";
 import { BlockPublicAccess, Bucket, BucketEncryption } from "aws-cdk-lib/aws-s3";
-import { BucketDeployment, type ISource } from "aws-cdk-lib/aws-s3-deployment";
+import { BucketDeployment, type ISource, type SourceConfig } from "aws-cdk-lib/aws-s3-deployment";
 import { Construct } from "constructs";
+
+import { bucketDeploymentHandler, grantInvalidation } from "./bucketDeploymentHandler";
 
 interface StaticWebsiteProps {
   readonly domain:
@@ -99,6 +103,14 @@ interface StaticWebsiteProps {
   };
 }
 
+const releasesPrefix = "releases/";
+
+/**
+ * Every deploy with changed content uploads a new release under `releases/<releaseId>/` and then
+ * switches the distribution's origin path to it, so each edge serves one complete release at a
+ * time. After the switch the distribution is invalidated and releases older than the previous one
+ * are deleted.
+ */
 export class StaticWebsite extends Construct {
   readonly distribution: Distribution;
 
@@ -127,11 +139,50 @@ export class StaticWebsite extends Construct {
             },
           ];
 
+    const boundSources: Array<SourceConfig> = [];
+    const stack = Stack.of(this);
+    const releaseId = Lazy.string({
+      produce: () =>
+        createHash("sha256")
+          .update(
+            JSON.stringify(
+              stack.resolve(
+                boundSources.map((source) => ({
+                  zipObjectKey: source.zipObjectKey,
+                  markers: source.markers,
+                  markersConfig: source.markersConfig,
+                })),
+              ),
+            ),
+          )
+          .digest("hex")
+          .slice(0, 16),
+    });
+
+    const deployment = new BucketDeployment(this, "Deployment", {
+      destinationBucket: bucket,
+      destinationKeyPrefix: `${releasesPrefix}${releaseId}/`,
+      prune: false,
+      sources: [
+        {
+          bind: (scope, context) => {
+            const config = props.source.bind(scope, context);
+            boundSources.push(config);
+            return config;
+          },
+        },
+      ],
+      memoryLimit: props.deploymentLambdaMemoryLimit ?? 10_240,
+      ephemeralStorageSize: props.deploymentLambdaEphemeralStorageSize ?? Size.mebibytes(512),
+    });
+
     const distribution = new Distribution(this, "Distribution", {
       comment: `${props.domain ? props.domain.name : this.node.path} website`,
       defaultRootObject: "index.html",
       defaultBehavior: {
-        origin: S3BucketOrigin.withOriginAccessControl(bucket),
+        origin: S3BucketOrigin.withOriginAccessControl(bucket, {
+          originPath: `/${releasesPrefix}${releaseId}`,
+        }),
         cachePolicy: CachePolicy.CACHING_OPTIMIZED,
         allowedMethods: AllowedMethods.ALLOW_GET_HEAD_OPTIONS,
         compress: true,
@@ -185,6 +236,7 @@ export class StaticWebsite extends Construct {
       ...props.logging,
     });
     this.distribution = distribution;
+    distribution.node.addDependency(deployment);
 
     bucket.addToResourcePolicy(
       new PolicyStatement({
@@ -199,13 +251,22 @@ export class StaticWebsite extends Construct {
       }),
     );
 
-    new BucketDeployment(this, "Deployment", {
-      destinationBucket: bucket,
-      distribution,
-      sources: [props.source],
-      memoryLimit: props.deploymentLambdaMemoryLimit ?? 10_240,
-      ephemeralStorageSize: props.deploymentLambdaEphemeralStorageSize ?? Size.mebibytes(512),
+    const handler = bucketDeploymentHandler(this);
+    bucket.grantRead(handler);
+    bucket.grantDelete(handler);
+    const invalidationPolicy = grantInvalidation({ scope: this, handler, distribution });
+    const finalize = new CustomResource(this, "Finalize", {
+      serviceToken: handler.functionArn,
+      resourceType: "Custom::BeesolveStaticWebsiteFinalize",
+      properties: {
+        Action: "finalizeRelease",
+        BucketName: bucket.bucketName,
+        ReleasesPrefix: releasesPrefix,
+        ReleaseId: releaseId,
+        DistributionId: distribution.distributionId,
+      },
     });
+    finalize.node.addDependency(distribution, invalidationPolicy);
 
     new CfnOutput(this, "DistributionUrl", {
       value: `https://${distribution.distributionDomainName}`,

@@ -1,5 +1,12 @@
 # @beesolve/realtime-server
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [e381d58]
+  - @beesolve/cdk-constructs@3.0.0
+
 ## 0.2.1
 
 ### Patch Changes
