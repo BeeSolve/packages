@@ -30,7 +30,7 @@ function renderSignIn(root: HTMLElement): void {
 
 async function requestCode(root: HTMLElement, emailAddress: string): Promise<void> {
   const { token } = await postAuth("/auth/signInRequest", { emailAddress });
-  root.innerHTML = `<h1>Enter code</h1><p>Use 000000.</p>
+  root.innerHTML = `<h1>Enter code</h1><p>The code is in the CloudWatch logs of the sample's Consumer Lambda.</p>
     <form><input name="code" required /><button>Sign in</button></form>`;
   const form = root.querySelector("form");
   form?.addEventListener("submit", (event) => {
