@@ -20,6 +20,7 @@ All packages target Node.js 24+ and are published as ESM.
 | [`@beesolve/lambda-keep-active`](packages/lambda-keep-active)                         | Lambda warmer — periodic invocations to prevent cold starts                                                               |
 | [`@beesolve/lambda-function-url-protection`](packages/lambda-function-url-protection) | Fail-closed origin-token protection for a Lambda Function URL behind CloudFront                                           |
 | [`@beesolve/image-optimizer`](packages/image-optimizer)                               | Image optimizer for S3 and CloudFront with imgix-style URL parameters, Bun.Image on Lambda                                |
+| [`@beesolve/image-optimizer-local`](packages/image-optimizer-local)                   | Serve images from a local folder through a deployed image optimizer dev stack                                             |
 | [`@beesolve/realtime-core`](packages/realtime-core)                                   | Realtime wire protocol: channels, topic layout, Standard Schema payload validation                                        |
 | [`@beesolve/realtime-client`](packages/realtime-client)                               | Browser realtime client over MQTT/WebSocket with a replaceable transport                                                  |
 | [`@beesolve/realtime-server`](packages/realtime-server)                               | AWS IoT Core behind CloudFront: CDK construct, pluggable authorizer, scoped publisher                                     |
