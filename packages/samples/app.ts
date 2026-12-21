@@ -1,4 +1,4 @@
-import { App } from "aws-cdk-lib";
+import { App, Stack } from "aws-cdk-lib";
 
 import { AnalyticsStack } from "./analytics/stack.ts";
 import { CookieFunctionStack } from "./authCookieFunction/stack.ts";
@@ -62,6 +62,10 @@ new DmarcReportsStack(app, "SamplesDmarcReports", {
 
 new AnalyticsStack(app, "SamplesAnalytics", {
   env: { account, region },
+  logDeliveryStack: new Stack(app, "SamplesAnalyticsLogDelivery", {
+    env: { account, region: "us-east-1" },
+    crossRegionReferences: true,
+  }),
 });
 
 new ImageOptimizerStack(app, "SamplesImageOptimizer", {
