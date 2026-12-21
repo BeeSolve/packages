@@ -218,11 +218,9 @@ export const handler = keptActive(async (event: HandlerEvent) => {
 
   if (type === "sessionList") {
     const parsed = v.parse(sessionListSchema, request);
-    const now = Date.now();
     const sessionsList = await sessions.listMany(parsed.accountId);
 
     return sessionsList
-      .filter(({ expiresAt }) => Date.parse(expiresAt) > now)
       .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))
       .map(({ data, expiresAt, id, startedAt, updatedAt }) => ({
         id,

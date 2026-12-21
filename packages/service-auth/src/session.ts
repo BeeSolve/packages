@@ -31,6 +31,27 @@ const stringBoolean = v.pipe(
   v.optional(v.boolean()),
 );
 
+const dataSchema = v.partial(
+  v.object({
+    userAgent: v.string(),
+    city: v.string(),
+    country: v.string(),
+    countryName: v.string(),
+    region: v.string(),
+    regionName: v.string(),
+    longitude: v.number(),
+    latitude: v.number(),
+    postalCode: v.string(),
+    timeZone: v.string(),
+    androidViewer: v.boolean(),
+    desktopViewer: v.boolean(),
+    iosViewer: v.boolean(),
+    mobileViewer: v.boolean(),
+    smartTvViewer: v.boolean(),
+    tabletViewer: v.boolean(),
+  }),
+);
+
 const authorizerSchema = v.object({
   id: v.string(),
   sessionId: v.string(),
@@ -43,31 +64,13 @@ const authorizerSchema = v.object({
     v.transform((value) => new Date(value * 1000).toISOString()),
     v.isoTimestamp(),
   ),
+  data: v.optional(dataSchema),
 });
 export type Session = v.InferOutput<typeof authorizerSchema>;
 
 const schema = v.object({
   ...authorizerSchema.entries,
-  data: v.partial(
-    v.object({
-      userAgent: v.string(),
-      city: v.string(),
-      country: v.string(),
-      countryName: v.string(),
-      region: v.string(),
-      regionName: v.string(),
-      longitude: v.number(),
-      latitude: v.number(),
-      postalCode: v.string(),
-      timeZone: v.string(),
-      androidViewer: v.boolean(),
-      desktopViewer: v.boolean(),
-      iosViewer: v.boolean(),
-      mobileViewer: v.boolean(),
-      smartTvViewer: v.boolean(),
-      tabletViewer: v.boolean(),
-    }),
-  ),
+  data: dataSchema,
   updatedAt: v.pipe(v.string(), v.isoTimestamp()),
 });
 type NewSession = v.InferInput<typeof schema>;
@@ -111,7 +114,9 @@ export class Sessions {
           "impersonatedId",
           "startedAt",
           "createdAt",
+          "#data",
         ].join(),
+        ExpressionAttributeNames: { "#data": "data" },
       }),
     );
 
@@ -135,8 +140,12 @@ export class Sessions {
     );
 
     const items = Responses?.[this.props.tableName] ?? [];
+    const now = Date.now();
+    const active = items
+      .map((item) => this.parseOneFull(item))
+      .filter((session) => Date.parse(session.expiresAt) > now);
 
-    return items.map((item) => this.parseOneFull(item));
+    return latestPerSessionId(active);
   };
 
   private readonly fetchMany = async (userId: string) => {
@@ -223,7 +232,7 @@ export class Sessions {
         userId: props.session.userId,
         startedAt: props.session.startedAt,
         impersonatedId: props.session.impersonatedId,
-        data: props.data,
+        data: hasSessionData(props.data) ? props.data : (props.session.data ?? {}),
       });
 
       const date = new Date(start);
@@ -529,4 +538,21 @@ export class Sessions {
 
     return result.output;
   };
+}
+
+function hasSessionData(data: NewSession["data"]): boolean {
+  return Object.values(data).some((value) => value != null);
+}
+
+/** Rotation leaves the replaced record valid for a short drain window; list only its successor. */
+function latestPerSessionId(sessions: Array<UserSession>): Array<UserSession> {
+  const latest: Record<string, UserSession> = {};
+  for (const session of sessions) {
+    const current = latest[session.sessionId];
+    if (current == null || session.createdAt > current.createdAt) {
+      latest[session.sessionId] = session;
+    }
+  }
+
+  return Object.values(latest);
 }
