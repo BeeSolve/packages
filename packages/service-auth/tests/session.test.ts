@@ -232,6 +232,169 @@ describe("Sessions.refresh", () => {
   });
 });
 
+function rotatedItem(send: { mock: { calls: Array<Array<unknown>> } }) {
+  const input = commandInput(send, "TransactWriteCommand");
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const transactItems = input.TransactItems as Array<{ Put?: { Item: Record<string, unknown> } }>;
+
+  return transactItems.find((entry) => entry.Put != null)?.Put?.Item;
+}
+
+describe("Sessions.refresh data", () => {
+  const twoHoursAgo = () => new Date(Date.now() - 2 * 3_600_000).toISOString();
+
+  it("keeps the previous device data when the request carries none", async () => {
+    const dynamo = createMockDynamo();
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+    const session = {
+      ...makeSession({ createdAt: twoHoursAgo() }),
+      data: { desktopViewer: true, city: "Vienna" },
+    };
+
+    const result = await sessions.refresh({ session, data: {} });
+
+    expect(result.newSession.data).toEqual({ desktopViewer: true, city: "Vienna" });
+    expect(rotatedItem(dynamo.send)?.data).toEqual({ desktopViewer: true, city: "Vienna" });
+  });
+
+  it("keeps the previous device data when every request value is undefined", async () => {
+    const dynamo = createMockDynamo();
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+    const session = {
+      ...makeSession({ createdAt: twoHoursAgo() }),
+      data: { desktopViewer: true },
+    };
+
+    await sessions.refresh({ session, data: Sessions.dataFromCloudFrontHeaders({}) });
+
+    expect(rotatedItem(dynamo.send)?.data).toEqual({ desktopViewer: true });
+  });
+
+  it("uses the request device data when present", async () => {
+    const dynamo = createMockDynamo();
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+    const session = {
+      ...makeSession({ createdAt: twoHoursAgo() }),
+      data: { desktopViewer: true, city: "Vienna" },
+    };
+
+    await sessions.refresh({ session, data: { mobileViewer: true, city: "Prague" } });
+
+    expect(rotatedItem(dynamo.send)?.data).toEqual({ mobileViewer: true, city: "Prague" });
+  });
+
+  it("stores empty data when neither the session nor the request has any", async () => {
+    const dynamo = createMockDynamo();
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+
+    await sessions.refresh({ session: makeSession({ createdAt: twoHoursAgo() }), data: {} });
+
+    expect(rotatedItem(dynamo.send)?.data).toEqual({});
+  });
+});
+
+describe("Sessions.getOne", () => {
+  it("projects the device data", async () => {
+    const dynamo = {
+      send: mock(() =>
+        Promise.resolve({
+          Item: { ...makeSession(), expiresAt: 4_102_444_800, data: { iosViewer: true } },
+        }),
+      ),
+    };
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+
+    const session = await sessions.getOne("session-id-123");
+
+    expect(String(commandInput(dynamo.send, "GetCommand")["ProjectionExpression"])).toContain(
+      "data",
+    );
+    expect(session.data).toEqual({ iosViewer: true });
+  });
+});
+
+describe("Sessions.listMany", () => {
+  function storedSession(props: {
+    readonly id: string;
+    readonly sessionId: string;
+    readonly createdAt: string;
+    readonly expiresInSeconds: number;
+  }) {
+    return {
+      id: props.id,
+      sessionId: props.sessionId,
+      userId: "user-123",
+      startedAt: "2026-01-01T00:00:00.000Z",
+      createdAt: props.createdAt,
+      updatedAt: props.createdAt,
+      expiresAt: Math.round(Date.now() / 1000) + props.expiresInSeconds,
+      data: {},
+    };
+  }
+
+  function listingDynamo(items: Array<ReturnType<typeof storedSession>>) {
+    return {
+      send: mock((command: unknown) => {
+        if (commandName(command) === "QueryCommand") {
+          return Promise.resolve({ Items: items.map(({ id, userId }) => ({ id, userId })) });
+        }
+
+        return Promise.resolve({ Responses: { sessions: items } });
+      }),
+    };
+  }
+
+  it("drops records whose expiry is in the past", async () => {
+    const dynamo = listingDynamo([
+      storedSession({
+        id: "active",
+        sessionId: "a",
+        createdAt: "2026-01-02T00:00:00.000Z",
+        expiresInSeconds: 3_600,
+      }),
+      storedSession({
+        id: "expired",
+        sessionId: "b",
+        createdAt: "2026-01-02T00:00:00.000Z",
+        expiresInSeconds: -60,
+      }),
+    ]);
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+
+    const result = await sessions.listMany("user-123");
+
+    expect(result.map(({ id }) => id)).toEqual(["active"]);
+  });
+
+  it("lists only the newest record of a rotated session", async () => {
+    const dynamo = listingDynamo([
+      storedSession({
+        id: "draining",
+        sessionId: "same",
+        createdAt: "2026-01-02T00:00:00.000Z",
+        expiresInSeconds: 30,
+      }),
+      storedSession({
+        id: "rotated",
+        sessionId: "same",
+        createdAt: "2026-01-03T00:00:00.000Z",
+        expiresInSeconds: 2_592_000,
+      }),
+      storedSession({
+        id: "other",
+        sessionId: "different",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        expiresInSeconds: 2_592_000,
+      }),
+    ]);
+    const sessions = new Sessions({ dynamo, tableName: "sessions", userIdIndexName: "userIdGsi" });
+
+    const result = await sessions.listMany("user-123");
+
+    expect(result.map(({ id }) => id).toSorted()).toEqual(["other", "rotated"]);
+  });
+});
+
 describe("Sessions.impersonate", () => {
   it("issues an UpdateCommand that sets impersonatedId on the session", async () => {
     const dynamo = createMockDynamo();

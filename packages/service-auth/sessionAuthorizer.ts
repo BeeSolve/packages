@@ -66,6 +66,7 @@ export class SessionAuthorizer {
     return authorize({
       sessions: this.sessions,
       cookieHeader: headers.get("cookie"),
+      headers: Object.fromEntries(headers.entries()),
     });
   };
 }
