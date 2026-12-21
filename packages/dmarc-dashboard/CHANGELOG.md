@@ -1,5 +1,16 @@
 # @beesolve/dmarc-dashboard
 
+## 1.5.1
+
+### Patch Changes
+
+- c5192d1: Only record DKIM selectors of signatures made by the report's domain. Reports also list signatures by other domains (for example the extra `amazonses.com` signature SES adds), and checking those selectors under the report's domain produced a false "DKIM selector is not published" warning.
+
+  The IP backfill ("Refresh IP details") now also rebuilds a domain's stored selectors from its reports, which removes selectors recorded before this fix. Run it, then "Refresh DNS", to clear an existing false warning.
+
+- Updated dependencies [c5192d1]
+  - @beesolve/dmarc-consumer@1.2.4
+
 ## 1.5.0
 
 ### Minor Changes
