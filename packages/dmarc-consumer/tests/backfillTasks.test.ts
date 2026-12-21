@@ -8,6 +8,7 @@ import { runBackfill } from "../src/runBackfill.ts";
 function makeReport(props: {
   readonly reportId: string;
   readonly sourceIps: Array<string>;
+  readonly dkim?: Array<{ readonly domain: string; readonly selector: string }>;
 }): Report {
   return {
     pk: "domain#example.com",
@@ -38,7 +39,7 @@ function makeReport(props: {
         headerFrom: "example.com",
       },
       authResults: {
-        dkim: [],
+        dkim: (props.dkim ?? []).map((result) => ({ ...result, result: "pass" })),
         spf: [],
       },
     })),
@@ -100,6 +101,7 @@ describe("runBackfill", () => {
 
     await runBackfill({
       reports: { queryByDomain },
+      domains: { replaceSelectors: mock(() => Promise.resolve()) },
       ipInfoCache: { enrichMany },
       backfill: { completeRun, failRun },
       domain: "example.com",
@@ -165,6 +167,7 @@ describe("runBackfill", () => {
     try {
       await runBackfill({
         reports: { queryByDomain },
+        domains: { replaceSelectors: mock(() => Promise.resolve()) },
         ipInfoCache: { enrichMany },
         backfill: { completeRun, failRun },
         domain: "example.com",
@@ -185,6 +188,51 @@ describe("runBackfill", () => {
     });
     expect(completeRun).not.toHaveBeenCalled();
     expect(enrichMany).not.toHaveBeenCalled();
+  });
+
+  it("replaces the stored selectors with the ones the domain signed with", async () => {
+    const queryByDomain = mock(() =>
+      Promise.resolve({
+        reports: [
+          makeReport({
+            reportId: "r1",
+            sourceIps: ["1.1.1.1"],
+            dkim: [
+              { domain: "example.com", selector: "own" },
+              { domain: "amazonses.com", selector: "provider" },
+            ],
+          }),
+          makeReport({
+            reportId: "r2",
+            sourceIps: ["2.2.2.2"],
+            dkim: [{ domain: "EXAMPLE.com", selector: "rotated" }],
+          }),
+        ],
+        cursor: undefined,
+      }),
+    );
+    const replaceSelectors = mock(
+      (_props: { readonly domain: string; readonly selectors: ReadonlySet<string> }) =>
+        Promise.resolve(),
+    );
+
+    await runBackfill({
+      reports: { queryByDomain },
+      domains: { replaceSelectors },
+      ipInfoCache: { enrichMany: mock(() => Promise.resolve({})) },
+      backfill: {
+        completeRun: mock(() => Promise.resolve()),
+        failRun: mock(() => Promise.resolve()),
+      },
+      domain: "example.com",
+      runId: "run-1",
+    });
+
+    expect(replaceSelectors).toHaveBeenCalledTimes(1);
+    expect(replaceSelectors.mock.calls[0]?.[0]).toEqual({
+      domain: "example.com",
+      selectors: new Set(["own", "rotated"]),
+    });
   });
 });
 

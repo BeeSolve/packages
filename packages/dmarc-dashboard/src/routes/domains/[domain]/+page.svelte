@@ -30,7 +30,7 @@
       label: "Refresh IP details",
       inline: "Look up operator and country for source IPs.",
       description:
-        "Look up the network operator (ASN / organisation) and country for this domain's source IPs, so the source IP table shows who is really sending.",
+        "Look up the network operator (ASN / organisation) and country for this domain's source IPs, so the source IP table shows who is really sending. It also rebuilds the DKIM selectors to check from the stored reports.",
     },
   } as const;
 

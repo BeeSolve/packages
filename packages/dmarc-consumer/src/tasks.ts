@@ -55,7 +55,7 @@ export const [handler, tasks] = createSqsHandlers({
   functions: {
     backfillDomain: async ({ domain, runId }: { domain: string; runId: string }) => {
       try {
-        await runBackfill({ reports, ipInfoCache, backfill: ipBackfill, domain, runId });
+        await runBackfill({ reports, domains, ipInfoCache, backfill: ipBackfill, domain, runId });
       } finally {
         await notifyJobRunChanged();
       }
