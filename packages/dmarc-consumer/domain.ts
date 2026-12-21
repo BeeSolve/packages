@@ -75,6 +75,28 @@ export class Domains {
     );
   };
 
+  readonly replaceSelectors = async (props: {
+    readonly domain: string;
+    readonly selectors: ReadonlySet<string>;
+  }): Promise<void> => {
+    const update =
+      props.selectors.size === 0
+        ? { UpdateExpression: "REMOVE #selectors" }
+        : {
+            UpdateExpression: "SET #selectors = :selectors",
+            ExpressionAttributeValues: { ":selectors": new Set(props.selectors) },
+          };
+
+    await this.props.dynamo.send(
+      new UpdateCommand({
+        TableName: this.props.tableName,
+        Key: { pk: `domain#${props.domain}`, sk: "domain" },
+        ExpressionAttributeNames: { "#selectors": "selectors" },
+        ...update,
+      }),
+    );
+  };
+
   readonly list = async (): Promise<Array<Domain>> => {
     const { Items: items = [] } = await this.props.dynamo.send(
       new QueryCommand({

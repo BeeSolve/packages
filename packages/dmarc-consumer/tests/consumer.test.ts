@@ -195,6 +195,62 @@ describe("processReportBatch", () => {
     expect(new Set(addSelectors.mock.calls[0]?.[0]?.selectors)).toEqual(new Set(["sel1", "sel2"]));
   });
 
+  it("ignores selectors of signatures made by another domain", async () => {
+    const report = makeReport({ domain: "example.org", selectors: ["own"] });
+    const record = report.records[0];
+    if (record == null) throw new Error("expected a record");
+
+    await processReportBatch({
+      ...deps(),
+      parsedReports: [
+        {
+          ...report,
+          records: [
+            {
+              ...record,
+              authResults: {
+                ...record.authResults,
+                dkim: [
+                  ...record.authResults.dkim,
+                  { domain: "amazonses.com", result: "pass", selector: "provider" },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(addSelectors).toHaveBeenCalledTimes(1);
+    expect(addSelectors.mock.calls[0]?.[0]?.selectors).toEqual(["own"]);
+  });
+
+  it("does not call addSelectors when only another domain signed", async () => {
+    const report = makeReport({ domain: "example.org" });
+    const record = report.records[0];
+    if (record == null) throw new Error("expected a record");
+
+    await processReportBatch({
+      ...deps(),
+      parsedReports: [
+        {
+          ...report,
+          records: [
+            {
+              ...record,
+              authResults: {
+                ...record.authResults,
+                dkim: [{ domain: "amazonses.com", result: "pass", selector: "provider" }],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(addSelectors).not.toHaveBeenCalled();
+  });
+
   it("does not call addSelectors when no selectors are observed", async () => {
     await processReportBatch({
       ...deps(),

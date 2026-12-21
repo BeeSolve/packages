@@ -6,6 +6,7 @@ import * as v from "valibot";
 import type { Domains } from "../domain.ts";
 import type { Reports } from "../report.ts";
 import type { AdminSdk } from "../sdk.ts";
+import { ownDkimSelectors } from "./dkimSelectors.ts";
 
 export interface ReportBatchDeps {
   readonly reports: Pick<Reports, "persist">;
@@ -127,19 +128,12 @@ async function persistSelectors(props: {
 
   for (const report of props.parsedReports) {
     const domain = report.policyPublished.domain;
-    for (const rawRecord of report.records) {
-      const parsed = v.safeParse(dmarcRecordSchema, rawRecord);
-      if (!parsed.success) continue;
-      for (const dkimResult of parsed.output.authResults.dkim) {
-        if (dkimResult.selector == null || dkimResult.selector === "") continue;
-        const existing = selectorsByDomain.get(domain);
-        if (existing != null) {
-          existing.add(dkimResult.selector);
-        } else {
-          selectorsByDomain.set(domain, new Set([dkimResult.selector]));
-        }
-      }
-    }
+    const selectors = ownDkimSelectors({ domain, records: report.records });
+    if (selectors.size === 0) continue;
+
+    const existing = selectorsByDomain.get(domain) ?? new Set<string>();
+    for (const selector of selectors) existing.add(selector);
+    selectorsByDomain.set(domain, existing);
   }
 
   for (const [domain, selectors] of selectorsByDomain) {

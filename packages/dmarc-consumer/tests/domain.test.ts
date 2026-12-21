@@ -236,6 +236,31 @@ describe("Domains", () => {
     });
   });
 
+  describe("replaceSelectors", () => {
+    it("overwrites the selectors attribute with the given set", async () => {
+      const dynamo = makeDynamo();
+      const domains = new Domains({ dynamo, tableName: "test-table", reverseIndexName: "reverse" });
+
+      await domains.replaceSelectors({ domain: "example.org", selectors: new Set(["sel1"]) });
+
+      const input = getCommandInput(dynamo.send);
+      expect(input.Key).toEqual({ pk: "domain#example.org", sk: "domain" });
+      expect(input.UpdateExpression).toBe("SET #selectors = :selectors");
+      expect(input.ExpressionAttributeValues).toEqual({ ":selectors": new Set(["sel1"]) });
+    });
+
+    it("removes the attribute when the set is empty", async () => {
+      const dynamo = makeDynamo();
+      const domains = new Domains({ dynamo, tableName: "test-table", reverseIndexName: "reverse" });
+
+      await domains.replaceSelectors({ domain: "example.org", selectors: new Set() });
+
+      const input = getCommandInput(dynamo.send);
+      expect(input.UpdateExpression).toBe("REMOVE #selectors");
+      expect(input.ExpressionAttributeValues).toBeUndefined();
+    });
+  });
+
   describe("addSelectors", () => {
     it("sends an ADD update with a Set value for the selectors attribute", async () => {
       const dynamo = makeDynamo();
