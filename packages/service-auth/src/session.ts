@@ -114,8 +114,9 @@ export class Sessions {
           "impersonatedId",
           "startedAt",
           "createdAt",
-          "data",
+          "#data",
         ].join(),
+        ExpressionAttributeNames: { "#data": "data" },
       }),
     );
 

@@ -306,9 +306,9 @@ describe("Sessions.getOne", () => {
 
     const session = await sessions.getOne("session-id-123");
 
-    expect(String(commandInput(dynamo.send, "GetCommand")["ProjectionExpression"])).toContain(
-      "data",
-    );
+    const input = commandInput(dynamo.send, "GetCommand");
+    expect(String(input["ProjectionExpression"]).split(",")).toContain("#data");
+    expect(input["ExpressionAttributeNames"]).toEqual({ "#data": "data" });
     expect(session.data).toEqual({ iosViewer: true });
   });
 });
