@@ -450,7 +450,7 @@ const { id } = await auth.invoke({
   request: { emailAddress: "new@example.com" },
 });
 
-// List active sessions
+// List active sessions: unexpired records only, one per sign-in (the newest record after rotation)
 const sessions = await auth.invoke({ type: "sessionList", request: { accountId: id } });
 
 // List the devices of an account (see "New device login")
