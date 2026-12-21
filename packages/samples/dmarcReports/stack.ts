@@ -56,7 +56,7 @@ export class DmarcReportsStack extends Stack {
       }),
       emailSender: {
         name: "DMARC Dashboard",
-        emailAddress: `no-reply@${recipient.split("@")[1]}`,
+        emailAddress: `no-reply@${emailAddress.split("@")[1]}`,
       },
     });
   }
