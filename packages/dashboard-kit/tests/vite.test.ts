@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
+import * as v from "valibot";
+import type { UserConfig } from "vite";
+
 import { dashboardViteConfig } from "../src/vite.ts";
 
 describe("dashboardViteConfig", () => {
@@ -54,3 +57,58 @@ describe("dashboardViteConfig", () => {
     ).toThrow();
   });
 });
+
+describe("dashboardViteConfig CSP", () => {
+  it("restricts the directives strictCsp leaves open to self", async () => {
+    const directives = await kitCspDirectives(
+      dashboardViteConfig({ adapterOut: "dist/build", appVersion: "1" }),
+    );
+    expect(directives).toMatchObject({
+      "script-src": ["self"],
+      "style-src": ["self"],
+      "frame-ancestors": ["self"],
+      "frame-src": ["self"],
+      "media-src": ["self"],
+      "worker-src": ["self"],
+      "manifest-src": ["self"],
+    });
+  });
+
+  it("adds extra sources to the defaults", async () => {
+    const directives = await kitCspDirectives(
+      dashboardViteConfig({
+        adapterOut: "dist/build",
+        appVersion: "1",
+        csp: { "img-src": ["blob:"], "frame-src": ["https://example.com"] },
+      }),
+    );
+    expect(directives["img-src"]).toEqual(["self", "data:", "blob:"]);
+    expect(directives["frame-src"]).toEqual(["self", "https://example.com"]);
+  });
+
+  it("keeps a source passed twice once", async () => {
+    const directives = await kitCspDirectives(
+      dashboardViteConfig({
+        adapterOut: "dist/build",
+        appVersion: "1",
+        csp: { "frame-src": ["self"] },
+      }),
+    );
+    expect(directives["frame-src"]).toEqual(["self"]);
+  });
+});
+
+const kitOptionsSchema = v.object({
+  name: v.literal("vite-plugin-sveltekit-setup"),
+  api: v.object({
+    options: v.object({
+      csp: v.object({ directives: v.record(v.string(), v.unknown()) }),
+    }),
+  }),
+});
+
+async function kitCspDirectives(config: UserConfig): Promise<Record<string, unknown>> {
+  const plugins = (await Promise.all((config.plugins ?? []).map(async (plugin) => plugin))).flat(3);
+  const setup = plugins.find((plugin) => v.is(kitOptionsSchema, plugin));
+  return v.parse(kitOptionsSchema, setup).api.options.csp.directives;
+}

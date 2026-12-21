@@ -94,6 +94,14 @@ export function authorizedDashboardOrigin(props: {
   readonly auth: AuthGateway;
   readonly handler: Function;
 }): HttpOrigin {
+  // An AuthGateway from @beesolve/auth-service before 2.4.0 has no `frontendUri`, and CDK would
+  // drop the undefined `ORIGIN` silently, so every form and remote call fails with 403.
+  if (props.auth.frontendUri == null) {
+    throw new Error(
+      "auth.frontendUri is missing - the dashboard needs @beesolve/auth-service >= 2.4.0",
+    );
+  }
+
   props.auth.addAuthorizedEndpoint({ lambda: props.handler, path: "/{proxy+}" });
   props.auth.grantSdkAccess(props.handler);
   props.handler.addEnvironment("ORIGIN", props.auth.frontendUri);

@@ -9,8 +9,15 @@ import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import type { Construct } from "constructs";
 
 export class AnalyticsStack extends Stack {
-  constructor(scope: Construct, id: string, props: StackProps) {
-    super(scope, id, props);
+  constructor(
+    scope: Construct,
+    id: string,
+    props: StackProps & {
+      /** A us-east-1 stack for the CloudFront v2 log delivery resources. */
+      readonly logDeliveryStack: Stack;
+    },
+  ) {
+    super(scope, id, { ...props, crossRegionReferences: true });
 
     const account = props.env?.account;
     const emailAddress = process.env.SAMPLES_EMAIL_ADDRESS;
@@ -41,6 +48,7 @@ export class AnalyticsStack extends Stack {
 
     logging.enableV2Logging({
       distributionArn: `arn:aws:cloudfront::${account}:distribution/${distribution.distributionId}`,
+      deliveryScope: props.logDeliveryStack,
     });
 
     const glueDatabaseName = logging.glueDatabaseName;
