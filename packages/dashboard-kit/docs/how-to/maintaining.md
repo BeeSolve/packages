@@ -17,7 +17,9 @@
    });
    ```
 
-   Pass `csp` to replace single directives (for example `"style-src"`).
+   The CSP is kit-on-lambda `strictCsp()` with `self` for `frame-src`, `media-src`,
+   `worker-src` and `manifest-src`. Pass `csp` to add sources per directive (for example
+   `{ "img-src": ["blob:"] }`). `unsafe-*` sources and `*` throw.
 
 3. `App.Locals` must be assignable to `DashboardLocals` (`@beesolve/dashboard-kit/server/access`):
    `brand`, `session`, `user`, and `services.users`, `setup`, `authClient`, `email`. Add

@@ -30,7 +30,7 @@ export function dashboardViteConfig(props: DashboardViteConfigProps): UserConfig
         // kit-on-lambda serves routes dynamically, so relative asset paths resolve against the
         // current route depth (e.g. /domains/_app/...) and 404, stripping styling on nested routes.
         paths: { relative: false },
-        csp: strictCsp({ sources: props.csp }).csp,
+        csp: dashboardCsp(props.csp),
         experimental: { remoteFunctions: true },
         compilerOptions: { experimental: { async: true } },
       }),
@@ -68,3 +68,18 @@ const cssTargets = {
   firefox: 120 << 16,
   safari: (17 << 16) | (5 << 8),
 };
+
+// `strictCsp` sets no `default-src`, so these fetch directives would otherwise be unrestricted.
+function dashboardCsp(
+  sources: DashboardViteConfigProps["csp"] = {},
+): ReturnType<typeof strictCsp>["csp"] {
+  return strictCsp({
+    sources: {
+      ...sources,
+      "frame-src": ["self", ...(sources["frame-src"] ?? [])],
+      "media-src": ["self", ...(sources["media-src"] ?? [])],
+      "worker-src": ["self", ...(sources["worker-src"] ?? [])],
+      "manifest-src": ["self", ...(sources["manifest-src"] ?? [])],
+    },
+  }).csp;
+}
