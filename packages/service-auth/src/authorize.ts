@@ -1,4 +1,5 @@
 import { parseSid } from "./cookie.ts";
+import { BadRequestError, NotFoundError } from "./errors.ts";
 import { Sessions } from "./session.ts";
 import { type ValidSession, toValidSession } from "./validSession.ts";
 
@@ -35,7 +36,7 @@ export async function authorize(props: {
     return { type: "invalid", error: "Invalid cookie.", setCookiesParams: [] };
   }
 
-  const session = await sessions.getOne(sid).catch(() => null);
+  const session = await findSession({ sessions, sid });
   if (session == null) {
     return {
       type: "invalid",
@@ -93,7 +94,7 @@ export async function verify(props: {
   const sid = parseSid(props.cookieHeader);
   if (sid == null) return { type: "invalid", error: "Invalid cookie." };
 
-  const session = await props.sessions.getOne(sid).catch(() => null);
+  const session = await findSession({ sessions: props.sessions, sid });
   if (session == null) return { type: "invalid", error: "Session not found." };
 
   if (Date.now() > Date.parse(session.expiresAt)) {
@@ -109,4 +110,14 @@ export async function verify(props: {
       impersonatedId: session.impersonatedId,
     }),
   };
+}
+
+async function findSession(props: { sessions: Sessions; sid: string }) {
+  try {
+    return await props.sessions.getOne(props.sid);
+  } catch (error) {
+    if (error instanceof NotFoundError || error instanceof BadRequestError) return null;
+
+    throw error;
+  }
 }
