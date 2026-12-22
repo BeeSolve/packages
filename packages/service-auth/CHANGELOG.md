@@ -1,5 +1,15 @@
 # @beesolve/auth-service
 
+## 2.5.0
+
+### Minor Changes
+
+- 93c88ed: Add `isCookielessNavigation` and `sessionRecoveryResponse` to `@beesolve/auth-service/sveltekit`. WebKit can send a top-level navigation without the `SameSite=Strict` session cookie although the user is signed in (a restored tab after the browser was closed, or a back navigation). A guard that redirects to sign-in on such a request signs the user out visibly. Returning `sessionRecoveryResponse()` for it makes the browser re-request the same URL from a page of the site, which carries the cookie. The cookie stays `Strict`. See ADR-018 and the security how-to.
+
+### Patch Changes
+
+- 3e1db63: `authorize` and `verify` no longer treat every session lookup failure as "session not found". Only a missing or malformed session record gives an `invalid` result. Storage errors such as throttling, timeouts or credential failures are now thrown, so a transient DynamoDB error no longer signs the user out and no longer asks the client to clear a valid session cookie.
+
 ## 2.4.1
 
 ### Patch Changes
