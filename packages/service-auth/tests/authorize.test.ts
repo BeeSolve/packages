@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 
-import { authorize } from "../src/authorize.ts";
+import { authorize, verify } from "../src/authorize.ts";
 import { Sessions } from "../src/session.ts";
 
 interface SessionItemOverrides {
@@ -108,5 +108,26 @@ describe("authorize", () => {
     if (!result.validSession.impersonating) throw new Error("expected impersonating session");
     expect(result.validSession.impersonatedBy).toBe("the-impersonator");
     expect(result.validSession.userId).toBe("target-user");
+  });
+});
+
+describe("authorize storage failures", () => {
+  it("rethrows when the session lookup fails for a reason other than a missing session", async () => {
+    const dynamo = { send: mock(() => Promise.reject(new Error("ProvisionedThroughputExceeded"))) };
+    const sessions = new Sessions({
+      dynamo,
+      tableName: "sessions",
+      userIdIndexName: "userIdGsi",
+    });
+
+    const authorizeError = await authorize({ sessions, cookieHeader: "__Host-SID=some-sid" }).catch(
+      (error: unknown) => error,
+    );
+    const verifyError = await verify({ sessions, cookieHeader: "__Host-SID=some-sid" }).catch(
+      (error: unknown) => error,
+    );
+
+    expect(authorizeError).toBeInstanceOf(Error);
+    expect(verifyError).toBeInstanceOf(Error);
   });
 });
