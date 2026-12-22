@@ -3,8 +3,10 @@ import type { Handle } from "@sveltejs/kit";
 import { addSetCookies } from "./src/cookie.ts";
 import type { SessionContext, ValidSession } from "./src/sessionContext.ts";
 import { getSessionContext } from "./src/sessionContext.ts";
+import { isCookielessNavigation, sessionRecoveryResponse } from "./src/sessionRecovery.ts";
 
 export type { SessionContext, ValidSession };
+export { isCookielessNavigation, sessionRecoveryResponse };
 export {
   getSessionContext,
   getSessionContextV1,

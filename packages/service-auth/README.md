@@ -328,7 +328,11 @@ auth.grantSdkAccess(handler);
 
 ```ts
 // hooks.server.ts
-import { createInProcessSessionHandle } from "@beesolve/auth-service/sveltekit";
+import {
+  createInProcessSessionHandle,
+  isCookielessNavigation,
+  sessionRecoveryResponse,
+} from "@beesolve/auth-service/sveltekit";
 import { redirect, type Handle } from "@sveltejs/kit";
 import { sequence } from "@sveltejs/kit/hooks";
 
@@ -336,6 +340,8 @@ const publicPaths = new Set(["/sign-in", "/sign-in/verify", "/sign-out"]);
 
 const authGuard: Handle = async ({ event, resolve }) => {
   if (event.locals.session.type !== "valid" && !publicPaths.has(event.url.pathname)) {
+    if (isCookielessNavigation(event.request)) return sessionRecoveryResponse();
+
     redirect(303, "/sign-in");
   }
   return resolve(event);
@@ -1110,15 +1116,15 @@ Add a DynamoDB VPC Gateway Endpoint (free) to keep traffic off the public intern
 
 ## Package Exports
 
-| Export                                     | Purpose                                                                                               |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `@beesolve/auth-service`                   | Cookie utilities, session context, error types                                                        |
-| `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                                                        |
-| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList`, `passkeyList`, `passkeyDelete`, `sessionDelete`), `parseDeviceHash` |
-| `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                                                            |
-| `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution                                                 |
-| `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, dev presets                                    |
-| `@beesolve/auth-service/dev`               | `withDevSession` for local dev without Lambda                                                         |
+| Export                                     | Purpose                                                                                                                 |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `@beesolve/auth-service`                   | Cookie utilities, session context, error types                                                                          |
+| `@beesolve/auth-service/cdk`               | `AuthGateway` and `AuthService` CDK constructs                                                                          |
+| `@beesolve/auth-service/sdk`               | `AuthClient` (incl. `deviceList`, `passkeyList`, `passkeyDelete`, `sessionDelete`), `parseDeviceHash`                   |
+| `@beesolve/auth-service/events`            | Event types, `parseAuthEvent`, type guards                                                                              |
+| `@beesolve/auth-service/sessionAuthorizer` | `SessionAuthorizer` for in-process session resolution                                                                   |
+| `@beesolve/auth-service/sveltekit`         | `createSessionHandle`, `createInProcessSessionHandle`, `isCookielessNavigation`, `sessionRecoveryResponse`, dev presets |
+| `@beesolve/auth-service/dev`               | `withDevSession` for local dev without Lambda                                                                           |
 
 ## Further Reading
 
