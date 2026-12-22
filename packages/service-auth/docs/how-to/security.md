@@ -27,6 +27,22 @@ Email sign-in uses a 6-digit code (`otpExpiry`, 10 minutes by default). Each cod
 
 `redirectTo` on `signInComplete`, `passkeyAuthComplete`, `signOut` and `endImpersonation` must be a same-origin path. It is not URL-decoded before the check. Values that start with `//`, contain a backslash, a tab, newline or any other control character, or do not start with `/` are rejected with `400`. The accepted value is used verbatim as the `Location` header.
 
+## Navigations that arrive without the session cookie
+
+The session cookie is `SameSite=Strict`. WebKit (every iOS browser) can send a top-level navigation without it although the user is signed in, for example when a tab is restored and reloaded after the browser was closed, or on a history navigation back to the app. The request carries `Sec-Fetch-Site: none` and no cookie. A guard that redirects every cookie-less request to the sign-in page then signs the user out visibly.
+
+In a SvelteKit guard, answer such a request with `sessionRecoveryResponse()` instead of redirecting:
+
+```ts
+if (event.locals.session.type !== "valid" && !isPublic) {
+  if (isCookielessNavigation(event.request)) return sessionRecoveryResponse();
+
+  redirect(303, "/sign-in");
+}
+```
+
+`isCookielessNavigation` is true for a `GET` document navigation with `Sec-Fetch-Site` `none` or `cross-site`. `sessionRecoveryResponse` returns a `200` page with `Cache-Control: no-store` that refreshes to the same URL through a meta refresh. That navigation is started by your own page, so the browser sends the cookie. If it still carries no session, it is `same-origin`, `isCookielessNavigation` is false and the guard redirects to sign-in, so there is no loop. A signed-out visitor takes one extra hop. Browsers that send no `Sec-Fetch-*` headers get the plain redirect. Remote calls, non-`GET` requests and subresources are unaffected. The cookie stays `Strict`. See [ADR-018](../adr-018-session-recovery-for-cookieless-navigations.md).
+
 ## Hashing session ids at rest
 
 By default the raw session id (the `__Host-SID` cookie value) is the DynamoDB partition key, so anyone who can read the sessions table can use live sessions. Set `hashSessionIds: true` to store `sha256(sessionId)` (base64url) instead. The cookie keeps the raw id.
