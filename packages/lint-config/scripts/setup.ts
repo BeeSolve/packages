@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Setup script for @beesolve/lint-config.
- * Generates bun fmt, oxlint, nano-staged configs and husky pre-commit hook.
+ * Generates bun fmt and bun lint configs (.oxfmtrc.json, .oxlintrc.json), nano-staged config and husky pre-commit hook.
+ * Requires Bun 1.5 or newer.
  *
  * Usage:
  *   bunx @beesolve/lint-config setup --type package --internal "@beesolve/*"
@@ -50,7 +51,7 @@ const oxlintConfig = {
 
 const nanoStagedConfig = {
   "*": "bun fmt --no-script --no-error-on-unmatched-pattern",
-  "**/*.{js,ts,jsx,tsx}": "oxlint",
+  "**/*.{js,ts,jsx,tsx}": "bun lint --no-script",
 };
 
 async function writeJson(props: { filename: string; data: unknown }) {
@@ -72,12 +73,12 @@ console.log("  ✓ .husky/pre-commit");
 
 console.log(`
 Done! Next steps:
-  1. bun add -D oxlint oxlint-tsgolint nano-staged husky @beesolve/lint-config
-  2. Add to package.json scripts:
-     "lint": "oxlint .",
-     "fmt": "bun fmt --no-script",
-     "fmt:check": "bun fmt --no-script --check",
-     "check": "bun fmt --no-script --check && oxlint .",
+  1. bun add -D nano-staged husky @beesolve/lint-config
+  2. Add to package.json scripts (inside a script named fmt or lint, bun fmt and bun lint run the built-in tools):
+     "lint": "bun lint",
+     "fmt": "bun fmt",
+     "fmt:check": "bun fmt --check",
+     "check": "bun fmt --check && bun lint && bun check --no-script",
      "prepare": "husky"
-  3. Run: bun fmt --no-script
+  3. Run: bun fmt
 `);

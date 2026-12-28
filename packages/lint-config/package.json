@@ -1,7 +1,7 @@
 {
   "name": "@beesolve/lint-config",
   "version": "1.0.4",
-  "description": "Shared Oxlint configuration and custom rules for beesolve projects, plus a bun fmt config",
+  "description": "Shared Oxlint configuration and custom rules for beesolve projects, used through bun lint and bun fmt",
   "homepage": "https://github.com/BeeSolve/packages/tree/main/packages/lint-config#readme",
   "license": "MIT",
   "repository": {
@@ -37,16 +37,7 @@
     "@types/bun": "catalog:",
     "@types/node": "catalog:"
   },
-  "peerDependencies": {
-    "oxlint": ">=1.87.0",
-    "oxlint-tsgolint": ">=7.0.2004"
-  },
-  "peerDependenciesMeta": {
-    "oxlint": {
-      "optional": true
-    },
-    "oxlint-tsgolint": {
-      "optional": true
-    }
+  "engines": {
+    "bun": ">=1.5.0"
   }
 }
