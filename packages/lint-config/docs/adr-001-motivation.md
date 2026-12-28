@@ -50,8 +50,8 @@ Project types share a base and differ only in ignore patterns and
 
 - Projects get consistent linting and formatting from a single dependency and one
   setup command.
-- Oxlint and `oxlint-tsgolint` are optional peer dependencies. Consumers install
-  and pin them themselves.
+- Consumers need Bun 1.5 or newer. `bun lint` and `bun fmt` read the Oxlint and oxfmt
+  configs natively, so no `oxlint`, `oxfmt` or `oxlint-tsgolint` package is a dependency.
 - Conventions that cannot be enforced by a rule (for example `localeCompare` for
   ISO date strings) are documented in the README and left to code review.
 - The package encodes BeeSolve's opinions. It is not a general-purpose lint

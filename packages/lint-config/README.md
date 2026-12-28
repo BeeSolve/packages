@@ -1,16 +1,17 @@
 # @beesolve/lint-config
 
-Shared Oxlint configuration and custom lint rules for beesolve projects, plus a `bun fmt` config.
+Shared Oxlint configuration and custom lint rules for beesolve projects, used through `bun lint`, plus a `bun fmt` config. Requires Bun 1.5 or newer.
 
 ## Quick Setup
 
 ```bash
-bun add -D oxlint oxlint-tsgolint nano-staged husky @beesolve/lint-config
+bun add -D nano-staged husky @beesolve/lint-config
 bunx @beesolve/lint-config setup --type package --internal "@beesolve/*"
 ```
 
-> Formatting uses `bun fmt` (built into Bun 1.4.4+), which reads the generated
-> `.oxfmtrc.json`. No separate formatter package is installed.
+> Formatting uses `bun fmt` and linting uses `bun lint`, both built into Bun 1.5+. They read the
+> generated `.oxfmtrc.json` and `.oxlintrc.json`. No `oxfmt`, `oxlint` or `oxlint-tsgolint` package
+> is installed. The type-aware rules run through `bun lint` without `oxlint-tsgolint`.
 
 ### Project Types
 
@@ -31,7 +32,7 @@ Set `--internal` to match your workspace packages:
 
 ### Formatter (`bun fmt`)
 
-Formatting is handled by [`bun fmt`](https://bun.com/docs/format) (Bun 1.4.4+),
+Formatting is handled by [`bun fmt`](https://bun.com/docs/format) (Bun 1.5+),
 configured via `.oxfmtrc.json` (which `bun fmt` reads natively):
 
 - Trailing commas everywhere
@@ -40,7 +41,11 @@ configured via `.oxfmtrc.json` (which `bun fmt` reads natively):
 - Import sorting (builtin → external → internal → relative)
 - `package.json` key sorting
 
-### Linter (Oxlint)
+### Linter (`bun lint`)
+
+[`bun lint`](https://bun.com/docs/lint) reads `.oxlintrc.json` natively. The built-in rules run natively and the
+`beesolve/*` and `eslint-js` rules run through Bun's JS plugin support. `bun lint --doctor` shows which is which.
+The preset sets `typeAware`, so `bun lint` also runs the type-aware rules.
 
 #### Native Rules
 
@@ -50,7 +55,7 @@ configured via `.oxfmtrc.json` (which `bun fmt` reads natively):
 - `typescript/no-empty-object-type` — error
 - `oxc/no-accumulating-spread` — warn
 
-#### Type-Aware Rules (requires `oxlint-tsgolint`)
+#### Type-Aware Rules
 
 | Rule                            | Severity | Description                                                                   |
 | ------------------------------- | -------- | ----------------------------------------------------------------------------- |
@@ -123,7 +128,7 @@ Create a local plugin file and reference it:
 Runs on staged files before commit:
 
 - `bun fmt` on all files
-- `oxlint` on `.js/.ts/.jsx/.tsx` files
+- `bun lint` on `.js/.ts/.jsx/.tsx` files
 
 ## Conventions (Not Lint-Enforced)
 
@@ -157,13 +162,13 @@ If you don't use the setup script, reference configs directly:
 ```json
 {
   "*": "bun fmt --no-script --no-error-on-unmatched-pattern",
-  "**/*.{js,ts,jsx,tsx}": "oxlint"
+  "**/*.{js,ts,jsx,tsx}": "bun lint --no-script"
 }
 ```
 
 ## Adding Custom Rules
 
-Edit `plugins/beesolve.js`. Rules use the standard ESLint plugin API (ESLint v9 compatible) and run inside Oxlint's JS plugin runtime.
+Edit `plugins/beesolve.js`. Rules use the standard ESLint plugin API (ESLint v9 compatible) and run inside the JS plugin runtime of `bun lint`.
 
 See: https://oxc.rs/docs/guide/usage/linter/writing-js-plugins
 
@@ -193,4 +198,4 @@ This gives you:
 - Format on save via `bun fmt` (uses `.oxfmtrc.json` from project root)
 - Auto-fix oxlint errors on save via `source.fixAll.oxc`
 
-`bun fmt` formats from stdin and needs no global install beyond Bun 1.4.4+.
+`bun fmt` formats from stdin and needs no global install beyond Bun 1.5+.
