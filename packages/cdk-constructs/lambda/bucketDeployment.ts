@@ -42,6 +42,7 @@ const finalizeStagedSchema = v.object({
   ManifestBucket: v.string(),
   ManifestKey: v.string(),
   DistributionId: v.optional(v.string()),
+  InvalidationPaths: v.optional(v.array(v.string()), ["/*"]),
 });
 
 const propertiesSchema = v.variant("Action", [finalizeReleaseSchema, finalizeStagedSchema]);
@@ -82,7 +83,7 @@ async function handle(event: Event): Promise<void> {
   if (event.RequestType === "Delete") return;
 
   if (properties.Action === "finalizeRelease") {
-    await invalidate(properties.DistributionId);
+    await invalidate({ distributionId: properties.DistributionId, paths: ["/*"] });
     if (event.RequestType === "Update") {
       const previous = v.parse(finalizeReleaseSchema, event.OldResourceProperties);
       const objects = await listKeys({ bucketName: properties.BucketName, prefix: "" });
@@ -122,7 +123,12 @@ async function handle(event: Event): Promise<void> {
       }
     }
 
-    if (properties.DistributionId != null) await invalidate(properties.DistributionId);
+    if (properties.DistributionId != null) {
+      await invalidate({
+        distributionId: properties.DistributionId,
+        paths: properties.InvalidationPaths,
+      });
+    }
 
     return;
   }
@@ -241,13 +247,16 @@ async function readPreviousManifest(oldProperties: unknown): Promise<Manifest | 
   });
 }
 
-async function invalidate(distributionId: string): Promise<void> {
+async function invalidate(props: {
+  readonly distributionId: string;
+  readonly paths: Array<string>;
+}): Promise<void> {
   const { Invalidation } = await cloudFront.send(
     new CreateInvalidationCommand({
-      DistributionId: distributionId,
+      DistributionId: props.distributionId,
       InvalidationBatch: {
         CallerReference: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        Paths: { Quantity: 1, Items: ["/*"] },
+        Paths: { Quantity: props.paths.length, Items: props.paths },
       },
     }),
   );
@@ -255,7 +264,7 @@ async function invalidate(distributionId: string): Promise<void> {
 
   await waitUntilInvalidationCompleted(
     { client: cloudFront, maxWaitTime: invalidationMaxWaitSeconds },
-    { DistributionId: distributionId, Id: Invalidation.Id },
+    { DistributionId: props.distributionId, Id: Invalidation.Id },
   );
 }
 

@@ -27,8 +27,15 @@ export interface StagedBucketDeploymentProps {
    */
   readonly destinationBucket: IBucket;
   readonly sources: Array<StagedBucketDeploymentSource>;
-  /** Invalidated (`/*`) when the deployment is finalized. */
+  /** Invalidated when the deployment is finalized. */
   readonly distribution?: IDistribution;
+  /**
+   * Paths of `distribution` to invalidate, for example only the paths served from the bucket when
+   * other behaviors of the distribution serve content-addressed files that never go stale.
+   *
+   * @default ["/*"]
+   */
+  readonly invalidationPaths?: Array<string>;
   /** @default 1024 */
   readonly memoryLimit?: number;
 }
@@ -50,6 +57,11 @@ export class StagedBucketDeployment extends Construct {
 
   constructor(scope: Construct, id: string, props: StagedBucketDeploymentProps) {
     super(scope, id);
+
+    const invalidationPaths = props.invalidationPaths ?? ["/*"];
+    if (invalidationPaths.length === 0) {
+      throw new Error("invalidationPaths must list at least one path.");
+    }
 
     this.upload = new Construct(this, "Upload");
     const uploads = groupByPrefix(props.sources).map(
@@ -89,6 +101,7 @@ export class StagedBucketDeployment extends Construct {
         ManifestBucket: manifest.s3BucketName,
         ManifestKey: manifest.s3ObjectKey,
         DistributionId: props.distribution?.distributionId,
+        InvalidationPaths: props.distribution == null ? undefined : invalidationPaths,
       },
     });
     for (const upload of uploads) this.finalize.node.addDependency(upload);

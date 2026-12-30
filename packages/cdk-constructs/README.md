@@ -113,7 +113,7 @@ new StaticWebsite(this, "Website", {
 Uploads local directories to a bucket in two phases, for assets that are referenced by something else that is updated in the same deploy (for example HTML rendered by a Lambda).
 
 1. `upload` adds and overwrites files and never deletes. Make the resource that serves the new version depend on it.
-2. `finalize` runs after the resources passed to `finalizeAfter`. It checks every file of the synth-time manifest (size, and the MD5 when the ETag is one), deletes files that are in neither this nor the previous deployment's manifest, then invalidates the distribution.
+2. `finalize` runs after the resources passed to `finalizeAfter`. It checks every file of the synth-time manifest (size, and the MD5 when the ETag is one), deletes files that are in neither this nor the previous deployment's manifest, then invalidates the distribution: `/*` by default, or only `invalidationPaths` when the other behaviors serve files that never go stale.
 
 The deployment owns everything under its prefixes (the whole bucket by default). The bucket holds at most two versions of a file set, and a page loaded before a deploy keeps loading its files until the next deploy.
 
