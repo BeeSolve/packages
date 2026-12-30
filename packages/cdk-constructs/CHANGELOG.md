@@ -1,5 +1,11 @@
 # @beesolve/cdk-constructs
 
+## 3.2.0
+
+### Minor Changes
+
+- 0a97c90: `StagedBucketDeployment` accepts `invalidationPaths` to invalidate only some paths of the distribution when it finalizes. The default stays `["/*"]`. Use it when other behaviors serve content-addressed files that the full invalidation would evict on every deploy.
+
 ## 3.1.0
 
 ### Minor Changes
