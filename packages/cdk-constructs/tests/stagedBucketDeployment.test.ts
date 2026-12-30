@@ -31,7 +31,7 @@ function makeDirectory(): string {
   return directory;
 }
 
-function synth() {
+function synth(props: { readonly invalidationPaths?: Array<string> } = {}) {
   const app = new App();
   const stack = new Stack(app, "Test");
   const bucket = new Bucket(stack, "Assets");
@@ -47,6 +47,7 @@ function synth() {
     destinationBucket: bucket,
     sources: [{ directory: makeDirectory() }],
     distribution,
+    invalidationPaths: props.invalidationPaths,
   });
   server.node.addDependency(deployment.upload);
   deployment.finalizeAfter(server, distribution);
@@ -95,6 +96,22 @@ describe("StagedBucketDeployment", () => {
     );
     expect(finalize.Properties["Action"]).toBe("finalizeStaged");
     expect(finalize.Properties["Prefixes"]).toEqual([""]);
+  });
+
+  test("invalidates the whole distribution by default and only the given paths on request", () => {
+    const finalizeOf = (resources: Resources) =>
+      findOne(resources, (_, type) => type === "Custom::BeesolveStagedBucketDeployment")[1];
+
+    expect(finalizeOf(synth().resources).Properties["InvalidationPaths"]).toEqual(["/*"]);
+    expect(
+      finalizeOf(synth({ invalidationPaths: ["/app.css", "/images/*"] }).resources).Properties[
+        "InvalidationPaths"
+      ],
+    ).toEqual(["/app.css", "/images/*"]);
+  });
+
+  test("rejects an empty list of invalidation paths", () => {
+    expect(() => synth({ invalidationPaths: [] })).toThrow("at least one path");
   });
 
   test("writes a manifest with the size and MD5 of every file", () => {

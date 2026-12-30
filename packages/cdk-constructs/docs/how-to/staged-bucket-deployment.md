@@ -41,12 +41,13 @@ assets.finalizeAfter(server, distribution);
 
 1. `upload`: every file is uploaded, nothing is deleted.
 2. Resources that depend on `upload` (the server) are updated.
-3. `finalize`: checks that every manifest file is in the bucket with the right size (and MD5 when the ETag is one), deletes files that are in neither this nor the previous deployment's manifest, and invalidates `/*`.
+3. `finalize`: checks that every manifest file is in the bucket with the right size (and MD5 when the ETag is one), deletes files that are in neither this nor the previous deployment's manifest, and invalidates `invalidationPaths` (`/*` by default).
 
 If the check fails, the deploy fails before anything is deleted.
 
 ## Common Pitfalls
 
+- When other behaviors of the distribution serve content-addressed files (for example fingerprinted modules from a Lambda asset server), the default `/*` invalidation also evicts them on every deploy. Pass `invalidationPaths` with only the paths served from the bucket, such as `["/favicon.png", "/_app/*"]`.
 - The deployment owns everything under its `destinationKeyPrefix` (the whole bucket by default) and deletes objects there that it did not upload in this or the previous deployment.
 - Do not depend on `finalize` from a resource that `finalizeAfter` lists, or the stack has a cycle.
 - Two deploys in a row remove the files of the version from before the first one. Pages that were loaded before both deploys may fail to load a lazy chunk and reload.
