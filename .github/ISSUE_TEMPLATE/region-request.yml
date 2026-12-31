@@ -1,0 +1,43 @@
+name: Request an additional AWS region
+description: Ask us to publish the customer-managed runtime in another AWS region.
+title: "Region request: "
+labels: ["region-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The runtime is published as a Lambda customer-managed runtime, and a runtime can only be used in the region it is published in. Tell us which regions you need and we add them to the release workflow.
+
+        Before you open the issue, check the README for the regions that are already published.
+  - type: input
+    id: regions
+    attributes:
+      label: Region or regions
+      description: AWS region codes, separated by commas.
+      placeholder: eu-west-2, ap-southeast-1
+    validations:
+      required: true
+  - type: input
+    id: package
+    attributes:
+      label: Package and version
+      description: The package that needs the runtime, and the version you use or plan to use.
+      placeholder: "package-name 1.2.3"
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why this region
+      description: For example data residency, latency to your users, or an account that is limited to this region.
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Checks
+      options:
+        - label: Customer-managed runtimes are available in this region (see the AWS Lambda documentation for supported regions).
+          required: true
+        - label: I understand that I can publish the runtime myself in the meantime, as described in the documentation.
+          required: false

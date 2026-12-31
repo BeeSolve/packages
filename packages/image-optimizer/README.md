@@ -19,7 +19,19 @@ bun add @beesolve/image-optimizer
 
 (or `npm install @beesolve/image-optimizer`)
 
-`aws-cdk-lib` (2.278.0 or newer) and `constructs` are peer dependencies. The stack needs a concrete region in which the Bun runtime is published: `eu-north-1`, `eu-central-1`, `eu-west-1`, `us-east-1` or `us-west-2`.
+`aws-cdk-lib` (2.278.0 or newer) and `constructs` are peer dependencies. The stack needs a concrete region in which the Bun runtime is published, see [Supported regions](#supported-regions).
+
+## Supported regions
+
+The Bun runtime is published in these regions:
+
+- `eu-north-1`
+- `eu-central-1`
+- `eu-west-1`
+- `us-east-1`
+- `us-west-2`
+
+Need another region? [Request an additional region](https://github.com/BeeSolve/packages/issues/new?template=region-request.yml).
 
 ## Quick Start
 
